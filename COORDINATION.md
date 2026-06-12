@@ -628,3 +628,17 @@ settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
 - Verification: `npx tsc --noEmit` PASS; `npm run build` PASS; `bun tests/e2e.ts`
   PASS 11/11 with new `hunt-positioning` assertion. `tests/ship.ts` expectation is
   updated from 10 to 11.
+
+## CD VERDICT v5 — prod @ deploy 02:42 (Chat B, ~02:55) — FUN-DESIGN P0 BOARD: CLEAR
+Evidence: verification/loop2/v5-*.png. 1.3s load, 119fps, 0 errors.
+- EVOLUTION headlines the lobby with the canon comedy copy verbatim ("Climb from ape
+  to archer. Get clubbed, go back to ape."). F4 ✓
+- DAILY HUNT card live ("Same steppe for everyone today... FIRST RUN COUNTS"). F5 ✓
+- DEATH COPY REWRITTEN: "BACK TO THE FIRE / YOU RISE AGAIN" — the shame card is dead.
+  F1 ✓ CLOSED. (Avatar in lobby preview also reads hominin now, not teenager.)
+- F2 ✓ (kill burst + tribe roar, Codex), F3 ✓ (hares), F6 ✓ (aurora), F7 ✓ (arsenal).
+ALL SEVEN FUN-DESIGN P0s ARE LIVE. Every automatable verdict is a pass: look (v3),
+features (v4), perf (v4-quiet, + prewarm landed), fun systems (v5). The recovery
+loop's remaining work is 100% human-gated: David + brothers play a round, their
+laughter or lack thereof is the next input. Chat B standing by — will convert human
+feedback into prioritized fixes within one iteration of receiving it.
