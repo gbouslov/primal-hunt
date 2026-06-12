@@ -14,7 +14,10 @@ export type TribeScores = { sapiens: number; neanderthal: number };
 
 export const CAMP = { x: 0, z: 8 };
 export const ROUND_SECONDS = 720; // 12 min
-export const HUNGER_DRAIN = 1.4; // per second — tribe starves in ~71s unfed
+// Retuned 2026-06-11 after playtest: 1.4/s starved the tribe in 71s ("ruins the fun").
+// 0.32/s: full bar lasts ~5.2 min; one butchered mammoth (18 meat × +18) feeds the
+// tribe through a 12-min round; ~3 timely feeds minimum keeps pressure without panic.
+export const HUNGER_DRAIN = 0.32; // per second
 export const FEED_HUNGER = 18; // hunger restored per meat eaten
 export const TRAMPLE_DAMAGE = 35;
 export const HEAL_DELAY_S = 8; // seconds without damage before regen starts
