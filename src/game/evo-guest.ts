@@ -38,8 +38,8 @@ const EVO_WEAPON: Record<EvoWeaponKind, WeaponKind> = {
   throwstick: 'throwingStick', woodspear: 'woodenSpear', stonespear: 'spear',
   heavyspear: 'heavySpear', atlatl: 'atlatl', bow: 'bow',
 };
-const ERR_MAX_RAD = 0.087;
-const SPEED_MUL_MIN = 0.85;
+const ERR_MAX_RAD = 0.02;
+const SPEED_MUL_MIN = 0.95;
 const BASE_FOV = 72;
 const SNOWLINE_Y = 62;
 

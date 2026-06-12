@@ -59,7 +59,7 @@ async function main(): Promise<number> {
     await page.waitForSelector('.ph-lobby', { timeout: 10_000 }).catch(() => {});
     await clickButton(page, 'HUNT ALONE');
     await waitForWorld(page, 10_000);
-    await sleep(800);
+    await sleep(2_500);
 
     // Pointer-lock so weapon input is active (same path as the e2e throw test).
     await page.mouse.click(640, 400);

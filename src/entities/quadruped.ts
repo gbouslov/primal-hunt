@@ -50,12 +50,18 @@ export function makeCritter(
   };
 }
 
-/** Caches the nearest threat and keeps the unit away-vector fresh. */
+// Perceived-distance multiplier for crouch/slow threats. Mammoths have their own
+// alert-radius cut; this gives deer, hares, and bison the same readable stalk lane.
+const STEALTH_DIST_BOOST = 1.35;
+
+/** Caches the nearest perceived threat and keeps the unit away-vector fresh. */
 export function sense(c: Critter, threats: FaunaThreat[]): void {
   let td = Infinity, tx = 0, tz = 0;
   for (const t of threats) {
-    const d = Math.hypot(t.x - c.x, t.z - c.z);
-    if (d < td) { td = d; tx = t.x; tz = t.z; }
+    const raw = Math.hypot(t.x - c.x, t.z - c.z);
+    const stealth = clamp(t.stealth01 ?? 0, 0, 1);
+    const perceived = raw * (1 + STEALTH_DIST_BOOST * stealth);
+    if (perceived < td) { td = perceived; tx = t.x; tz = t.z; }
   }
   c.tdist = td;
   if (td < Infinity) {

@@ -3,9 +3,9 @@
 // shows in motion. Run: bun tests/verify-mammoth-presence.ts
 //
 // Boots the real game (HUNT ALONE), hides the intro overlay, teleports the player
-// toward the herd at (130,-100), and drives herd.setCamera() each frame via an
+// toward the live herd centroid, and drives herd.setCamera() each frame via an
 // injected rAF hook so the distance-silhouette fur + footfall culling track the
-// real camera (the orchestrator will wire this in main.ts; we stub it here).
+// real camera.
 
 import type { Browser, Page } from 'puppeteer-core';
 import { launchBrowser, startDevServer, sleep, URL_ROOT } from './helpers';
@@ -14,8 +14,6 @@ import * as fs from 'fs';
 
 const OUT = path.join(new URL('..', import.meta.url).pathname, 'verification/mammoth-presence');
 fs.mkdirSync(OUT, { recursive: true });
-
-const HERD = { x: 130, z: -100 };
 
 async function bootWorld(browser: Browser): Promise<Page> {
   const page = await browser.newPage();
@@ -77,6 +75,18 @@ async function herdInfo(page: Page): Promise<{ alive: number; m0: { x: number; z
   });
 }
 
+async function herdCentroid(page: Page): Promise<{ x: number; z: number; n: number }> {
+  return page.evaluate(() => {
+    const st = (window as any).__ph.herd.state() as number[][];
+    let x = 0, z = 0, n = 0;
+    for (const w of st) {
+      if (w[6] <= 0) continue;
+      x += w[2]; z += w[3]; n++;
+    }
+    return { x: x / Math.max(1, n), z: z / Math.max(1, n), n };
+  });
+}
+
 async function main(): Promise<void> {
   const server = await startDevServer();
   console.log(`vite up on ${URL_ROOT}`);
@@ -119,10 +129,11 @@ async function main(): Promise<void> {
 
     // (a) Herd from spawn distance ~170m. Approach from the EAST over open snow so the
     //     herd reads against the white field (no treeline behind), shoulder height.
+    const c = await herdCentroid(page);
     const d = 170;
-    const ax = HERD.x + d * 0.92, az = HERD.z + d * 0.38;
-    const herdY = (await groundY(HERD.x, HERD.z)) + 3.0;
-    await lookAtY(ax, az, HERD.x, HERD.z, herdY);
+    const ax = c.x + d * 0.92, az = c.z + d * 0.38;
+    const herdY = (await groundY(c.x, c.z)) + 3.0;
+    await lookAtY(ax, az, c.x, c.z, herdY);
     await sleep(800);
     await shot(page, 'a-herd-170m');
 

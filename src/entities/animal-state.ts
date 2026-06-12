@@ -51,7 +51,7 @@ export function createMember(
 }
 
 // Detection: base radius for an upright walker; stealth (crouch+slow) shrinks it
-// to ~10.5m so a patient creep reaches spear range (~25m arc). Sprint = full radius.
+// to ~11m so a patient creep reaches spear range without every herd panic-bolting.
 // FLEE bursts are short (7s) — the herd repositions instead of leaving the county;
 // playtest 2026-06-11 proved 25s contagious flees made the first kill unreachable.
 const ALERT_RADIUS = 30;
@@ -94,7 +94,7 @@ export function fearVector(
   if (l > 1e-4) { out.x = ax / l; out.z = az / l; }
   return true;
 }
-const STEALTH_CUT = 0.65; // stealth01=1 → radius * 0.35
+const STEALTH_CUT = 0.70; // stealth01=1 → radius * 0.30
 const FLEE_S = 7;
 
 /** Enter FLEE (or its slower WOUNDED variant when hp is low). */

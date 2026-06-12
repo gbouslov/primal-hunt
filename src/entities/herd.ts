@@ -263,6 +263,8 @@ export class MammothHerd {
     const m = this.members[i];
     if (!m) return;
     m.x = x; m.z = z;
+    this.trap?.devResetMember(i);
+    m.mired = false;
     if (yaw !== undefined) m.yaw = yaw;
     m.mammoth.group.position.set(x, this.terrain.height(x, z), z);
   }

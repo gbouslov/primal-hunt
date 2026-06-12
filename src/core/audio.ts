@@ -32,7 +32,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   whoosh: { make: whoosh, maxDist: 60 },
   thunk: { make: thunk, maxDist: 60 },
   fleshHit: { make: fleshHit, maxDist: 60 },
-  trumpet: { make: trumpet, maxDist: 220 },
+  trumpet: { make: trumpet, maxDist: 420 },
   stomp: { make: stomp, maxDist: 60 },
   hurt: { make: hurtGrunt, maxDist: 60 },
   death: { make: deathSting, maxDist: Infinity },

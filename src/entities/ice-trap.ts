@@ -235,6 +235,11 @@ export class IceTrap {
     return s.mired;
   }
 
+  /** Dev/verification only: hard staging can teleport a member across zones. */
+  devResetMember(i: number): void {
+    this.clear(i);
+  }
+
   private zoneAt(x: number, z: number): number {
     for (let i = 0; i < this.zones.length; i++) if (inZone(this.zones[i], x, z)) return i;
     return -1;

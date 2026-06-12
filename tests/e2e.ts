@@ -9,6 +9,7 @@ import {
 } from './helpers';
 
 const CAMP = { x: 0, z: 8 }; // spawn/respawn camp (src/world/camp.ts)
+const HERO_ICE = { x: -36, z: 322 }; // first frozen lake basin (src/world/water.ts)
 
 async function main(): Promise<number> {
   const server = await startDevServer();
@@ -123,10 +124,11 @@ async function testAnimals(page: Page): Promise<void> {
   const cx = aliveM.reduce((s, a) => s + a.x, 0) / Math.max(1, aliveM.length);
   const cz = aliveM.reduce((s, a) => s + a.z, 0) / Math.max(1, aliveM.length);
   const campDist = dist2d({ x: cx, z: cz }, CAMP);
+  const iceDist = dist2d({ x: cx, z: cz }, HERO_ICE);
   const ok = aliveM.length >= 6 && deer.length >= 13 && wolves.length >= 4
-    && ecosystem?.bison >= 5 && ecosystem?.hares >= 5 && campDist <= 400;
+    && ecosystem?.bison >= 5 && ecosystem?.hares >= 5 && campDist <= 400 && iceDist <= 70;
   record('animals', ok ? 'PASS' : 'FAIL',
-    `mammoths=${aliveM.length}/≥6 deer-kind=${deer.length}/≥13 bison=${ecosystem?.bison ?? 0}/≥5 hares=${ecosystem?.hares ?? 0}/≥5 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+    `mammoths=${aliveM.length}/≥6 deer-kind=${deer.length}/≥13 bison=${ecosystem?.bison ?? 0}/≥5 hares=${ecosystem?.hares ?? 0}/≥5 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m herd↔ice=${iceDist.toFixed(0)}m/≤70m`);
 }
 
 async function testTribeMates(page: Page): Promise<void> {

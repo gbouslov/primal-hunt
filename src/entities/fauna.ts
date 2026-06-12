@@ -203,11 +203,11 @@ export class Fauna {
       else if (m.isBison) stepBison(m as BisonMember, { cx, cz }, dt, time);
       else stepDeer(m, dt, time, cx, cz, () => {});
     }
-    for (const m of this.deerM) { // panic contagion: a runner spooks calm neighbours
-      if (m.isStampede || m.mode !== 'FLEE') continue;
+    for (const m of this.deerM) { // panic contagion: deer runners spook nearby deer, not the whole mixed ecosystem
+      if (m.isStampede || m.isHare || m.mode !== 'FLEE') continue;
       for (const o of this.deerM) {
-        if (o.isStampede) continue;
-        if ((o.mode === 'GRAZE' || o.mode === 'ALERT') && Math.hypot(o.x - m.x, o.z - m.z) < 60) {
+        if (o.isStampede || o.isHare) continue;
+        if ((o.mode === 'GRAZE' || o.mode === 'ALERT') && Math.hypot(o.x - m.x, o.z - m.z) < 48) {
           enterDeerFlee(o);
           o.fleeX = m.fleeX; o.fleeZ = m.fleeZ; // follow the same escape line
         }

@@ -109,13 +109,14 @@ async function bootGame(
   // so the breakthrough mechanic can never drift from the rendered ice. Basin shape is
   // structurally identical to ice-trap.ts IceZone — no adapter (INTEGRATION-driving §3).
   const ICE_ZONES = [...ICE_BASINS];
-  // Herd grazes within sight of camp — players must FIND animals without a map,
-  // so the first herd is visible from the spawn rise (user feedback 2026-06-11).
+  const HERD_SPAWN = { x: -36, z: 300 }; // basin #1 edge: mammoth-on-ice hero frame + trap arena.
+  // Herd starts at the frozen-lake arena so the signature drive/cracked-ice mechanic
+  // is visible from the opening vista instead of hidden hundreds of metres later.
   const herd = new MammothHerd(engine.scene, terrain, {
-    seed: isDaily ? activeSeed + 4242 : WORLD_SEED, spawnCenter: { x: 130, z: -100 }, iceZones: ICE_ZONES,
+    seed: isDaily ? activeSeed + 4242 : WORLD_SEED, spawnCenter: HERD_SPAWN, iceZones: ICE_ZONES,
   });
   // First-10-seconds hook: spawn facing the herd; one distant trumpet places it (loop below).
-  player.setFacing(Math.atan2(-(130 - player.position.x), -(-100 - player.position.z)));
+  player.setFacing(Math.atan2(-(HERD_SPAWN.x - player.position.x), -(HERD_SPAWN.z - player.position.z)));
   let introTrumpet = -1; // <0 waits for first pointer lock, then counts down on wall-clock dt
   const fauna = new Fauna(engine.scene, terrain, isDaily ? activeSeed + 6100 : undefined);
   const sync: SyncPair = net ? createSync(net, herd, fauna) : { host: null, guest: null };
@@ -501,14 +502,14 @@ async function bootGame(
   // herd steers away from. Crouched creep barely registers; a lit torch shoves.
   // Afarensis stealth attenuates the projected fear (animals notice it later).
   const scariness = (): number => {
-    const postureFear = player.isCrouched ? 0.1 : player.groundSpeed > 7 ? 0.6 : player.groundSpeed > 0.5 ? 0.3 : 0.2;
+    const postureFear = player.isCrouched ? 0.06 : player.groundSpeed > 7 ? 0.6 : player.groundSpeed > 0.5 ? 0.3 : 0.2;
     return (weapons.currentWeapon === 'torch' ? 1 : postureFear) * stealthFear;
   };
   // DETECTION stealth (PLAYTEST-VERDICT #1/#9 — the crouch-creep that closes to throw
   // range): stance drives stepMode's alert-radius cut; afarensis adds its species bonus.
-  // Crouched-slow ≈ 10.5m detection; walking ~23m; sprinting = full 30m.
+  // Crouched-slow ≈ 11m mammoth detection; walking ~23m; sprinting = full 30m.
   const stanceStealth = (): number => Math.min(1,
-    (player.isCrouched && player.groundSpeed < 2.6 ? 0.85
+    (player.isCrouched && player.groundSpeed < 2.6 ? 0.9
       : player.groundSpeed > 7 ? 0 : player.groundSpeed > 0.5 ? 0.35 : 0.5) + stealth01);
 
   const world = (dt: number, time: number) => {
@@ -596,7 +597,7 @@ async function bootGame(
     if (introTrumpet < 0 && input.locked) introTrumpet = 1.2;
     else if (introTrumpet > 0) {
       introTrumpet -= realDt;
-      if (introTrumpet <= 0) { introTrumpet = 0; audio.play('trumpet', { x: 130, z: -100 }); }
+      if (introTrumpet <= 0) { introTrumpet = 0; audio.play('trumpet', HERD_SPAWN); }
     }
   };
 
