@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { jag, bone, wpos, attach, alongBone } from './garment-geo';
 import { furMat } from './garment-textures';
+import {
+  browRidge, foreheadSlope, muzzle, midFace, occipitalBun, mandible,
+} from './garment-skull';
 
 // Species-morph extensions (consumed by src/entities/species-morph.ts).
 // Both builders read CURRENT world transforms, so the caller MUST invoke them
@@ -73,8 +76,64 @@ export const addFurShells = (
 };
 
 /**
- * Brow ridge + heavy jaw + receding fur scalp, all scaled by `primitiveness`
- * (1 = archaic Sahelanthropus, ~0 = modern sapiens). Returns added meshes.
+ * Per-species cranial profile, keyed by the exact preset `primitiveness` value
+ * (afarensis 1.0 / neanderthal 0.85 / erectus 0.6 / heidelbergensis 0.5;
+ * sapiens 0.0 is the no-op rung). Five hand-tuned skulls — NOT a formula —
+ * because the species differ in shape, not just intensity (Neanderthal is the
+ * MOST robust yet not the most primitive). Each form is a rounded, jagged,
+ * skin-blended shell, never a clean box; all sit ABOVE / around the eyeline.
+ */
+interface SkullProfile {
+  brow: { project: number; thick: number; arch: number; up: number };
+  forehead: number;          // 0 = none(vertical) .. 1 = strong slope-back
+  muzzle: number;            // prognathic sub-nasal jut (0 = none)
+  midFace: { project: number; wide: number } | null; // Neanderthal mid-face
+  bun: number;               // occipital bun radius (0 = none)
+  jaw: { width: number; chin: number; drop: number }; // chin<0 = receding
+}
+
+const SKULLS: { key: number; p: SkullProfile }[] = [
+  // afarensis — small low cranium, heavy hooding brow, strong muzzle, sloping brow
+  { key: 1.0, p: {
+    brow: { project: 0.02, thick: 0.012, arch: 0, up: 0.1 }, forehead: 0.95,
+    muzzle: 0.045, midFace: null, bun: 0, jaw: { width: 1.0, chin: 0.003, drop: -0.052 },
+  } },
+  // erectus — strong CONTINUOUS brow bar, low flat forehead, some prognathism
+  { key: 0.6, p: {
+    brow: { project: 0.022, thick: 0.012, arch: 0, up: 0.102 }, forehead: 0.7,
+    muzzle: 0.025, midFace: null, bun: 0, jaw: { width: 1.05, chin: 0.005, drop: -0.05 },
+  } },
+  // heidelbergensis — tall broad face, heavy but FLATTER brow, big jaw
+  { key: 0.5, p: {
+    brow: { project: 0.018, thick: 0.011, arch: 0, up: 0.105 }, forehead: 0.45,
+    muzzle: 0.01, midFace: null, bun: 0, jaw: { width: 1.18, chin: 0.009, drop: -0.052 },
+  } },
+  // neanderthal — STRONGEST: double-arched brow, mid-face projection, occipital
+  // bun, wide nose, robust jaw, RECEDING chin
+  { key: 0.85, p: {
+    brow: { project: 0.026, thick: 0.013, arch: 1, up: 0.104 }, forehead: 0.35,
+    muzzle: 0, midFace: { project: 0.022, wide: 0.4 }, bun: 0.055,
+    jaw: { width: 1.2, chin: -0.005, drop: -0.058 },
+  } },
+];
+
+const profileFor = (primitiveness: number): SkullProfile | null => {
+  let best = SKULLS[0];
+  let bestD = Infinity;
+  for (const s of SKULLS) {
+    const d = Math.abs(s.key - primitiveness);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return bestD < 0.08 ? best.p : null; // no match (e.g. sapiens 0.0) -> no-op
+};
+
+/**
+ * Adds per-species cranial character (brow ridge, forehead slope, muzzle / mid-
+ * face projection, occipital bun, mandible) onto the Head bone. `primitiveness`
+ * selects the species profile; `skinHex` tints the flesh material so the forms
+ * read as continuations of the face, not glued-on boxes. sapiens (primitiveness
+ * ~0) no-ops, which is correct — a modern flat brow + vertical forehead needs no
+ * additive geometry. Returns added meshes for disposal.
  */
 export const addHeadCharacter = (
   root: THREE.Object3D, primitiveness: number, skinHex = '#9d7355', furHex = '#4a3526',
@@ -82,46 +141,66 @@ export const addHeadCharacter = (
   const out: THREE.Mesh[] = [];
   const head = bone(root, 'Head');
   if (!head || primitiveness <= 0.02) return out;
+  const prof = profileFor(primitiveness);
+  if (!prof) return out;
   const hp = wpos(head);
   const hq = head.getWorldQuaternion(new THREE.Quaternion());
   const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(hq);
-  const skin = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.85 });
+  // flesh material close to the SSS skin tone so added forms blend in. Warm,
+  // matte-ish, with a faint sheen — a flesh continuation, not a flat panel.
+  const flesh = new THREE.MeshStandardMaterial({
+    color: skinHex, roughness: 0.78, metalness: 0,
+  });
 
-  // Supraorbital brow ridge — a thin horizontal band sitting just ABOVE the eyes
-  // (rig eyes are at head-local up 0.088 / fwd 0.082). Earlier it was a deep block
-  // (fwd 0.092, up 0.055, depth up to 0.065) centred ON/below the eyeline that, in
-  // the dark hair frame, read as "glasses". Now: above the brow, shallow, no shelf.
-  const brow = new THREE.Mesh(
-    jag(new THREE.BoxGeometry(0.092, 0.012 + 0.012 * primitiveness, 0.016 + 0.012 * primitiveness), 0.003),
-    skin,
-  );
-  brow.position.copy(hp).addScaledVector(fwd, 0.082).addScaledVector(up, 0.102);
-  brow.quaternion.copy(hq).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.05));
-  brow.castShadow = true;
-  head.attach(brow);
-  out.push(brow);
+  // local-frame placement helper: forms are built in head-local space, then
+  // positioned at hp + fwd*z + up*y and oriented with the head.
+  const place = (m: THREE.Mesh, fz: number, uy: number, tilt = 0): void => {
+    m.position.copy(hp).addScaledVector(fwd, fz).addScaledVector(up, uy);
+    m.quaternion.copy(hq);
+    if (tilt) m.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt));
+    m.castShadow = true;
+    head.attach(m);
+    out.push(m);
+  };
 
-  // heavy / prognathic jaw
-  const jaw = new THREE.Mesh(
-    jag(new THREE.BoxGeometry(0.092 + 0.02 * primitiveness, 0.05, 0.05 + 0.04 * primitiveness), 0.004),
-    skin,
-  );
-  jaw.position.copy(hp).addScaledVector(fwd, 0.06).addScaledVector(up, -0.055);
-  jaw.quaternion.copy(hq);
-  jaw.castShadow = true;
-  head.attach(jaw);
-  out.push(jaw);
+  // brow ridge — sits ABOVE the eyeline (up >= 0.10), hoods slightly forward,
+  // never a +Z shelf in front of the eyes.
+  const b = prof.brow;
+  const browM = browRidge(b.project, b.thick, b.arch, flesh);
+  place(browM, 0.062, b.up, 0.08);
+
+  // forehead slope/fill above the brow (archaic = receding; flatter rungs less)
+  if (prof.forehead > 0.05) {
+    const fh = foreheadSlope(prof.forehead, flesh);
+    place(fh, 0.022, 0.13, 0.1);
+  }
+
+  // mid-face projection (Neanderthal) OR prognathic muzzle (archaic rungs)
+  if (prof.midFace) {
+    const mf = midFace(prof.midFace.project, prof.midFace.wide, flesh);
+    place(mf, 0.05, 0.018);
+  } else if (prof.muzzle > 0) {
+    const mz = muzzle(prof.muzzle, flesh);
+    place(mz, 0.056, -0.03);
+  }
+
+  // occipital bun — rounded bulge at the BACK of the skull (Neanderthal)
+  if (prof.bun > 0) {
+    const bun = occipitalBun(prof.bun, flesh);
+    place(bun, -0.078, 0.042);
+  }
+
+  // robust mandible — receding chin for Neanderthal, defined for the rest
+  const j = prof.jaw;
+  const jaw = mandible(j.width, j.chin, flesh);
+  place(jaw, 0.046, j.drop);
 
   if (primitiveness > 0.5) { // low receding fur skull-cap (smaller-cranium read)
     const cap = new THREE.SphereGeometry(0.1, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62);
     cap.scale(1.02, 0.95, 1.12);
     const capMesh = new THREE.Mesh(jag(cap, 0.008), furMat(furHex));
-    capMesh.position.copy(hp).addScaledVector(up, 0.04).addScaledVector(fwd, -0.02);
-    capMesh.quaternion.copy(hq);
-    capMesh.castShadow = true;
-    head.attach(capMesh);
-    out.push(capMesh);
+    place(capMesh, -0.02, 0.04);
   }
   return out;
 };
