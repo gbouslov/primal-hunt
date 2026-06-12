@@ -91,9 +91,11 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   const hares = s.hares ?? 0;
   const stampedes = s.stampedes ?? 0;
   const wolfSteals = s.wolfSteals ?? 0;
+  const wolfRouts = s.wolfRouts ?? 0;
   // Priority: the rarest/funniest beat first.
   if (ice > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the mammoth driven <em>through the frozen lake</em>' };
   if (stampedes > 0) return { lbl: 'THE ELDERS LAUGH', html: 'the red-deer stampede that <em>split the hunt in two</em>' };
+  if (wolfRouts > 0) return { lbl: 'THE PACK REMEMBERS', html: `the wolf pack that <em>broke when blood hit snow</em>${wolfRouts > 1 ? ` — ${wolfRouts} times` : ''}` };
   if (bolas > 0 && s.mammoths > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the bolas snare, the panic, and <em>the spear that followed</em>' };
   if (bolas > 0) return { lbl: 'THE ELDERS LAUGH', html: `<em>${bolas} bolas snare${bolas === 1 ? '' : 's'}</em> turned the chase sideways` };
   if (wolfSteals > 0) return { lbl: 'THE ELDERS LAUGH', html: `the wolves who stole <em>${wolfSteals} piece${wolfSteals === 1 ? '' : 's'} from the feast</em>` };
@@ -112,6 +114,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
 const shareStyle = (s: SagaStats): string => {
   if ((s.iceTraps ?? 0) > 0) return 'iceTrap';
   if ((s.stampedes ?? 0) > 0) return 'stampede';
+  if ((s.wolfRouts ?? 0) > 0) return 'wolfRout';
   if ((s.bolasSnared ?? 0) > 0) return 'bolas';
   if ((s.wolfSteals ?? 0) > 0) return 'wolfSteal';
   if ((s.kylieArcs ?? 0) > 0) return 'kylieKill';
@@ -136,6 +139,7 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
     kylie: String(s.kylieArcs ?? 0),
     stampedes: String(s.stampedes ?? 0),
     wolves: String(s.wolfSteals ?? 0),
+    routs: String(s.wolfRouts ?? 0),
     date,
   });
   if (style) params.set('style', style);
@@ -226,6 +230,7 @@ export class SagaCard {
       ['BOLAS SNARES', String(s.bolasSnared ?? 0)],
       ['KYLIE ARCS', String(s.kylieArcs ?? 0)],
       ['WOLF THEFTS', String(s.wolfSteals ?? 0)],
+      ['PACK ROUTS', String(s.wolfRouts ?? 0)],
       ['SPEARS LOST', String(s.spearsLost)],
       ['LONGEST CHASE', s.longestChaseS > 0 ? `${Math.round(s.longestChaseS)} S` : '—'],
     ];

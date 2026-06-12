@@ -189,6 +189,7 @@ export class GameWiring {
       hud.toast('RED DEER STAMPEDE — MOVE OR RIDE THE CHAOS', 3200);
       audio.play('deerSnort', { x: e.x, z: e.z });
     } else if (e.type === 'wolfRouted') {
+      session.noteWolfRout();
       hud.addKill(e.n > 1 ? 'WOLF PACK BROKE' : 'WOLF BROKE OFF');
       hud.killBurst('PACK BREAKS', e.n > 1 ? `${e.n} WOLVES BACK OFF` : 'THE WOLF BACKS OFF');
       hud.toast(e.n > 1 ? 'WOLVES RESPECT THE WOUND' : 'WOLF RESPECTS THE WOUND', 2200);

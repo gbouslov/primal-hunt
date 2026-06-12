@@ -804,3 +804,15 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
   tests/e2e.ts` PASS 16/16 under `/tmp/ph-bench.lock` (`wolf-respect`
   fleeing=4/≥2, woundedHp=19; multiplayer + evo-party both green).
+
+## C-LANDED Wolf-rout saga/share beat (Codex, 2026-06-12)
+- The new pack-break moment now persists into `SagaStats.wolfRouts`, so
+  "predators respect the hunter" survives sundown instead of being only an
+  in-run toast.
+- SagaCard adds `PACK ROUTS`, chooses `style=wolfRout`, and propagates `routs=N`
+  through saved Daily lobby links plus `/share/daily-card.html` and
+  `/share/challenge.html`.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/feast.ts` PASS 18/18; `bun
+  tests/daily.ts` PASS 4/4; `npx vite build` PASS; static mobile probe rendered
+  `WOLF PACK BROKE` / `I MADE THE WOLF PACK BREAK`, preserved `routs=2`, and found
+  0 overflow.

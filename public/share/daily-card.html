@@ -113,6 +113,7 @@
     const kylie = intParam('kylie', 0);
     const stampedes = intParam('stampedes', 0);
     const wolves = intParam('wolves', 0);
+    const routs = intParam('routs', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
     let dailyHash = 0x811c9dc5;
@@ -129,6 +130,7 @@
       stampede: 'RED DEER STAMPEDE',
       bolas: 'BOLAS SNARE',
       wolfSteal: 'WOLVES STOLE MEAT',
+      wolfRout: 'WOLF PACK BROKE',
       harePoof: 'HARE POOF',
     };
     const displayDate = new Intl.DateTimeFormat(undefined, {
@@ -140,6 +142,7 @@
       : style === 'bolas' ? 'SNARED THE RUNNER AND TURNED THE CHASE'
       : style === 'stampede' ? 'THE HERD EXPLODED ACROSS THE STEPPE'
       : style === 'wolfSteal' ? 'WOLVES STOLE FROM THE FEAST AND GOT AWAY'
+      : style === 'wolfRout' ? `${routs || 1} WOLF PACK BREAK${(routs || 1) === 1 ? '' : 'S'} WHEN BLOOD HIT SNOW`
       : style === 'kylieKill' ? 'THE THROWING STICK BENT AROUND FATE'
       : style === 'harePoof' ? `${hares || 1} SNOW HARE${(hares || 1) === 1 ? '' : 'S'} WENT POOF BY THE FIRE`
       : style === 'multiKill' ? 'TWO KILLS BEFORE THE ECHO FADED'
@@ -168,6 +171,7 @@
     shareUrl.searchParams.set('kylie', String(kylie));
     shareUrl.searchParams.set('stampedes', String(stampedes));
     shareUrl.searchParams.set('wolves', String(wolves));
+    shareUrl.searchParams.set('routs', String(routs));
     shareUrl.searchParams.set('date', date);
     if (style) shareUrl.searchParams.set('style', style);
     const challengeUrl = new URL('/share/challenge.html', location.origin);
@@ -181,6 +185,7 @@
     challengeUrl.searchParams.set('kylie', String(kylie));
     challengeUrl.searchParams.set('stampedes', String(stampedes));
     challengeUrl.searchParams.set('wolves', String(wolves));
+    challengeUrl.searchParams.set('routs', String(routs));
     challengeUrl.searchParams.set('date', date);
     if (style) challengeUrl.searchParams.set('style', style);
     document.getElementById('challenge-link').href = challengeUrl.href;

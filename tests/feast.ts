@@ -127,7 +127,7 @@ async function main(): Promise<number> {
       s.on('roundEnd', (r: any) => { ended = r; });
       // log some saga signals
       s.noteThrow(); s.noteThrow();
-      s.noteHit(42); s.noteBolas(); s.noteKylie(); s.noteIceTrap(); s.noteStampede(); s.noteWolfSteal();
+      s.noteHit(42); s.noteBolas(); s.noteKylie(); s.noteIceTrap(); s.noteStampede(); s.noteWolfSteal(); s.noteWolfRout();
       s.noteKill('mammoth'); s.noteKill('deer'); s.noteKill('deer', 'hare');
       for (let m = 0; m < 3; m++) s.butcherHold(0, 999);
       s.feed(); s.feed(); // feast ~28 → GOOD FIRE
@@ -137,7 +137,7 @@ async function main(): Promise<number> {
         mammoths: ended.saga.mammoths, deer: ended.saga.deer, hares: ended.saga.hares, best: ended.saga.bestThrowM,
         ice: ended.saga.iceTraps, bolas: ended.saga.bolasSnared,
         kylie: ended.saga.kylieArcs,
-        stampedes: ended.saga.stampedes, wolves: ended.saga.wolfSteals,
+        stampedes: ended.saga.stampedes, wolves: ended.saga.wolfSteals, routs: ended.saga.wolfRouts,
         feast: ended.saga.feast,
       };
     }, URL_ROOT);
@@ -146,8 +146,9 @@ async function main(): Promise<number> {
     check('roundEnd carries feast tier + saga stats',
       !!roundEnd && roundEnd.tier === 'GOOD FIRE' && roundEnd.mammoths === 1 && roundEnd.best === 42
       && roundEnd.deer === 1 && roundEnd.hares === 1
-      && roundEnd.ice === 1 && roundEnd.bolas === 1 && roundEnd.kylie === 1 && roundEnd.stampedes === 1 && roundEnd.wolves === 1,
-      roundEnd ? `tier=${roundEnd.tier} mammoths=${roundEnd.mammoths} deer=${roundEnd.deer} hares=${roundEnd.hares} best=${roundEnd.best} ice=${roundEnd.ice} bolas=${roundEnd.bolas} kylie=${roundEnd.kylie} stampedes=${roundEnd.stampedes} wolves=${roundEnd.wolves}` : '—');
+      && roundEnd.ice === 1 && roundEnd.bolas === 1 && roundEnd.kylie === 1
+      && roundEnd.stampedes === 1 && roundEnd.wolves === 1 && roundEnd.routs === 1,
+      roundEnd ? `tier=${roundEnd.tier} mammoths=${roundEnd.mammoths} deer=${roundEnd.deer} hares=${roundEnd.hares} best=${roundEnd.best} ice=${roundEnd.ice} bolas=${roundEnd.bolas} kylie=${roundEnd.kylie} stampedes=${roundEnd.stampedes} wolves=${roundEnd.wolves} routs=${roundEnd.routs}` : '—');
 
     // ---- 6: HUD kill burst is the F2 celebration surface ----
     const burst = await page.evaluate(async (base) => {
@@ -178,7 +179,7 @@ async function main(): Promise<number> {
         scores: { sapiens: 36, neanderthal: 0 }, survivedS: 720,
         saga: { mammoths: 3, deer: 2, hares: 3, wolves: 1, throws: 14, hits: 9,
           deaths: 1, spearsLost: 5, bestThrowM: 47, longestChaseS: 18,
-          iceTraps: 1, bolasSnared: 2, kylieArcs: 1, stampedes: 1, wolfSteals: 1, feast: 100 },
+          iceTraps: 1, bolasSnared: 2, kylieArcs: 1, stampedes: 1, wolfSteals: 1, wolfRouts: 1, feast: 100 },
       };
       new SagaCard({ result: result as any, onPlayAgain: () => {} });
     }, URL_ROOT);
@@ -208,7 +209,8 @@ async function main(): Promise<number> {
       && shareActions.href.includes('bolas=2')
       && shareActions.href.includes('kylie=1')
       && shareActions.href.includes('stampedes=1')
-      && shareActions.href.includes('wolves=1'),
+      && shareActions.href.includes('wolves=1')
+      && shareActions.href.includes('routs=1'),
       shareActions.href);
 
     await page.evaluate(() => document.querySelector('.ph-saga')?.remove());
@@ -220,7 +222,7 @@ async function main(): Promise<number> {
         scores: { sapiens: 18, neanderthal: 0 }, survivedS: 720,
         saga: { mammoths: 0, deer: 1, hares: 0, wolves: 0, throws: 3, hits: 1,
           deaths: 0, spearsLost: 0, bestThrowM: 19, longestChaseS: 4,
-          iceTraps: 0, bolasSnared: 0, kylieArcs: 1, stampedes: 0, wolfSteals: 0, feast: 18 },
+          iceTraps: 0, bolasSnared: 0, kylieArcs: 1, stampedes: 0, wolfSteals: 0, wolfRouts: 0, feast: 18 },
       };
       new SagaCard({ result: result as any, onPlayAgain: () => {} });
       await new Promise((r) => requestAnimationFrame(r));
@@ -239,7 +241,7 @@ async function main(): Promise<number> {
         scores: { sapiens: 10, neanderthal: 0 }, survivedS: 720,
         saga: { mammoths: 0, deer: 0, hares: 4, wolves: 0, throws: 4, hits: 4,
           deaths: 0, spearsLost: 0, bestThrowM: 8, longestChaseS: 5,
-          iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, feast: 10 },
+          iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, wolfRouts: 0, feast: 10 },
       };
       new SagaCard({ result: result as any, onPlayAgain: () => {} });
       await new Promise((r) => requestAnimationFrame(r));
@@ -253,6 +255,29 @@ async function main(): Promise<number> {
       && /snow hare|poof/i.test(hareShare.line),
       `${hareShare.href} line=${hareShare.line}`);
 
+    await page.evaluate(() => document.querySelector('.ph-saga')?.remove());
+    const wolfRoutShare = await page.evaluate(async (base) => {
+      const { SagaCard } = await import(`${base}src/ui/saga.ts`);
+      const result = {
+        mode: 'coop', win: true, winner: null, starved: false,
+        feastTier: { tier: 1, label: 'GOOD FIRE' },
+        scores: { sapiens: 12, neanderthal: 0 }, survivedS: 720,
+        saga: { mammoths: 0, deer: 0, hares: 0, wolves: 0, throws: 2, hits: 1,
+          deaths: 0, spearsLost: 0, bestThrowM: 11, longestChaseS: 5,
+          iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, wolfRouts: 2, feast: 12 },
+      };
+      new SagaCard({ result: result as any, onPlayAgain: () => {} });
+      await new Promise((r) => requestAnimationFrame(r));
+      return {
+        href: document.querySelector<HTMLAnchorElement>('.ph-saga-btn[href*="challenge"]')?.href ?? '',
+        line: document.querySelector('.ph-saga-line')?.textContent ?? '',
+      };
+    }, URL_ROOT);
+    check('saga challenge URL preserves wolf-rout style',
+      wolfRoutShare.href.includes('style=wolfRout') && wolfRoutShare.href.includes('routs=2')
+      && /wolf pack|broke|blood/i.test(wolfRoutShare.line),
+      `${wolfRoutShare.href} line=${wolfRoutShare.line}`);
+
     // Second screenshot: a lean night (sad path, on-palette)
     await page.evaluate(() => document.querySelector('.ph-saga')?.remove());
     await page.evaluate(async (base) => {
@@ -263,7 +288,7 @@ async function main(): Promise<number> {
         scores: { sapiens: 6, neanderthal: 0 }, survivedS: 720,
         saga: { mammoths: 0, deer: 1, hares: 1, wolves: 0, throws: 8, hits: 1,
           deaths: 2, spearsLost: 4, bestThrowM: 12, longestChaseS: 6,
-          iceTraps: 0, bolasSnared: 1, kylieArcs: 1, stampedes: 1, wolfSteals: 1, feast: 14 },
+          iceTraps: 0, bolasSnared: 1, kylieArcs: 1, stampedes: 1, wolfSteals: 1, wolfRouts: 1, feast: 14 },
       };
       new SagaCard({ result: result as any, onPlayAgain: () => {} });
     }, URL_ROOT);

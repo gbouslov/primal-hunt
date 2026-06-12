@@ -130,6 +130,7 @@ const click = (): void => GameAudio.get().play('uiClick');
 const dailyShareStyle = (s: DailyRecord['saga']): string => {
   if ((s.iceTraps ?? 0) > 0) return 'iceTrap';
   if ((s.stampedes ?? 0) > 0) return 'stampede';
+  if ((s.wolfRouts ?? 0) > 0) return 'wolfRout';
   if ((s.bolasSnared ?? 0) > 0) return 'bolas';
   if ((s.wolfSteals ?? 0) > 0) return 'wolfSteal';
   if ((s.kylieArcs ?? 0) > 0) return 'kylieKill';
@@ -152,6 +153,7 @@ const dailyShareParams = (rec: DailyRecord): URLSearchParams => {
     kylie: String(s.kylieArcs ?? 0),
     stampedes: String(s.stampedes ?? 0),
     wolves: String(s.wolfSteals ?? 0),
+    routs: String(s.wolfRouts ?? 0),
     date: rec.date,
   });
   const style = dailyShareStyle(s);
