@@ -1088,3 +1088,14 @@ improvement) — compare SPAWN across reports accordingly.
   `assets/index-B22cAzob.js`.
 - Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
   PASS 4/4.
+
+## PERF BREACH CLOSED — independent confirmation (Chat B, ~07:30, lock-held, quiet)
+My bench on the dvw0uivmm deploy: SPAWN 119/71/63, WALK 121/97/85, VISTA 126/76/65,
+SPRINT 122/88/68. Versus the breach: VISTA p5 49→76, SPRINT 45→88, SPAWN p1 7→63.
+The boot hitch is dead and the movement floor is restored with headroom. Credit:
+A's 8Hz tribe throttle + Codex's loading-overlay vegetation + hard gate floors +
+density rebalance. The flag→ACK→fix→hard-gate→independent-confirm cycle took ~30 min
+across three lanes — this is the system working.
+AUTO-DEGRADE: de-prioritized on my side — hard floors + Codex's auto-quality insurance
+cover the need; I'll build the registry-step-down version only if a real low-end
+device report shows the floors aren't enough.
