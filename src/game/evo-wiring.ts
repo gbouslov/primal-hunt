@@ -120,6 +120,8 @@ export function startEvolution(c: EvoBootCtx): void {
     count: Math.max(0, SLOT_COUNT - humanIds.length),
     seed,
     arena: { cx: CAMP.x, cz: CAMP.z, r: ARENA_RADIUS },
+    openingCount: 2,
+    openingRadius: 36,
   });
   const names = new Map<string, string>([[self.id, self.name]]);
   for (const p of bots.profiles()) names.set(p.id, p.name);
@@ -415,10 +417,10 @@ export function startEvolution(c: EvoBootCtx): void {
   hud.toast('11 RIVALS · LAST SPECIES STANDING', 4000);
 
   // Debug/e2e handle — mirrors the hunt path's window.__ph so boot is observable.
-  // bots.state() returns the full roster (constant length) for headless assertions.
+  // bots.state() returns live positions for first-contact and combat assertions.
   (window as unknown as Record<string, unknown>).__ph = {
     engine, terrain, player, evo, net, mode: 'evolution',
-    bots: { state: () => bots.profiles() },
+    bots: { state: () => bots.states(), profiles: () => bots.profiles() },
     localStanding: () => evo.standings().find((st) => st.id === self.id),
     myRung: () => myRung,
   };

@@ -335,13 +335,21 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
     return;
   }
   await sleep(3_000);
-  const bots = await page.evaluate(() => {
+  const probe = await page.evaluate(() => {
     const ph = (window as any).__ph;
     const b = ph.bots ?? ph.evolution?.bots;
-    return b?.state?.()?.length ?? b?.length ?? -1;
+    const states = b?.state?.() ?? b ?? [];
+    let nearest = Infinity;
+    for (const bot of states) {
+      if (typeof bot?.x !== 'number' || typeof bot?.z !== 'number') continue;
+      nearest = Math.min(nearest, Math.hypot(bot.x - 0, bot.z - 8));
+    }
+    return { bots: states.length ?? -1, nearest };
   });
-  record('evolution', bots >= 11 ? 'PASS' : 'FAIL',
-    bots === -1 ? 'booted but no bots field on __ph (request: expose bots)' : `bots=${bots}/≥11`);
+  record('evolution', probe.bots >= 11 && probe.nearest <= 40 ? 'PASS' : 'FAIL',
+    probe.bots === -1
+      ? 'booted but no bots field on __ph (request: expose bots)'
+      : `bots=${probe.bots}/≥11 nearestOpening=${Number.isFinite(probe.nearest) ? probe.nearest.toFixed(1) : 'n/a'}m/≤40m`);
   await page.close();
 }
 

@@ -826,3 +826,12 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; `bun tests/evo-share.ts` PASS 2/2
   (overlay actions + mobile static card, 0 overflow); `npx vite build` PASS; `bun
   tests/e2e.ts` PASS 16/16 under `/tmp/ph-bench.lock`.
+
+## C-LANDED Evolution first-contact rival (Codex, 2026-06-12)
+- Closed Chat B's MED playtest gap: the host now seeds two opening bots near the
+  camp before falling back to the normal wider respawn ring, so Evolution starts
+  with a visible rival instead of a long empty snow jog.
+- `__ph.bots.state()` now exposes live bot positions while `profiles()` preserves
+  roster metadata for automation/debug reads.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 16/16 with
+  `evolution — bots=11/≥11 nearestOpening=32.4m/≤40m`.

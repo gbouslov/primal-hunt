@@ -22,7 +22,13 @@ export type BotEvent =
 /** x/z = shooter origin; targetId = which bot the projectile is heading for. */
 export type ProjectileThreat = { x: number; z: number; targetId?: string };
 
-export type BotsOpts = { count: number; seed: number; arena: { cx: number; cz: number; r: number } };
+export type BotsOpts = {
+  count: number;
+  seed: number;
+  arena: { cx: number; cz: number; r: number };
+  openingCount?: number;
+  openingRadius?: number;
+};
 
 type BotSlot = { brain: BotBrain; profile: PlayerProfile; state: PlayerState };
 
@@ -47,6 +53,8 @@ export class BotManager {
       const j = Math.floor(this.rand() * (i + 1));
       [names[i], names[j]] = [names[j], names[i]];
     }
+    const openingCount = Math.min(opts.openingCount ?? 0, opts.count);
+    const openingRadius = Math.max(22, Math.min(opts.openingRadius ?? 36, opts.arena.r * 0.2));
     for (let i = 0; i < opts.count; i++) {
       const id = `bot-${i}`; // canon ids bot-0…bot-10 — matches evolution.ts fillRosterWithBots
       const name = names[i % names.length] + (i >= names.length ? ` ${1 + Math.floor(i / names.length)}` : '');
@@ -72,7 +80,8 @@ export class BotManager {
         state: { id, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, anim: 'idle', species, name },
       });
       this.byId.set(id, brain);
-      this.spawn(brain);
+      if (i < openingCount) this.spawnOpening(brain, i, openingRadius);
+      else this.spawn(brain);
     }
     this.ctx = {
       terrain,
@@ -191,6 +200,14 @@ export class BotManager {
   private spawn(b: BotBrain): void {
     const a = this.rand() * Math.PI * 2;
     const r = this.arena.r * (0.35 + this.rand() * 0.45); // ring around the camp valley
+    const x = this.arena.cx + Math.sin(a) * r;
+    const z = this.arena.cz + Math.cos(a) * r;
+    b.spawnAt(x, z, this.terrain.height(x, z));
+  }
+
+  private spawnOpening(b: BotBrain, idx: number, radius: number): void {
+    const a = -0.75 + idx * 1.35 + this.rand() * 0.25;
+    const r = radius * (0.9 + Math.min(idx, 1) * 0.18);
     const x = this.arena.cx + Math.sin(a) * r;
     const z = this.arena.cz + Math.cos(a) * r;
     b.spawnAt(x, z, this.terrain.height(x, z));
