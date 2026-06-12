@@ -15,7 +15,10 @@ import { GameAudio } from '../core/audio';
 import { SPECIES_LADDER } from '../game/species-ladder';
 import { huntPerk } from '../player/species-profile';
 import { loadDailyRecord, type DailyRecord } from '../game/daily-state';
-import { parseDailyChallenge, type DailyChallengeTarget } from '../game/challenge';
+import {
+  parseDailyChallenge, parseEvolutionChallenge,
+  type DailyChallengeTarget, type EvolutionChallengeTarget,
+} from '../game/challenge';
 import type { WeaponKind as HuntWeapon } from '../player/weapons';
 
 /** Starting weapons offered as lobby cards (the iconic five). The rest of the hunt
@@ -35,6 +38,7 @@ export type Session = {
   startWeapon: HuntWeapon;
   mode: GameMode;
   challenge?: DailyChallengeTarget | null;
+  evoChallenge?: EvolutionChallengeTarget | null;
 };
 
 const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
@@ -179,6 +183,7 @@ export class Lobby {
   private startWeapon: StartWeapon = 'spear'; // lobby pick → in-game starting equip
   private gameMode: GameMode = 'evolution';
   private dailyChallenge: DailyChallengeTarget | null = null;
+  private evoChallenge: EvolutionChallengeTarget | null = null;
   private hunterName = '';
   private net: NetRoom | null = null;
   private readonly members = new Map<string, LobbyMember>();
@@ -241,6 +246,8 @@ export class Lobby {
     if (mode === 'hunt' || mode === 'evolution' || mode === 'daily') this.gameMode = mode;
     this.dailyChallenge = parseDailyChallenge(location.search);
     if (this.dailyChallenge) this.gameMode = 'daily';
+    this.evoChallenge = parseEvolutionChallenge(location.search);
+    if (this.evoChallenge && mode === 'evolution') this.gameMode = 'evolution';
   }
 
   private saveLook(): void {
@@ -323,6 +330,7 @@ export class Lobby {
       });
       panel.append(cards);
     } else {
+      if (this.evoChallenge) panel.append(this.buildEvoChallenge(this.evoChallenge));
       const ladder = el('div', 'ph-card-blurb ph-center',
         'THE LADDER — AFARENSIS · ERECTUS · HEIDELBERGENSIS · NEANDERTHAL · SAPIENS');
       panel.append(ladder, el('div', 'ph-card-blurb ph-center',
@@ -392,6 +400,20 @@ export class Lobby {
     challenge.rel = 'noopener';
     links.append(saga, challenge);
     wrap.append(links);
+    return wrap;
+  }
+
+  private buildEvoChallenge(ch: EvolutionChallengeTarget): HTMLElement {
+    const wrap = el('div', 'ph-evo-challenge');
+    wrap.append(el('div', 'ph-evo-challenge-k', 'ACCEPTED EVOLUTION DUEL'));
+    wrap.append(el('div', 'ph-evo-challenge-title', `HUNT ${ch.ghostName.toUpperCase()}`));
+    const detail = [
+      `${ch.kills} KILLS`,
+      `RUNG ${ch.rung}`,
+      ch.rival ? `RIVAL ${ch.rival.toUpperCase()} R${ch.rivalRung}` : '',
+      ch.beat ? ch.beat.replace(/-/g, ' ').toUpperCase() : '',
+    ].filter(Boolean).join(' · ');
+    wrap.append(el('div', 'ph-evo-challenge-detail', detail));
     return wrap;
   }
 
@@ -605,6 +627,7 @@ export class Lobby {
       startWeapon: this.startWeapon,
       mode: this.gameMode,
       challenge: this.gameMode === 'daily' ? this.dailyChallenge : null,
+      evoChallenge: this.gameMode === 'evolution' ? this.evoChallenge : null,
     });
   }
 }

@@ -6,6 +6,7 @@ import { mulberry32 } from '../core/rng';
 import type { Terrain } from '../world/terrain';
 import type { CavemanAppearance, PlayerProfile, PlayerState, Species } from '../net/protocol';
 import { BotBrain, type BrainCtx, type TargetInfo, type Traits } from './bot-brain';
+import { clampRung, speciesOfRung } from './species-ladder';
 
 const NAMES = [
   'Korr', 'Zuna', 'Brak', 'Mog', 'Tarn', 'Ula', 'Grosh', 'Ena',
@@ -28,6 +29,7 @@ export type BotsOpts = {
   arena: { cx: number; cz: number; r: number };
   openingCount?: number;
   openingRadius?: number;
+  reservedProfiles?: Array<{ name: string; rung?: number }>;
 };
 
 type BotSlot = { brain: BotBrain; profile: PlayerProfile; state: PlayerState };
@@ -56,22 +58,27 @@ export class BotManager {
     const openingCount = Math.min(opts.openingCount ?? 0, opts.count);
     const openingRadius = Math.max(22, Math.min(opts.openingRadius ?? 36, opts.arena.r * 0.2));
     for (let i = 0; i < opts.count; i++) {
+      const reserved = opts.reservedProfiles?.[i];
       const id = `bot-${i}`; // canon ids bot-0…bot-10 — matches evolution.ts fillRosterWithBots
-      const name = names[i % names.length] + (i >= names.length ? ` ${1 + Math.floor(i / names.length)}` : '');
-      const species: Species = this.rand() < 0.5 ? 'sapiens' : 'neanderthal';
+      const name = reserved?.name
+        ? reserved.name
+        : names[i % names.length] + (i >= names.length ? ` ${1 + Math.floor(i / names.length)}` : '');
+      const species: Species = reserved
+        ? speciesOfRung(clampRung(reserved.rung ?? 1))
+        : this.rand() < 0.5 ? 'sapiens' : 'neanderthal';
       const appearance: CavemanAppearance = {
         species,
-        gender: this.rand() < 0.5 ? 'male' : 'female',
-        skinTone: Math.floor(this.rand() * 5),
-        hairColor: HAIR[Math.floor(this.rand() * HAIR.length)],
-        warpaint: this.rand() < 0.3 ? (this.rand() < 0.5 ? 'ochre' : 'ash') : 'none',
+        gender: reserved ? 'male' : this.rand() < 0.5 ? 'male' : 'female',
+        skinTone: reserved ? 2 : Math.floor(this.rand() * 5),
+        hairColor: reserved ? 'grey' : HAIR[Math.floor(this.rand() * HAIR.length)],
+        warpaint: reserved ? 'ash' : this.rand() < 0.3 ? (this.rand() < 0.5 ? 'ochre' : 'ash') : 'none',
       };
       const traits: Traits = { // mulberry32-derived — no two bots feel identical
-        aggression: 0.3 + this.rand() * 0.6,
-        accuracy: this.rand(),
-        reaction: 0.25 + this.rand() * 0.2,
-        turnRate: 5 + this.rand() * 4,
-        strafePeriod: 2 + this.rand() * 2,
+        aggression: reserved ? 0.86 : 0.3 + this.rand() * 0.6,
+        accuracy: reserved ? 0.78 : this.rand(),
+        reaction: reserved ? 0.28 : 0.25 + this.rand() * 0.2,
+        turnRate: reserved ? 8 : 5 + this.rand() * 4,
+        strafePeriod: reserved ? 2.4 : 2 + this.rand() * 2,
       };
       const brain = new BotBrain(id, traits, i);
       this.slots.push({

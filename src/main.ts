@@ -45,12 +45,13 @@ import { Settings } from './ui/settings';
 import { dailySeed, WORLD_SEED } from './core/rng';
 
 setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
-new Lobby(({ net, self, mode, startWeapon, challenge }) =>
-  void showLoading().then(async () => { await bootGame(net, self, mode, startWeapon, challenge); hideLoading(); }));
+new Lobby(({ net, self, mode, startWeapon, challenge, evoChallenge }) =>
+  void showLoading().then(async () => { await bootGame(net, self, mode, startWeapon, challenge, evoChallenge); hideLoading(); }));
 
 async function bootGame(
   net: NetRoom | null, self: Session['self'], mode: GameMode, startWeapon: Session['startWeapon'],
   challenge: Session['challenge'] = null,
+  evoChallenge: Session['evoChallenge'] = null,
 ): Promise<void> {
   const isDaily = mode === 'daily';
   const dailyChallenge = isDaily ? (challenge ?? parseDailyChallenge(location.search)) : null;
@@ -97,6 +98,7 @@ async function bootGame(
     startEvolution({
       engine, input, terrain, player, blood, self, worldFrame,
       net, host: evoSync.host, guest: evoSync.guest,
+      challenge: evoChallenge,
     });
     return;
   }

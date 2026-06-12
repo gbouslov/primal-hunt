@@ -30,6 +30,7 @@ import { PvPHitTest, type PvPTarget } from './pvp-hittest';
 import { FeelManager, BreathFog } from '../core/feel';
 import { Settings } from '../ui/settings';
 import { WeatherSystem } from '../world/weather';
+import type { EvolutionChallengeTarget } from './challenge';
 
 // EVOLUTION MODE glue. Two entry paths share this file:
 //   - HOST / SOLO (net null OR net.isHost): EvolutionMode + bots filling to 12 +
@@ -78,6 +79,8 @@ export interface EvoBootCtx {
   host?: HostSync | null;
   /** GuestSync (guest only): delegated to evo-guest.ts. */
   guest?: GuestSync | null;
+  /** Accepted share-card duel. Host/solo uses this to seed a named ghost rival. */
+  challenge?: EvolutionChallengeTarget | null;
 }
 
 export function startEvolution(c: EvoBootCtx): void {
@@ -123,6 +126,7 @@ export function startEvolution(c: EvoBootCtx): void {
     arena: { cx: CAMP.x, cz: CAMP.z, r: ARENA_RADIUS },
     openingCount: 2,
     openingRadius: 36,
+    reservedProfiles: c.challenge ? [{ name: c.challenge.ghostName, rung: c.challenge.rung }] : undefined,
   });
   const names = new Map<string, string>([[self.id, self.name]]);
   for (const p of bots.profiles()) names.set(p.id, p.name);
@@ -440,12 +444,13 @@ export function startEvolution(c: EvoBootCtx): void {
   document.getElementById('intro')?.remove();
   installEvoLockPrompt(input);
 
-  hud.toast('11 RIVALS · LAST SPECIES STANDING', 4000);
+  hud.toast(c.challenge ? `HUNT ${c.challenge.ghostName.toUpperCase()}` : '11 RIVALS · LAST SPECIES STANDING', 4000);
 
   // Debug/e2e handle — mirrors the hunt path's window.__ph so boot is observable.
   // bots.state() returns live positions for first-contact and combat assertions.
   (window as unknown as Record<string, unknown>).__ph = {
     engine, terrain, player, evo, net, mode: 'evolution',
+    evoChallenge: c.challenge ?? null,
     bots: { state: () => bots.states(), profiles: () => bots.profiles() },
     localStanding: () => evo.standings().find((st) => st.id === self.id),
     evoDebug: {

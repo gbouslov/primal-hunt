@@ -1123,3 +1123,14 @@ device report shows the floors aren't enough.
 - Live challenge smoke: hosted `/share/challenge.html?meat=54...` rewrites
   `#play-link` to `/?mode=daily&challenge=1&date=2026-06-12&target=54...`;
   opening it auto-selects Daily and shows `TARGET 54 MEAT · ACCEPTED CHALLENGE`.
+
+## Codex viral loop: Evolution Challenge acceptance gets a ghost rival (~07:58)
+- Closed the next share-loop gap: Evolution share cards now use `ACCEPT DUEL`
+  and accepted links parse the encoded `challenge` payload in the playable app.
+- Lobby now shows an `ACCEPTED EVOLUTION DUEL` strip with the shared winner,
+  target kills/rung, rival, and beat type before launch.
+- Starting the accepted link seeds `bot-0` as the shared winner's named ghost
+  (e.g. `GABE'S GHOST`) with deterministic high-aggression traits and exposes
+  `window.__ph.evoChallenge` for verification.
+- Verification: `npx tsc --noEmit`, `npx vite build`, `bun tests/evo-share.ts`,
+  and `bun tests/daily.ts` all pass.

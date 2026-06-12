@@ -10,6 +10,16 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const argRoot = process.argv.find((a) => /^https?:\/\//.test(a));
 const URL_ROOT = argRoot ? new URL(argRoot.endsWith('/') ? argRoot : `${argRoot}/`).href : `http://127.0.0.1:${PORT}/`;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const challengeParams = new URLSearchParams({
+  winner: 'Gabe',
+  kills: '9',
+  rung: '5',
+  rival: 'Zed',
+  rivalRung: '4',
+  rivalKills: '7',
+  beat: '1',
+});
+const challengePath = `share/evolution.html?${challengeParams}`;
 
 const results: { name: string; pass: boolean; detail: string }[] = [];
 const check = (name: string, pass: boolean, detail = ''): void => {
@@ -134,11 +144,98 @@ async function main(): Promise<number> {
       && card.rivalAward === 'OG · RUNG 4 · 5 KILLS'
       && card.beatAward === 'FINAL-FORM DUEL'
       && /last rung had witnesses/i.test(card.line)
-      && card.play.text === 'PLAY EVOLUTION'
+      && /^(PLAY EVOLUTION|ACCEPT DUEL)$/.test(card.play.text)
       && card.play.href.includes('/?mode=evolution')
+      && card.play.href.includes('challenge=')
       && !card.play.href.includes('/daily/')
       && card.overflow === 0,
       `${JSON.stringify(card)}`);
+
+    await page.goto(`${URL_ROOT}${challengePath}`, {
+      waitUntil: 'networkidle0',
+    });
+    const challengeLink = await page.evaluate(() => {
+      const href = document.querySelector<HTMLAnchorElement>('#play-link')?.href ?? '';
+      const url = href ? new URL(href) : null;
+      const encoded = url?.searchParams.get('challenge') ?? '';
+      const decoded = new URLSearchParams(encoded);
+      return {
+        text: document.querySelector<HTMLAnchorElement>('#play-link')?.textContent ?? '',
+        href,
+        mode: url?.searchParams.get('mode') ?? '',
+        encoded,
+        winner: decoded.get('winner') ?? '',
+        kills: decoded.get('kills') ?? '',
+        rung: decoded.get('rung') ?? '',
+        rival: decoded.get('rival') ?? '',
+        rivalRung: decoded.get('rivalRung') ?? '',
+        rivalKills: decoded.get('rivalKills') ?? '',
+        beat: decoded.get('beat') ?? '',
+      };
+    });
+    check('share evolution page links to encoded evolution challenge',
+      /^(PLAY EVOLUTION|ACCEPT DUEL)$/.test(challengeLink.text)
+      && challengeLink.href.startsWith(URL_ROOT)
+      && challengeLink.mode === 'evolution'
+      && challengeLink.encoded.length > 0
+      && challengeLink.winner === 'Gabe'
+      && challengeLink.kills === '9'
+      && challengeLink.rung === '5'
+      && challengeLink.rival === 'Zed'
+      && challengeLink.rivalRung === '4'
+      && challengeLink.rivalKills === '7'
+      && challengeLink.beat === '1',
+      JSON.stringify(challengeLink));
+
+    await page.goto(challengeLink.href || `${URL_ROOT}?mode=evolution&challenge=${encodeURIComponent(challengeParams.toString())}`, {
+      waitUntil: 'networkidle2',
+      timeout: 30_000,
+    });
+    await page.waitForSelector('.ph-lobby', { timeout: 10_000 }).catch(() => {});
+    const challengeLobby = await page.evaluate(() => {
+      const pickedTitle = document
+        .querySelector('.ph-card.is-picked .ph-card-title')
+        ?.textContent?.trim() ?? '';
+      const primary = document.querySelector('.ph-btn-primary')?.textContent?.trim() ?? '';
+      const lines = document.body.innerText.split('\n').map((line) => line.trim()).filter(Boolean);
+      const cue = lines.find((line) =>
+        /\b(challenge|rival|gabe|zed|kills?|rung)\b/i.test(line)
+        && (/\bGabe\b/i.test(line) || /\bZed\b/i.test(line))
+        && (/\b9\b/.test(line) || /\b5\b/.test(line) || /\b7\b/.test(line) || /\b4\b/.test(line))) ?? '';
+      return { pickedTitle, primary, cue, text: lines.join(' ').slice(0, 320) };
+    });
+    check('evolution challenge link lands on lobby with accepted rival cue',
+      challengeLobby.pickedTitle === 'EVOLUTION'
+      && /EVOLUTION/i.test(challengeLobby.primary)
+      && /Gabe|Zed/i.test(challengeLobby.cue)
+      && (/9|5/.test(challengeLobby.cue) || /7|4/.test(challengeLobby.cue)),
+      challengeLobby.cue || `missing accepted challenge cue in lobby text: ${challengeLobby.text}`);
+
+    const challengeStarted = await page.evaluate(() => {
+      const button = document.querySelector<HTMLButtonElement>('.ph-btn-primary');
+      button?.click();
+      return !!button;
+    });
+    await page.waitForFunction(() => '__ph' in window, { timeout: 12_000 }).catch(() => {});
+    const debugChallenge = await page.evaluate(() => {
+      const ph = (window as any).__ph;
+      const profiles = ph?.bots?.profiles?.() ?? [];
+      return {
+        started: !!ph,
+        mode: ph?.mode ?? ph?.session?.snapshot?.()?.mode ?? '',
+        challenge: ph?.evoChallenge ?? null,
+        ghost: profiles.find((p: any) => /GABE'S GHOST/i.test(p.name)) ?? null,
+      };
+    });
+    check('evolution challenge start exposes accepted ghost rival',
+      challengeStarted
+      && debugChallenge.mode === 'evolution'
+      && debugChallenge.challenge?.winner === 'Gabe'
+      && debugChallenge.challenge?.ghostName === "GABE'S GHOST"
+      && debugChallenge.challenge?.kills === 9
+      && debugChallenge.challenge?.rung === 5
+      && debugChallenge.ghost?.name === "GABE'S GHOST",
+      `started=${challengeStarted} mode=${debugChallenge.mode} challenge=${JSON.stringify(debugChallenge.challenge)} ghost=${JSON.stringify(debugChallenge.ghost)}`);
 
     await page.goto(`${URL_ROOT}?mode=evolution`, { waitUntil: 'domcontentloaded' });
     const deepLink = await page.evaluate(() => ({
