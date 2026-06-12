@@ -1134,3 +1134,15 @@ device report shows the floors aren't enough.
   `window.__ph.evoChallenge` for verification.
 - Verification: `npx tsc --noEmit`, `npx vite build`, `bun tests/evo-share.ts`,
   and `bun tests/daily.ts` all pass.
+
+## DEPLOYED Evolution ghost-duel acceptance loop (Codex, 2026-06-12)
+- PROD now points at `d5b0d02`, carrying accepted Evolution share links and the
+  named ghost-rival bot.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc, build, e2e,
+  evo-share, social-preview, perf, clean-worktree build, API staging, Vercel
+  production deploy, and live check. Perf note: deploy gate SPAWN p5 was 110.
+- Stable prod URL: `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-mv3i097ms-bslv.vercel.app`.
+- Live Evolution smoke: hosted `/share/evolution.html?winner=Gabe...` shows
+  `ACCEPT DUEL`; opening it auto-selects Evolution and shows
+  `HUNT GABE'S GHOST` with `9 KILLS · RUNG 5 · RIVAL ZED R4 · DUEL`.
