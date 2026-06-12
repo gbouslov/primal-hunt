@@ -5,7 +5,7 @@
 
 import { mulberry32 } from '../core/rng';
 import {
-  clampRung, maxHpAt, RUNG_COUNT, rungData, type Rung,
+  clampRung, KILLS_PER_RUNG, maxHpAt, RUNG_COUNT, rungData, type Rung,
 } from './species-ladder';
 
 export const ARENA_RADIUS = 280; // m — outside = hunt-horn damage zone
@@ -22,8 +22,9 @@ export const BOUNDARY_TICK_DMG = 10;
 export const SLOT_COUNT = 12; // humans + bots fill
 
 /** Suggested PvP body damage per attacker rung (index = rung-1); head = 2×.
- *  Tuned for 2-3 body hits at 100hp, climbing with the ladder. */
-export const PVP_DMG: readonly number[] = [34, 38, 42, 36, 40, 46, 52, 58, 64, 70, 50];
+ *  Five rungs: rock → club → wooden spear → heavy spear → bow. Tuned for 2-3
+ *  body hits at 100hp, climbing with the ladder (the bow tops it out). */
+export const PVP_DMG: readonly number[] = [34, 44, 50, 60, 56];
 
 export const pvpDamage = (attackerRung: Rung, zone: 'head' | 'body'): number =>
   PVP_DMG[attackerRung - 1] * (zone === 'head' ? 2 : 1);
@@ -34,10 +35,12 @@ export type RosterEntry = { id: string; name: string; isBot: boolean };
 export type Standing = {
   id: string; name: string; isBot: boolean;
   rung: Rung; kills: number; deaths: number; alive: boolean;
+  rungKills?: number; // kills banked toward the next rung (0..KILLS_PER_RUNG-1)
 };
 
 type Slot = RosterEntry & {
   rung: Rung; kills: number; deaths: number;
+  rungKills: number; // kills banked toward the next rung (0..KILLS_PER_RUNG-1)
   alive: boolean; respawnIn: number; invulnS: number;
   outsideS: number; sinceTickS: number;
 };
@@ -92,7 +95,7 @@ export class EvolutionMode {
     this.slots.clear();
     for (const e of entries.slice(0, SLOT_COUNT)) {
       this.slots.set(e.id, {
-        ...e, rung: 1, kills: 0, deaths: 0,
+        ...e, rung: 1, kills: 0, deaths: 0, rungKills: 0,
         alive: true, respawnIn: 0, invulnS: 0, outsideS: 0, sinceTickS: 0,
       });
     }
@@ -104,8 +107,9 @@ export class EvolutionMode {
   isInvulnerable(id: string): boolean { return (this.slots.get(id)?.invulnS ?? 0) > 0; }
   maxHpOf(id: string): number { return maxHpAt(this.rungOf(id)); }
 
-  /** Host-only: a validated lethal PvP hit. Killer climbs (rung 11 kill wins);
-   *  melee kills demote the victim one rung (min 1). */
+  /** Host-only: a validated lethal PvP hit. KILLS_PER_RUNG (2) kills advance the
+   *  killer one rung; ANY kill while on the final rung wins the match. Melee
+   *  kills demote the victim one rung (min 1). */
   registerKill(killerId: string, victimId: string, weaponWasMelee: boolean): void {
     if (this.phaseK !== 'live') return;
     const killer = this.slots.get(killerId);
@@ -114,6 +118,9 @@ export class EvolutionMode {
     if (!killer || killerId === victimId) return;
     killer.kills += 1;
     if (killer.rung === RUNG_COUNT) { this.endMatch(killerId); return; }
+    killer.rungKills += 1;
+    if (killer.rungKills < KILLS_PER_RUNG) { this.emit('update', this.standings()); return; }
+    killer.rungKills = 0;
     killer.rung = clampRung(killer.rung + 1);
     killer.invulnS = EVOLVE_INVULN_S;
     this.emit('evolve', { id: killerId, rung: killer.rung });
@@ -136,6 +143,7 @@ export class EvolutionMode {
     victim.outsideS = 0;
     if (melee && victim.rung > 1) {
       victim.rung = clampRung(victim.rung - 1);
+      victim.rungKills = 0; // partial progress at the old rung is lost
       this.emit('demote', { id: victim.id, rung: victim.rung });
     }
   }
@@ -165,7 +173,7 @@ export class EvolutionMode {
   botAttackRoll(
     botRung: Rung, distance: number, targetSpeed: number, crouched: boolean,
   ): { hit: boolean; zone: 'head' | 'body'; pHit: number } {
-    const accuracy = 0.55 + 0.04 * (botRung - 1); // 0.55 → 0.95 up the ladder
+    const accuracy = 0.55 + 0.0925 * (botRung - 1); // 0.55 → 0.92 across the 5 rungs
     const range = rungData(botRung).melee === 'only' ? 6 : 38; // club bots must close
     let pHit = accuracy * Math.exp(-distance / range)
       * (1 - 0.45 * Math.min(targetSpeed / 8, 1)) * (crouched ? 0.7 : 1);
@@ -231,8 +239,8 @@ export class EvolutionMode {
 
   standings(): Standing[] {
     return [...this.slots.values()]
-      .map(({ id, name, isBot, rung, kills, deaths, alive }) =>
-        ({ id, name, isBot, rung, kills, deaths, alive }))
+      .map(({ id, name, isBot, rung, kills, deaths, alive, rungKills }) =>
+        ({ id, name, isBot, rung, kills, deaths, alive, rungKills }))
       .sort((a, b) =>
         b.rung - a.rung || b.kills - a.kills || a.deaths - b.deaths || a.name.localeCompare(b.name));
   }

@@ -25,11 +25,12 @@ export const TIERS: readonly TierDef[] = ([
 ] as [WeaponClass, number, number, number][]).map(
   ([cls, range, windup, cooldown]) => ({ cls, range, windup, cooldown }));
 
-export const maxHpForTier = (t: number): number => (t === 7 ? 120 : t === 9 ? 80 : 100);
+/** 5-rung ladder v2 hp: heidelbergensis +15, neanderthal +30 (species-ladder.ts). */
+export const maxHpForTier = (t: number): number => (t === 3 ? 115 : t === 4 ? 130 : 100);
 
-/** Aim cone σ in radians: 4° at rung 1 → 1.5° at rung 11, scaled by the accuracy trait. */
+/** Aim cone σ in radians: 4° at rung 1 → ~1.5° at rung 5, scaled by the accuracy trait. */
 export const aimSigma = (tier: number, accuracy: number): number =>
-  ((4 - (tier - 1) * 0.25) * (1.25 - 0.5 * accuracy) * Math.PI) / 180;
+  ((4 - (tier - 1) * 0.625) * (1.25 - 0.5 * accuracy) * Math.PI) / 180;
 
 /** Personality from mulberry32: aggression 0.3-0.9, accuracy 0-1, reaction 0.25-0.45s
  *  lock-on delay, turnRate rad/s aim slew, strafePeriod s between orbit flips. */

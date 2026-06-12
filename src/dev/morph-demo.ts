@@ -86,9 +86,9 @@ function makeLabel(text: string): THREE.Sprite {
   return spr;
 }
 
-// One lineage, four rungs — same base body, SpeciesMorph does the divergence.
-const RUNGS = [1, 4, 7, 10];
-const SPREAD = 1.85;
+// One lineage, all five rungs — same base body, SpeciesMorph does the divergence.
+const RUNGS = [1, 2, 3, 4, 5];
+const SPREAD = 1.7;
 
 interface Stand { av: RealisticAvatar; rung: number; label: THREE.Sprite; x: number; }
 

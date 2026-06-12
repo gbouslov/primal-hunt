@@ -5,24 +5,32 @@
 import type { EvoPhase, Standing } from '../game/evolution';
 import { RUNG_COUNT, SPECIES_LADDER, type Rung } from '../game/species-ladder';
 
-const SLOT_H = 36; // px per ladder rung
-const CHIP = 24; // chip diameter
+const SLOT_H = 60; // px per ladder rung (5 rungs → bigger, readable slots)
+const CHIP = 28; // chip diameter
+const PIPS = 2; // kill pips per rung (KILLS_PER_RUNG) — matches species-ladder
 
 const CSS = `
 .ph-evo{position:fixed;inset:0;z-index:901;pointer-events:none;font-family:'Avenir Next Condensed','Arial Narrow','Helvetica Neue',sans-serif;letter-spacing:.04em;color:#ddd3c0;user-select:none}
-.ph-evo-ladder{position:absolute;right:18px;top:50%;transform:translateY(-50%);width:172px;background:rgba(10,12,15,.7);border:1px solid rgba(221,211,192,.18);box-shadow:0 8px 30px rgba(0,0,0,.5)}
-.ph-evo-head{padding:6px 10px;font-size:10px;letter-spacing:.32em;color:#8d9aa6;border-bottom:1px solid rgba(221,211,192,.14)}
+.ph-evo-ladder{position:absolute;right:18px;top:50%;transform:translateY(-50%);width:208px;background:rgba(10,12,15,.72);border:1px solid rgba(221,211,192,.18);box-shadow:0 8px 30px rgba(0,0,0,.55)}
+.ph-evo-head{padding:8px 12px;font-size:11px;letter-spacing:.34em;color:#8d9aa6;border-bottom:1px solid rgba(221,211,192,.14)}
 .ph-evo-rows{position:relative}
-.ph-evo-rung{display:flex;align-items:center;gap:8px;height:${SLOT_H}px;padding:0 10px;border-bottom:1px solid rgba(221,211,192,.07)}
+.ph-evo-rung{display:flex;align-items:center;gap:9px;height:${SLOT_H}px;padding:0 12px;border-bottom:1px solid rgba(221,211,192,.07)}
 .ph-evo-rung:last-child{border-bottom:none}
-.ph-evo-num{width:16px;font-size:11px;font-weight:700;color:#8d9aa6;text-align:right}
+.ph-evo-num{width:18px;font-size:15px;font-weight:700;color:#8d9aa6;text-align:right;flex:none}
 .ph-evo-rung.is-top .ph-evo-num{color:#e0a35c}
-.ph-evo-sp{flex:1;min-width:0;font-size:10px;letter-spacing:.12em;color:#c9bfa9;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ph-evo-rung.is-top .ph-evo-sp{color:#ece4d2;font-weight:700}
-.ph-evo-chips{position:absolute;top:0;right:100%;width:150px;height:100%;margin-right:8px}
-.ph-evo-chip{position:absolute;width:${CHIP}px;height:${CHIP}px;display:grid;place-items:center;border-radius:50%;background:rgba(15,18,22,.92);border:1px solid rgba(221,211,192,.35);font-size:9px;font-weight:700;letter-spacing:.05em;color:#ddd3c0;text-shadow:0 1px 2px #000;transition:top .3s ease-out,right .3s ease-out,opacity .3s}
-.ph-evo-chip.is-you{background:linear-gradient(180deg,#b8742f,#8f5520);border-color:#e0a35c;color:#1a1208;text-shadow:none;z-index:2}
+.ph-evo-spwrap{flex:1;min-width:0}
+.ph-evo-sp{font-size:12px;letter-spacing:.1em;color:#d3c9b2;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.ph-evo-rung.is-top .ph-evo-sp{color:#ece4d2}
+.ph-evo-bl{font-size:9px;letter-spacing:.04em;color:#8d9aa6;text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.ph-evo-chips{position:absolute;top:0;right:100%;width:170px;height:100%;margin-right:10px}
+.ph-evo-chip{position:absolute;width:${CHIP}px;height:${CHIP + 8}px;transition:top .3s ease-out,right .3s ease-out,opacity .3s}
+.ph-evo-chip-d{width:${CHIP}px;height:${CHIP}px;display:grid;place-items:center;border-radius:50%;background:rgba(15,18,22,.92);border:1px solid rgba(221,211,192,.35);font-size:10px;font-weight:700;letter-spacing:.05em;color:#ddd3c0;text-shadow:0 1px 2px #000}
+.ph-evo-chip.is-you .ph-evo-chip-d{background:linear-gradient(180deg,#b8742f,#8f5520);border-color:#e0a35c;color:#1a1208;text-shadow:none}
+.ph-evo-chip.is-you{z-index:2}
 .ph-evo-chip.is-dead{opacity:.4}
+.ph-evo-pips{display:flex;justify-content:center;gap:3px;margin-top:2px;height:5px}
+.ph-evo-pip{width:5px;height:5px;border-radius:50%;background:rgba(221,211,192,.22);box-shadow:inset 0 0 0 1px rgba(0,0,0,.4)}
+.ph-evo-pip.on{background:#e0a35c;box-shadow:0 0 4px rgba(224,163,92,.7)}
 .ph-evo-banner{position:absolute;top:24%;left:50%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .3s}
 .ph-evo-banner.is-in{opacity:1}
 .ph-evo-kicker{font-size:12px;letter-spacing:.42em;color:#e0a35c;margin-bottom:6px}
@@ -96,7 +104,9 @@ export class EvoHUD {
       const d = SPECIES_LADDER[rung - 1];
       const row = el('div', `ph-evo-rung${rung === RUNG_COUNT ? ' is-top' : ''}`);
       row.title = `${d.species} — ${d.blurb}`;
-      row.append(el('div', 'ph-evo-num', String(rung)), el('div', 'ph-evo-sp', d.species));
+      const wrap = el('div', 'ph-evo-spwrap');
+      wrap.append(el('div', 'ph-evo-sp', d.species), el('div', 'ph-evo-bl', d.blurb));
+      row.append(el('div', 'ph-evo-num', String(rung)), wrap);
       rows.append(row);
     }
     this.chipsHost = el('div', 'ph-evo-chips');
@@ -118,7 +128,9 @@ export class EvoHUD {
 
   setLocalId(id: string): void { this.localId = id; }
 
-  /** Reconcile chips to standings; climbs/demotions animate via top transition. */
+  /** Reconcile chips to standings; climbs/demotions animate via top transition.
+   *  Each chip shows the player's initials plus kill pips (0/2) banked toward
+   *  the next rung — top-rung chips show all pips filled (one kill from a win). */
   setStandings(standings: Standing[]): void {
     const seen = new Set<string>();
     const perRung = new Map<number, number>();
@@ -126,17 +138,24 @@ export class EvoHUD {
       seen.add(st.id);
       let chip = this.chips.get(st.id);
       if (!chip) {
-        chip = el('div', 'ph-evo-chip', initials(st.name));
+        chip = el('div', 'ph-evo-chip');
         chip.title = st.name;
+        chip.append(el('div', 'ph-evo-chip-d', initials(st.name)));
+        const pips = el('div', 'ph-evo-pips');
+        for (let i = 0; i < PIPS; i++) pips.append(el('div', 'ph-evo-pip'));
+        chip.append(pips);
         this.chips.set(st.id, chip);
         this.chipsHost.append(chip);
       }
       chip.classList.toggle('is-you', st.id === this.localId);
       chip.classList.toggle('is-dead', !st.alive);
+      const banked = st.rung === RUNG_COUNT ? PIPS : (st.rungKills ?? 0);
+      const pipEls = chip.querySelectorAll('.ph-evo-pip');
+      pipEls.forEach((p, i) => p.classList.toggle('on', i < banked));
       const idx = perRung.get(st.rung) ?? 0;
       perRung.set(st.rung, idx + 1);
-      chip.style.top = `${(RUNG_COUNT - st.rung) * SLOT_H + (SLOT_H - CHIP) / 2}px`;
-      chip.style.right = `${idx * (CHIP + 3)}px`;
+      chip.style.top = `${(RUNG_COUNT - st.rung) * SLOT_H + (SLOT_H - CHIP - 8) / 2}px`;
+      chip.style.right = `${idx * (CHIP + 5)}px`;
     }
     for (const [id, chip] of this.chips) {
       if (!seen.has(id)) { chip.remove(); this.chips.delete(id); }
@@ -181,10 +200,10 @@ export class EvoHUD {
     const winner = standings.find((s) => s.id === winnerId);
     const o = el('div', 'ph-evo-end');
     const p = el('div', 'ph-evo-panel');
-    p.append(el('div', 'ph-evo-kicker', 'FOUR MILLION YEARS IN EIGHT MINUTES'));
+    p.append(el('div', 'ph-evo-kicker', 'FOUR MILLION YEARS, FIVE FORMS, ONE SURVIVOR'));
     p.append(el('h1', 'ph-evo-title',
       `${(winner?.name ?? 'UNKNOWN').toUpperCase()} STANDS ALONE`));
-    p.append(el('div', 'ph-evo-flavor', 'FULL CIRCLE — THE LAST KILL WAS A THROWN ROCK'));
+    p.append(el('div', 'ph-evo-flavor', 'FROM THE TALL GRASS TO THE DRAWN BOW — THE LADDER IS CLIMBED'));
     const walk = el('div', 'ph-evo-walk');
     const walker = el('div', 'ph-evo-walker');
     walker.innerHTML = SILHOUETTE;

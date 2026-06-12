@@ -1,15 +1,25 @@
-// Evolution-mode species ladder — single source of truth for the 11 hominin
-// rungs (EVOLUTION-MODE.md canon, locked 2026-06-11). Pure data: no three.js,
-// no DOM. Consumed by EvolutionMode (rules), species-morph (visuals), the
-// weapons agent (weapon swaps) and EvoHUD (ladder scoreboard).
+// Evolution-mode species ladder — single source of truth for the FIVE hominin
+// rungs (EVOLUTION-MODE.md canon, locked 2026-06-11; 5-species rewrite 2026-06-11).
+// Pure data: no three.js, no DOM. Consumed by EvolutionMode (rules),
+// species-morph (visuals), the weapons agent (weapon swaps), species-profile
+// (camera/feel) and EvoHUD (ladder scoreboard).
+//
+// FIVE hyper-distinct species, two kills per rung (10-kill match), melee death
+// demotes one rung, a kill on rung 5 wins:
+//   1 Australopithecus afarensis — rock        (small, fast, full fur, deep stoop)
+//   2 Homo erectus               — club/MELEE   (the first runner, sparse fur)
+//   3 Homo heidelbergensis       — wooden spear (tall, broad, +15 hp)
+//   4 Homo neanderthalensis      — heavy spear  (barrel-chested, +30 hp, no fur)
+//   5 Homo sapiens               — bow          (lean, baseline, perfect aim)
 
-/** Weapon ids across the full ladder. Superset of protocol WeaponKind —
- *  the weapons agent maps these onto real systems (see INTEGRATION-evolution.md). */
+/** Weapon ids across the ladder. Superset of protocol WeaponKind — the weapons
+ *  agent maps these onto real systems (see INTEGRATION-evolution.md). The full
+ *  union is preserved for wire/back-compat even though only five are used now. */
 export type EvoWeaponKind =
   | 'rock' | 'sharpstone' | 'club' | 'sling' | 'throwstick'
   | 'woodspear' | 'stonespear' | 'heavyspear' | 'atlatl' | 'bow';
 
-export type Rung = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+export type Rung = 1 | 2 | 3 | 4 | 5;
 
 /** Melee profile: 'only' = pure melee (club), 'jab' = melee jab + throw
  *  (spears). Melee KILLS demote the victim one rung — EVOLUTION-MODE.md rules. */
@@ -18,99 +28,60 @@ export type MeleeProfile = 'none' | 'only' | 'jab';
 export type SpeciesRung = {
   rung: Rung;
   species: string; // display name
-  blurb: string; // one-liner under the name on the ladder UI
+  blurb: string; // one-liner under the name on the ladder UI / lobby
   weapon: EvoWeaponKind;
   melee: MeleeProfile;
-  heightScale: number; // bone-scale multiplier vs base avatar
+  heightScale: number; // bone-scale multiplier vs base avatar (eye = 1.7 × this)
   speedScale: number; // move-speed multiplier
   hpMod: number; // added to BASE_HP
-  armorHits: number; // hide armor — absorbs N hits per life (Denisovan)
+  armorHits: number; // hide armor — absorbs N hits per life (unused at 5 rungs)
   furCoverage: number; // 0..1 fur-shell density
   stoop: number; // 0 upright .. 1 deep knuckle stoop
-  hitboxScale: number; // PvP hit-sphere multiplier
+  hitboxScale: number; // PvP hit-sphere multiplier (tracks heightScale)
   flavor: string; // center-banner line on evolving INTO this rung
 };
 
 export const BASE_HP = 100;
-export const RUNG_COUNT = 11;
+export const RUNG_COUNT = 5;
+
+/** Kills needed to climb one rung. Two kills advance → 10-kill match (5 rungs). */
+export const KILLS_PER_RUNG = 2;
 
 export const SPECIES_LADDER: readonly SpeciesRung[] = [
   {
-    rung: 1, species: 'Sahelanthropus', blurb: 'The first to look up.',
+    rung: 1, species: 'Australopithecus afarensis', blurb: "Lucy's kin — small, quick, alive against all odds.",
     weapon: 'rock', melee: 'none',
-    heightScale: 0.72, speedScale: 1.15, hpMod: 0, armorHits: 0,
-    furCoverage: 1.0, stoop: 1.0, hitboxScale: 0.72,
-    flavor: 'It begins in the tall grass. Knuckles brush the earth one last time.',
+    heightScale: 0.62, speedScale: 1.18, hpMod: 0, armorHits: 0,
+    furCoverage: 1.0, stoop: 1.0, hitboxScale: 0.62,
+    flavor: 'Small. Quick. Alive against all odds. The grass towers; a stone fits your hand.',
   },
   {
-    rung: 2, species: 'Australopithecus afarensis', blurb: "Lucy's kin, edge in hand.",
-    weapon: 'sharpstone', melee: 'none',
-    heightScale: 0.78, speedScale: 1.12, hpMod: 0, armorHits: 0,
-    furCoverage: 0.85, stoop: 0.8, hitboxScale: 0.78,
-    flavor: 'Your grip tightens. The stone has an edge now — and so do you.',
-  },
-  {
-    rung: 3, species: 'Homo habilis', blurb: 'The handy one.',
+    rung: 2, species: 'Homo erectus', blurb: 'The first runner — endless legs, a club in hand.',
     weapon: 'club', melee: 'only',
-    heightScale: 0.82, speedScale: 1.08, hpMod: 0, armorHits: 0,
-    furCoverage: 0.75, stoop: 0.6, hitboxScale: 0.82,
-    flavor: 'Wood becomes weapon, weight becomes will. Get close.',
+    heightScale: 0.97, speedScale: 1.08, hpMod: 0, armorHits: 0,
+    furCoverage: 0.5, stoop: 0.15, hitboxScale: 0.97,
+    flavor: 'Your spine straightens and your legs find the horizon. Run them down. Get close.',
   },
   {
-    rung: 4, species: 'Homo erectus', blurb: 'First to stand tall, first to wander.',
-    weapon: 'sling', melee: 'none',
-    heightScale: 0.95, speedScale: 1.05, hpMod: 0, armorHits: 0,
-    furCoverage: 0.45, stoop: 0.3, hitboxScale: 0.95,
-    flavor: 'Your spine straightens. The horizon widens.',
-  },
-  {
-    rung: 5, species: 'Homo antecessor', blurb: 'Pioneer of the far shore.',
-    weapon: 'throwstick', melee: 'none',
-    heightScale: 0.96, speedScale: 1.02, hpMod: 0, armorHits: 0,
-    furCoverage: 0.35, stoop: 0.2, hitboxScale: 0.96,
-    flavor: 'New lands, new hungers. The stick flies farther than fear.',
-  },
-  {
-    rung: 6, species: 'Homo heidelbergensis', blurb: 'Big-browed spear master.',
+    rung: 3, species: 'Homo heidelbergensis', blurb: 'Broad-shouldered spear master, built to outlast.',
     weapon: 'woodspear', melee: 'jab',
-    heightScale: 1.0, speedScale: 1.0, hpMod: 0, armorHits: 0,
-    furCoverage: 0.25, stoop: 0.1, hitboxScale: 1.0,
-    flavor: 'Shoulders square beneath a heavy spear. You hunt — you are not hunted.',
+    heightScale: 1.03, speedScale: 1.0, hpMod: 15, armorHits: 0,
+    furCoverage: 0.35, stoop: 0, hitboxScale: 1.03,
+    flavor: 'Shoulders square beneath a heavy spear. You hunt now — you are not hunted.',
   },
   {
-    rung: 7, species: 'Homo neanderthalensis', blurb: 'Built for the ice.',
-    weapon: 'stonespear', melee: 'jab',
-    heightScale: 1.0, speedScale: 0.95, hpMod: 20, armorHits: 0,
-    furCoverage: 0.2, stoop: 0.1, hitboxScale: 1.0,
-    flavor: 'Cold carves you thick and hard. The glacier knows your name.',
-  },
-  {
-    rung: 8, species: 'Denisovan', blurb: 'Ghost of the mountains.',
+    rung: 4, species: 'Homo neanderthalensis', blurb: 'Barrel-chested, brow like granite, born for the ice.',
     weapon: 'heavyspear', melee: 'jab',
-    heightScale: 1.0, speedScale: 0.95, hpMod: 0, armorHits: 1,
-    furCoverage: 0.15, stoop: 0.05, hitboxScale: 1.0,
-    flavor: 'Mountain blood, hide and bone. You wear the herd you slew.',
+    heightScale: 0.976, speedScale: 0.92, hpMod: 30, armorHits: 0,
+    furCoverage: 0, stoop: 0, hitboxScale: 0.976,
+    flavor: 'Cold carves you thick and hard, hide-wrapped and unbreakable. The glacier knows your name.',
   },
   {
-    rung: 9, species: 'Homo floresiensis', blurb: 'Small, swift, deadly.',
-    weapon: 'atlatl', melee: 'none',
-    heightScale: 0.65, speedScale: 1.1, hpMod: -20, armorHits: 0,
-    furCoverage: 0.1, stoop: 0.05, hitboxScale: 0.65,
-    flavor: 'Small island, smaller body — sharpest aim on the steppe.',
-  },
-  {
-    rung: 10, species: 'Homo sapiens', blurb: 'The storyteller with a bow.',
+    rung: 5, species: 'Homo sapiens', blurb: 'Lean, clever, deadly at distance — the storyteller with a bow.',
     weapon: 'bow', melee: 'none',
-    heightScale: 1.0, speedScale: 1.0, hpMod: 0, armorHits: 0,
-    furCoverage: 0.05, stoop: 0, hitboxScale: 1.0,
-    flavor: 'The string sings. Distance dies.',
-  },
-  {
-    rung: 11, species: 'Modern sapiens', blurb: 'Everything, armed with a rock.',
-    weapon: 'rock', melee: 'jab', // bare-hands finisher counts as melee
-    heightScale: 1.0, speedScale: 1.0, hpMod: 0, armorHits: 0,
-    furCoverage: 0, stoop: 0, hitboxScale: 1.0,
-    flavor: 'Full circle. One stone, thrown true, ends the whole story.',
+    heightScale: 1.047, speedScale: 1.0, hpMod: 0, armorHits: 0,
+    furCoverage: 0, stoop: 0, hitboxScale: 1.047,
+    flavor: 'The string sings and distance dies. One true shot ends the whole long story.',
   },
 ];
 

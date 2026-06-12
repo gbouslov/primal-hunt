@@ -4,8 +4,16 @@ import { clampRung, rungData } from '../game/species-ladder';
 import { addFurShells, addHeadCharacter } from './garments';
 
 /**
- * SpeciesMorph — makes the 11 hominin rungs VISIBLY distinct on a single
+ * SpeciesMorph — makes the FIVE hominin rungs VISIBLY distinct on a single
  * RealisticAvatar so "others SEE your rung at a glance" (EVOLUTION-MODE canon).
+ *
+ * Each rung is HAND-TUNED via a per-species preset table (PRESETS below), not a
+ * formula interpolated across rungs — five species, five deliberate looks:
+ *   1 afarensis       — tiny (0.62), full fur, deepest stoop, most archaic skull
+ *   2 erectus         — near-full height, sparse chest/shoulder fur, slight stoop
+ *   3 heidelbergensis — tall + broad, trace fur, heavy brow, upright
+ *   4 neanderthal     — barrel-chested (1.18× breadth), NO fur, STRONGEST brow/jaw
+ *   5 sapiens         — lean, hairless, modern skull (no brow/jaw add at all)
  *
  * Four layered techniques, all composed from OUTSIDE realistic-avatar.ts (the
  * one exception is its `onAfterUpdate` hook, used here for per-frame stoop):
@@ -98,8 +106,19 @@ const _q2 = new THREE.Quaternion();
 const _qd = new THREE.Quaternion();
 const _right = new THREE.Vector3();
 
-/** Extra breadth (X/Z) for the cold-adapted, barrel-chested rungs. */
-const BREADTH: Record<number, number> = { 7: 1.13, 8: 1.1 };
+/** Per-species hand-tuned morph preset (keyed by rung). `breadth` scales X/Z on
+ *  top of heightScale (barrel chest); `primitiveness` drives garments.ts head
+ *  character (brow ridge + prognathic jaw + receding fur cap), 0 = modern. Fur
+ *  coverage + stoop stay sourced from the ladder so feel/visual agree. */
+type MorphPreset = { breadth: number; primitiveness: number; furTone: string; furHead: string; skin: string };
+const PRESETS: Record<number, MorphPreset> = {
+  1: { breadth: 1.0, primitiveness: 1.0, furTone: '#5c4631', furHead: '#4a3526', skin: '#8a6a4c' },
+  2: { breadth: 1.02, primitiveness: 0.6, furTone: '#5f4a33', furHead: '#4d3829', skin: '#996f4f' },
+  3: { breadth: 1.06, primitiveness: 0.5, furTone: '#675039', furHead: '#52402d', skin: '#a87c58' },
+  4: { breadth: 1.18, primitiveness: 0.85, furTone: '#6b5236', furHead: '#574029', skin: '#b48a64' },
+  5: { breadth: 1.0, primitiveness: 0.0, furTone: '#6c543a', furHead: '#4a3526', skin: '#9d7355' },
+};
+const presetFor = (rung: number): MorphPreset => PRESETS[clampRung(rung)];
 
 /** Forward-bend radians per bone at stoop=1; spine forward (+), arms/gaze (-). */
 const STOOP_BONES: readonly [string, number][] = [
@@ -110,7 +129,7 @@ const STOOP_BONES: readonly [string, number][] = [
 
 const scaleFor = (rung: number): THREE.Vector3 => {
   const h = rungData(clampRung(rung)).heightScale;
-  const b = BREADTH[rung] ?? 1;
+  const b = presetFor(rung).breadth;
   return new THREE.Vector3(h * b, h, h * b);
 };
 
@@ -122,10 +141,10 @@ const buildAtNeutralScale = (avatar: RealisticAvatar, rung: number): THREE.Objec
   avatar.group.updateMatrixWorld(true);
   const root = avatar.group;
   const d = rungData(clampRung(rung));
-  const prim = THREE.MathUtils.clamp((10 - rung) / 9, 0, 1);
+  const p = presetFor(rung);
   const parts: THREE.Object3D[] = [
-    ...addFurShells(root, d.furCoverage),
-    ...addHeadCharacter(root, prim),
+    ...addFurShells(root, d.furCoverage, p.furTone),
+    ...addHeadCharacter(root, p.primitiveness, p.skin, p.furHead),
   ];
   avatar.group.scale.copy(saved);
   return parts;
