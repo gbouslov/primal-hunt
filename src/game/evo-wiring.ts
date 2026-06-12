@@ -142,6 +142,7 @@ export function startEvolution(c: EvoBootCtx): void {
   let myHp = maxHpAt(1);
   let selfDead = false;
   let revengeTargetId: string | null = null;
+  let firstBloodSeen = false;
   const formant = (r: Rung): number => (r - 1) / (RUNG_COUNT - 1);
   const pvp = new PvPHitTest();
   const dirTmp = new THREE.Vector3();
@@ -189,8 +190,13 @@ export function startEvolution(c: EvoBootCtx): void {
   const registerKill = (killerId: string, victimId: string, melee: boolean): void => {
     const beforeRung = evo.rungOf(killerId);
     const revenge = killerId === self.id && victimId === revengeTargetId;
+    const firstBlood = !firstBloodSeen && killerId !== victimId;
     host?.broadcastEvent({ type: 'pvpkill', killerId, victimId, melee });
     evo.registerKill(killerId, victimId, melee);
+    if (firstBlood) {
+      firstBloodSeen = true;
+      if (killerId !== self.id) evoHud.showMoment('FIRST BLOOD', nameOf(killerId), 'The ladder wakes.');
+    }
     if (revenge) revengeTargetId = null;
     if (killerId === self.id && evo.rungOf(killerId) === beforeRung) {
       const mine = evo.standings().find((st) => st.id === self.id);
@@ -300,7 +306,11 @@ export function startEvolution(c: EvoBootCtx): void {
   evo.on('evolve', ({ id, rung }) => {
     if (!isPeer(id)) bots.setTier(id, rung);
     host?.broadcastEvent({ type: 'evolve', id, rung });
-    if (id !== self.id) { morphTo(id, rung); return; }
+    if (id !== self.id) {
+      morphTo(id, rung);
+      if (rung === RUNG_COUNT) evoHud.showMoment('BOW IN THE SNOW', nameOf(id), 'One kill from ending the line.');
+      return;
+    }
     myRung = rung;
     myHp = maxHpAt(rung); // a new body, whole again
     applySelfRung(rung);
@@ -311,7 +321,11 @@ export function startEvolution(c: EvoBootCtx): void {
   evo.on('demote', ({ id, rung }) => {
     if (!isPeer(id)) bots.setTier(id, rung);
     host?.broadcastEvent({ type: 'devolve', id, rung });
-    if (id !== self.id) { morphTo(id, rung); return; }
+    if (id !== self.id) {
+      morphTo(id, rung);
+      evoHud.showMoment('BONKED BACK', nameOf(id), 'The ladder gives, then takes.');
+      return;
+    }
     myRung = rung;
     applySelfRung(rung);
     fx.demote();
@@ -447,6 +461,7 @@ export function startEvolution(c: EvoBootCtx): void {
         hurtSelf(999, killer, false);
         return { killer, name: nameOf(killer), revengeTarget: revengeTargetId };
       },
+      clearRevenge: () => { revengeTargetId = null; },
     },
     myRung: () => myRung,
     locked: () => input.locked,

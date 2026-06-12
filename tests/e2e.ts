@@ -380,6 +380,24 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
     probe.bots === -1
       ? 'booted but no bots field on __ph (request: expose bots)'
       : `bots=${probe.bots}/≥11 nearestOpening=${Number.isFinite(probe.nearest) ? probe.nearest.toFixed(1) : 'n/a'}m/≤40m lock=${probe.locked ? 'locked' : probe.evoLockVisible ? 'evo-prompt' : 'missing'} oldIntro=${probe.oldIntroVisible}`);
+  const firstBlood = await page.evaluate(async () => {
+    const ph = (window as any).__ph;
+    ph.evo?.update?.(999); // leave warmup; registerKill is live-phase only.
+    const death = ph.evoDebug?.localDeathBy?.();
+    await new Promise((r) => requestAnimationFrame(r));
+    const out = {
+      death,
+      kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
+      title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+    };
+    ph.evoDebug?.clearRevenge?.();
+    ph.evo?.update?.(999); // respawn self before the local kill-progress checks.
+    return out;
+  });
+  record('evolution-first-blood',
+    firstBlood.death?.killer && firstBlood.kicker === 'FIRST BLOOD' && firstBlood.title === String(firstBlood.death.name ?? '').toUpperCase()
+      ? 'PASS' : 'FAIL',
+    `killer=${firstBlood.death?.name ?? 'n/a'} banner=${firstBlood.kicker} ${firstBlood.title}`);
   const killProgress = await page.evaluate(async () => {
     const ph = (window as any).__ph;
     ph.evo?.update?.(999); // leave warmup; registerKill is live-phase only.

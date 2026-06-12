@@ -915,3 +915,14 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 19/19 including
   `evolution-revenge`; `npx vite build` PASS with the existing large-chunk
   advisory.
+
+## C-LANDED Evolution match-moment callouts (Codex, 2026-06-12)
+- Evolution now surfaces clip-readable match beats: `FIRST BLOOD` when the ladder
+  wakes, `BOW IN THE SNOW` when a rival reaches the final rung, and `BONKED BACK`
+  on rival demotions.
+- Host/solo uses the authoritative `registerKill` / evolve / demote paths; guests
+  mirror the same moments where existing `pvpkill`, `evolve`, and `devolve` events
+  make the state knowable without protocol changes.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 20/20 including
+  `evolution-first-blood`; `npx vite build` PASS with the existing large-chunk
+  advisory.

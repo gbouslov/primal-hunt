@@ -73,6 +73,7 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
   let myHp = maxHpAt(1);
   let selfDead = false;
   let revengeTargetId: string | null = null;
+  let seenPvpKills = 0;
   const dirTmp = new THREE.Vector3();
   const pvp = new PvPHitTest();
 
@@ -176,13 +177,19 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
       if (e.id === self.id) {
         myRung = rung; myHp = maxHpAt(rung); selfDead = false;
         applySelfRung(rung); fx.evolve(); audio.evolveSting(); evoHud.showEvolve(rung);
-      } else morphTo(e.id, rung);
+      } else {
+        morphTo(e.id, rung);
+        if (rung === RUNG_COUNT) evoHud.showMoment('BOW IN THE SNOW', nameOf(e.id), 'One kill from ending the line.');
+      }
     } else if (e.type === 'devolve') {
       const rung = e.rung as Rung;
       if (e.id === self.id) {
         myRung = rung; applySelfRung(rung); fx.demote(); audio.demoteSting(); evoHud.showDemote(rung);
         audio.grunt(0);
-      } else morphTo(e.id, rung);
+      } else {
+        morphTo(e.id, rung);
+        evoHud.showMoment('BONKED BACK', nameOf(e.id), 'The ladder gives, then takes.');
+      }
     } else if (e.type === 'phit') {
       if (e.targetId === self.id) {
         myHp = e.hp; hud.flashDamage(); audio.play('hurt'); audio.grunt(formant(myRung));
@@ -193,6 +200,8 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
         }
       }
     } else if (e.type === 'pvpkill') {
+      const firstBlood = seenPvpKills === 0;
+      seenPvpKills++;
       if (e.victimId === self.id) {
         selfDead = true; myHp = 0;
         revengeTargetId = e.killerId;
@@ -206,6 +215,9 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
         }
         audio.play('boneCrunch');
       } else hud.addKill(`${nameOf(e.victimId).toUpperCase()} FELL`);
+      if (firstBlood && e.killerId !== self.id) {
+        evoHud.showMoment('FIRST BLOOD', nameOf(e.killerId), 'The ladder wakes.');
+      }
     } else if (e.type === 'evowin') {
       const won = e.id === self.id;
       hud.toast(won ? 'YOU STAND ALONE' : `${nameOf(e.id).toUpperCase()} STANDS ALONE`, 6000);

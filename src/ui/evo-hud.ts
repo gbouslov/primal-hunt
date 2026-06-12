@@ -202,6 +202,10 @@ export class EvoHUD {
     this.showBanner('REVENGE', name.toUpperCase(), 'The ladder remembers.', false);
   }
 
+  showMoment(kicker: string, title: string, flavor: string): void {
+    this.showBanner(kicker, title.toUpperCase(), flavor, false);
+  }
+
   private showBanner(kicker: string, title: string, flavor: string, down: boolean): void {
     this.bKicker.textContent = kicker;
     this.bTitle.textContent = title;
