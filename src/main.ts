@@ -39,6 +39,7 @@ import { MammothHerd } from './entities/herd';
 import { Fauna, type FaunaThreat } from './entities/fauna';
 import { HerdHitTest } from './entities/herd-hittest';
 import { FPRig } from './player/fp-rig';
+import { ThirdPersonRig } from './player/third-person';
 import { WeaponSystem, type ProjectileKind } from './player/weapons';
 import { FeelManager, BreathFog } from './core/feel';
 import { Settings } from './ui/settings';
@@ -179,6 +180,21 @@ async function bootGame(
 
   const hitTest = new HerdHitTest();
   const fpRig = new FPRig(engine.camera, engine.scene);
+  // 3rd-person POV (press V): pure local render layer — chase cam + local body.
+  // Never serialized; sim/aim stay on the FP eye ray (see INTEGRATION-thirdperson.md).
+  const thirdPerson = new ThirdPersonRig(
+    engine.camera, engine.scene, (x, z) => terrain.height(x, z), self.appearance,
+  );
+  thirdPerson.setColliders([terrain.mesh]);
+  let prevKeyV = false;
+  const pollViewToggle = (): void => {
+    const down = input.down('KeyV');
+    if (down && !prevKeyV && input.locked) {
+      const nowTP = thirdPerson.toggle(player.position, player.viewYaw);
+      fpRig.group.visible = !nowTP; // hide FP arms in TP, restore in FP
+    }
+    prevKeyV = down;
+  };
   // Damage by projectile kind × animal class × zone; sling stones always report
   // 'body' (blunt) — they're strong vs deer. Deer 30hp (head spear one-shots),
   // wolf 25hp (head spear one-shots). Mammoth numbers unchanged.
@@ -539,8 +555,15 @@ async function bootGame(
     }
     hitTest.refresh(herd, terrain, fauna);
     weapons.update(dt);
+    pollViewToggle();
     rigBob = player.groundSpeed > 0.5 ? rigBob + dt * (2.8 + player.groundSpeed) : 0;
-    fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
+    if (thirdPerson.enabled) {
+      // player.update(dt) already wrote the FP camera; TP overwrites it AFTER
+      // (last-writer-wins) so controls.ts needs no change. FP arms are hidden.
+      thirdPerson.update(dt, player.position, player.viewYaw, player.viewPitch, player.groundSpeed);
+    } else {
+      fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
+    }
     worldFrame(dt, time);
     wiring.frame(dt); // session tick, HUD, butcher/feed loops
     // Camera impulse + low-hp feel + breath ride REAL dt so slow-mo doesn't freeze them.
