@@ -89,3 +89,30 @@ Visual agents: re-run `current` after your specific change to isolate your impac
 | VISTA | 120 | 112 | 109 | 17 | 198916 | 75 |
 | SPRINT | 120 | 110 | 106 | 17 | 196427 | 69 |
 
+### 2026-06-12 04:46:38 — mode: current — commit: `3452ba2-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 121 | 101 | 97 | 18 | 202856 | 95 |
+| WALK | 121 | 100 | 96 | 17 | 200800 | 72 |
+| VISTA | 121 | 100 | 97 | 17 | 203746 | 68 |
+| SPRINT | 121 | 100 | 97 | 17 | 201256 | 72 |
+
+### 2026-06-12 04:47:53 — mode: current — commit: `3452ba2-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 122 | 96 | 92 | 18 | 202856 | 73 |
+| WALK | 121 | 100 | 95 | 17 | 200799 | 85 |
+| VISTA | 121 | 102 | 97 | 17 | 203748 | 83 |
+| SPRINT | 116 | 78 | 60 | 17 | 201177 | 79 |
+
+### 2026-06-12 04:48:52 — mode: current — commit: `3452ba2-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 121 | 105 | 99 | 18 | 202856 | 75 |
+| WALK | 121 | 100 | 97 | 17 | 200796 | 76 |
+| VISTA | 121 | 105 | 100 | 17 | 203753 | 76 |
+| SPRINT | 121 | 102 | 98 | 17 | 201253 | 76 |
+

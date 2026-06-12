@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import type { Terrain } from './terrain';
-import { loadGLB, targetScale, type MeshEntry } from './debris-models';
+import { loadGLB, targetScale, placeWave2, type MeshEntry } from './debris-models';
 import { WorldQuality } from './world-quality';
 import { Landmarks } from './landmarks';
 
@@ -23,6 +23,8 @@ interface Spot { x: number; z: number; h: number; s: number; }
 const N_BOULDER = 55; const N_NAMA = 190; const N_STONE = 160;
 const N_MOSS_EACH = 130; const N_LOG = 80; const N_DEAD_TREE = 50;
 const N_BRANCH_EACH = 90;
+const N_GROUND_ROCKS = 150; // wave2: rocks_ground_01 cluster
+const N_BARK_DEBRIS = 100; // wave2: bark_debris_01 litter
 
 /**
  * Scattered realism props (~1 700 instanced). GLBs load async.
@@ -43,6 +45,8 @@ export class Debris {
     void this.loadLogs();
     void this.loadDeadTrees();
     void this.loadBranches();
+    void this.loadGroundRocks();
+    void this.loadBarkDebris();
     scene.add(this.group);
     new Landmarks(scene, terrain); // self-contained static set-pieces (INTEGRATION-LANDMARKS.md)
 
@@ -168,6 +172,28 @@ export class Debris {
       mesh.instanceMatrix.needsUpdate = true;
       this.track(mesh, count);
     }
+  }
+
+  /** wave2: photoscanned small ground-rock clusters (h<35, slope<0.4, 20-30% sunk) */
+  private async loadGroundRocks(): Promise<void> {
+    const results = await placeWave2(
+      '/assets/models/wave2/rocks_ground_01.glb', N_GROUND_ROCKS, WORLD_SEED + 201,
+      (h, s) => h < 35 && s < 0.4,
+      (rng) => ({ targetM: 0.8 + rng() * 1.2, sinkFrac: 0.20 + rng() * 0.10, tiltMax: 0.18 }),
+      this.terrain, (g, m, n) => this.imesh(g, m, n, true),
+    );
+    for (const r of results) this.track(r.mesh, r.count);
+  }
+
+  /** wave2: bark litter near tree-line (h 2-50, slope<0.45, castShadow off) */
+  private async loadBarkDebris(): Promise<void> {
+    const results = await placeWave2(
+      '/assets/models/wave2/bark_debris_01.glb', N_BARK_DEBRIS, WORLD_SEED + 202,
+      (h, s) => h >= 2 && h <= 50 && s < 0.45,
+      (rng) => ({ targetM: 1.0 + rng() * 1.5, sinkFrac: 0.10, tiltMax: 0.06 }),
+      this.terrain, (g, m, n) => this.imesh(g, m, n, false),
+    );
+    for (const r of results) this.track(r.mesh, r.count);
   }
 
   private async loadBranches(): Promise<void> {
