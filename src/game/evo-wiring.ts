@@ -25,7 +25,7 @@ import { EvoHUD } from '../ui/evo-hud';
 import { SKIN_RAMPS } from '../ui/char-preview';
 import { ARENA_RADIUS, EvolutionMode, pvpDamage, SLOT_COUNT } from './evolution';
 import { BotManager } from './bots';
-import { maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type Rung } from './species-ladder';
+import { KILLS_PER_RUNG, maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type Rung } from './species-ladder';
 import { PvPHitTest, type PvPTarget } from './pvp-hittest';
 import { FeelManager, BreathFog } from '../core/feel';
 import { Settings } from '../ui/settings';
@@ -49,6 +49,16 @@ const ERR_MAX_RAD = 0.087; // ±5° error cone at rung 1, shrinking to 0
 const SPEED_MUL_MIN = 0.85; // rung-1 shoulders
 const CAMP = { x: 0, z: 8 };
 const SNOWLINE_Y = 62;
+
+// ---- evo-specific presentation constants ----
+// Exposure: global grade is 1.12 (hunt-tuned). Evo's bright-snow arena
+// white-outs when facing the sun at that level — pull it down ~1.7 stops.
+// Restored on page unload (location.reload() at round-end resets naturally).
+const EVO_EXPOSURE = 0.68;
+// Arm scale floor: the rung-1 arm scale (0.85) pushes the forearm elbow
+// inside the 0.1m near clipping plane → arm clipped/invisible. 1.0 keeps
+// the arm at canonical size while furCoverage still signals rung.
+const EVO_ARM_SCALE_MIN = 1.0;
 
 export interface EvoBootCtx {
   engine: Engine;
@@ -135,7 +145,12 @@ export function startEvolution(c: EvoBootCtx): void {
     player.applySpeciesProfile(buildProfileFromRung(rung)); // 0.8s ease IS the growth
     player.lookInertia = (1 - formant(rung)) * 0.6; // rung 1 heavy/stooped, top rung crisp
     fpRig.setSpeciesLook({
-      furCoverage: d.furCoverage, armScale: Math.max(0.85, d.heightScale), skinTone: skin,
+      furCoverage: d.furCoverage,
+      // EVO_ARM_SCALE_MIN=1.0: rung-1 scale of 0.85 pushes the forearm elbow
+      // inside the 0.1m near plane → arm invisible. Keep at full scale; rung
+      // feel is communicated via furCoverage + locomotion, not arm shrinkage.
+      armScale: Math.max(EVO_ARM_SCALE_MIN, d.heightScale),
+      skinTone: skin,
     });
     const wk = EVO_WEAPON[d.weapon];
     weapons.configure({
@@ -165,8 +180,13 @@ export function startEvolution(c: EvoBootCtx): void {
 
   // Register a kill in EvolutionMode AND mirror a pvpkill to guests (kill feed).
   const registerKill = (killerId: string, victimId: string, melee: boolean): void => {
+    const beforeRung = evo.rungOf(killerId);
     host?.broadcastEvent({ type: 'pvpkill', killerId, victimId, melee });
     evo.registerKill(killerId, victimId, melee);
+    if (killerId === self.id && evo.rungOf(killerId) === beforeRung) {
+      const mine = evo.standings().find((st) => st.id === self.id);
+      if (mine && (mine.rungKills ?? 0) > 0) evoHud.showKillProgress(mine.rungKills ?? 0, KILLS_PER_RUNG);
+    }
   };
 
   // ---- damage out of the local player (projectiles + melee → bots OR humans) ----
@@ -358,6 +378,17 @@ export function startEvolution(c: EvoBootCtx): void {
   let prevDraw = 0;
   player.onJump = () => audio.grunt(formant(myRung));
   applySelfRung(1);
+
+  // ---- evo presentation boot ----
+  // Bug #3: pull exposure down from the hunt-tuned 1.12 so the sun-facing
+  // snow arena doesn't white-out (no horizon). Scoped to evo; hunt is unaffected.
+  engine.renderer.toneMappingExposure = EVO_EXPOSURE;
+
+  // Bug #7: hide the #intro "PRIMAL HUNT / Click to enter" overlay immediately.
+  // In hunt mode it hides on pointer-lock; evo starts frozen (10s warmup) so
+  // the overlay stays visible until the player clicks — jarring over the live world.
+  document.getElementById('intro')?.classList.add('hidden');
+
   hud.toast('11 RIVALS · LAST SPECIES STANDING', 4000);
 
   // Debug/e2e handle — mirrors the hunt path's window.__ph so boot is observable.
@@ -365,6 +396,8 @@ export function startEvolution(c: EvoBootCtx): void {
   (window as unknown as Record<string, unknown>).__ph = {
     engine, terrain, player, evo, net, mode: 'evolution',
     bots: { state: () => bots.profiles() },
+    localStanding: () => evo.standings().find((st) => st.id === self.id),
+    myRung: () => myRung,
   };
 
   const myState = (): PlayerState => ({
