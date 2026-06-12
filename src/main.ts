@@ -474,7 +474,7 @@ async function bootGame(
   });
 
   (window as unknown as Record<string, unknown>).__ph =
-    { engine, terrain, player, grass, herd, fauna, weapons, net, session, tribe, wiring, guide,
+    { engine, terrain, sky, player, grass, herd, fauna, weapons, net, session, tribe, wiring, guide,
       thirdPerson, // debug/test handle: enabled, enter()/exit()/zoom(), body
       noiseDrive: {
         add: (x: number, z: number): void => addNoiseDrive({ x, z }, 0.82, 4.5, true),

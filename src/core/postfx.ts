@@ -38,8 +38,8 @@ const SUN_AZIMUTH_DEG = 205;
 const GODRAYS = {
   density: 0.93, // ray length along the screen-space sun vector
   decay: 0.95, // per-sample falloff; lower = shorter, subtler rays
-  weight: 0.26, // overall ray brightness — primary strength knob
-  exposure: 0.38, // constant attenuation; raise with weight for drama
+  weight: 0.45, // overall ray brightness — primary strength knob
+  exposure: 0.55, // constant attenuation; raise with weight for drama
   samples: 48, // marching steps; 32 is the cheap fallback
   clampMax: 0.95, // caps saturation so rays never white out the frame
   resolutionScale: 0.5, // internal buffers at half res (the perf saver)
@@ -76,7 +76,7 @@ const BLOOM_HUNT  = { luminanceThreshold: 0.85, radius: 0.62, intensity: 0.55 };
 const BLOOM_EVO   = { luminanceThreshold: 0.92, radius: 0.40, intensity: 0.38 };
 // God-rays in evo: the sun-disc scatter contributes to the foreground blow-out.
 // Reduce the ray weight so the halo is visible but doesn't overwhelm the snow.
-const GODRAYS_WEIGHT_HUNT = GODRAYS.weight; // 0.26 — captured at module init
+const GODRAYS_WEIGHT_HUNT = GODRAYS.weight; // 0.45 — captured at module init
 const GODRAYS_WEIGHT_EVO  = 0.12;
 // Grade grain in evo: the darker sky makes film grain more visible (noise band).
 // Scale the grain uniform down for evo; restore for hunt.
