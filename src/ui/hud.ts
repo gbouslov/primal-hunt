@@ -2,6 +2,8 @@
 // <style> (no css file). Pointer-events none except the round-end overlay.
 
 import type { HuntSession, RoundResult, SessionSnapshot } from '../game/session';
+import { registerWeaponHud } from '../player/weapons';
+import type { ReticleState, WeaponHudSink, WeaponHudState } from '../player/weapons';
 
 const PTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const CELL = 34; // px per 45° of compass tape
@@ -46,10 +48,31 @@ const CSS = `
 .ph-hud-cross::before,.ph-hud-cross::after{content:'';position:absolute;left:50%;top:50%;background:#ece4d2;box-shadow:0 0 4px rgba(0,0,0,.9)}
 .ph-hud-cross::before{width:2px;height:14px;transform:translate(-50%,-50%)}
 .ph-hud-cross::after{width:14px;height:2px;transform:translate(-50%,-50%)}
+/* reticle states (playtest #5): faint dot when locked, tighter on aim, warn when empty.
+   Additive — independent of the hitmarker flash (is-mark/is-head/is-kill). */
+.ph-hud-cross.is-ret{opacity:.32}
+.ph-hud-cross.is-ret-aim{opacity:.92;transform:translate(-50%,-50%) scale(.62)}
+.ph-hud-cross.is-ret-draw::before,.ph-hud-cross.is-ret-draw::after{background:#e9c14a}
+.ph-hud-cross.is-ret-empty{opacity:.85}
+.ph-hud-cross.is-ret-empty::before,.ph-hud-cross.is-ret-empty::after{background:#d9774f}
 .ph-hud-cross.is-mark{opacity:1;transform:translate(-50%,-50%) scale(1.35)}
 .ph-hud-cross.is-head::before,.ph-hud-cross.is-head::after{background:#e9c14a}
 .ph-hud-cross.is-kill{transform:translate(-50%,-50%) scale(1.7)}
 .ph-hud-cross.is-kill::before,.ph-hud-cross.is-kill::after{background:#e23a22}
+/* bow draw ring — grows with drawPhase around the reticle */
+.ph-hud-draw{position:absolute;left:50%;top:50%;width:46px;height:46px;border:2px solid #e9c14a;border-radius:50%;transform:translate(-50%,-50%) scale(.4);opacity:0;pointer-events:none}
+.ph-hud-draw.is-on{opacity:.8}
+/* equipped weapon name + ammo, above the right-hand gear stack */
+.ph-hud-weap{position:absolute;right:22px;bottom:96px;text-align:right}
+.ph-hud-wname{font-size:15px;font-weight:700;letter-spacing:.2em;color:#ece4d2;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.ph-hud-wammo{margin-top:5px;min-height:22px;display:flex;justify-content:flex-end;align-items:center;gap:7px}
+.ph-hud-apip{width:4px;height:20px;background:#3a4149;transform:rotate(14deg);clip-path:polygon(50% 0,100% 16%,72% 16%,72% 100%,28% 100%,28% 16%,0 16%)}
+.ph-hud-apip.is-on{background:linear-gradient(180deg,#e0a35c 0 22%,#8a7a5c 22% 100%)}
+.ph-hud-ainf{font-size:20px;font-weight:700;color:#e0a35c;letter-spacing:.1em}
+.ph-hud-amelee{font-size:11px;letter-spacing:.24em;color:#c9bfa9}
+/* weapon-switch name flash, centre-low */
+.ph-hud-wflash{position:absolute;left:50%;top:62%;transform:translateX(-50%);font-size:20px;font-weight:700;letter-spacing:.34em;color:#e0a35c;text-shadow:0 2px 10px rgba(0,0,0,.9);opacity:0;transition:opacity .14s}
+.ph-hud-wflash.is-on{opacity:1}
 .ph-hud-overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
 .ph-hud-death{background:radial-gradient(ellipse at center,rgba(40,10,6,.5),rgba(5,4,4,.86))}
 .ph-hud-kicker{font-size:12px;letter-spacing:.42em;color:#8d9aa6;margin-bottom:10px}
@@ -87,7 +110,7 @@ const bar = (cls: string, label: string): [HTMLDivElement, HTMLDivElement] => {
 const fmtTime = (t: number): string =>
   `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-export class HUD {
+export class HUD implements WeaponHudSink {
   private readonly root = el('div', 'ph-hud');
   private readonly hpFill: HTMLDivElement;
   private readonly stFill: HTMLDivElement;
@@ -104,6 +127,12 @@ export class HUD {
   private readonly killFeed: HTMLDivElement;
   private readonly vignette: HTMLDivElement;
   private readonly crosshair: HTMLDivElement;
+  private readonly drawRing: HTMLDivElement;
+  private readonly weapEl: HTMLDivElement; // equipped weapon name + ammo block
+  private readonly weapName: HTMLDivElement;
+  private readonly weapAmmo: HTMLDivElement;
+  private readonly weapFlash: HTMLDivElement;
+  private readonly ammoPips: HTMLSpanElement[] = []; // per-weapon ammo pips (≠ spear pips)
   private readonly death: HTMLDivElement;
   private readonly deathSub: HTMLDivElement;
   private readonly topEl: HTMLDivElement;
@@ -165,6 +194,15 @@ export class HUD {
     this.killFeed = el('div', 'ph-hud-feed');
     this.vignette = el('div', 'ph-hud-vignette');
     this.crosshair = el('div', 'ph-hud-cross');
+    this.drawRing = el('div', 'ph-hud-draw');
+
+    // Equipped weapon name + truthful ammo (pips / ∞ / melee glyph).
+    this.weapEl = el('div', 'ph-hud-weap');
+    this.weapName = el('div', 'ph-hud-wname', 'SPEAR');
+    this.weapAmmo = el('div', 'ph-hud-wammo');
+    this.weapEl.append(this.weapName, this.weapAmmo);
+    this.weapEl.style.display = 'none'; // shown once a weapon is bound
+    this.weapFlash = el('div', 'ph-hud-wflash');
 
     this.death = el('div', 'ph-hud-overlay ph-hud-death');
     this.death.style.display = 'none';
@@ -176,8 +214,10 @@ export class HUD {
     this.death.append(dp);
 
     this.root.append(vitals, gear, top, compass, this.promptEl, this.toasts,
-      this.killFeed, this.vignette, this.crosshair, this.death);
+      this.killFeed, this.vignette, this.crosshair, this.drawRing,
+      this.weapEl, this.weapFlash, this.death);
     document.body.append(this.root);
+    registerWeaponHud(this); // any WeaponSystem built after this auto-binds its weapon read
   }
 
   /** Mirrors session state every tick; shows/hides the death overlay. */
@@ -287,6 +327,57 @@ export class HUD {
     }, kind === 'kill' ? 180 : 120);
   }
 
+  // ---- WeaponHudSink: truthful weapon name + ammo + reticle (playtest #5) ----
+
+  /** Equipped weapon's name + ammo. Pips for finite pools, ∞ for unlimited, glyph for melee. */
+  setWeapon(s: WeaponHudState): void {
+    this.weapEl.style.display = '';
+    this.weapName.textContent = s.name;
+    this.weapAmmo.innerHTML = '';
+    this.ammoPips.length = 0;
+    if (s.melee) {
+      this.weapAmmo.append(el('span', 'ph-hud-amelee', 'MELEE'));
+      return;
+    }
+    if (s.infinite || !Number.isFinite(s.max)) {
+      this.weapAmmo.append(el('span', 'ph-hud-ainf', '∞'));
+      return;
+    }
+    const max = Math.max(0, Math.round(s.max));
+    const carried = Math.max(0, Math.round(s.carried));
+    for (let i = 0; i < max; i++) {
+      const p = el('span', `ph-hud-apip${i < carried ? ' is-on' : ''}`);
+      this.ammoPips.push(p);
+      this.weapAmmo.append(p);
+    }
+  }
+
+  /** Per-frame reticle read: faint dot locked, tighter on aim, gold on draw, warn empty. */
+  setReticle(state: ReticleState, drawPhase: number): void {
+    const c = this.crosshair;
+    c.classList.remove('is-ret', 'is-ret-aim', 'is-ret-draw', 'is-ret-empty');
+    if (state === 'aim') c.classList.add('is-ret', 'is-ret-aim');
+    else if (state === 'draw') c.classList.add('is-ret', 'is-ret-aim', 'is-ret-draw');
+    else if (state === 'empty') c.classList.add('is-ret', 'is-ret-empty');
+    else c.classList.add('is-ret'); // idle = persistent faint dot
+    // Bow draw ring shrinks toward the reticle as the draw maxes (tension read).
+    const drawing = state === 'draw';
+    this.drawRing.classList.toggle('is-on', drawing);
+    if (drawing) {
+      const s = 1 - 0.6 * Math.min(1, Math.max(0, drawPhase)); // 1.0 → 0.4
+      this.drawRing.style.transform = `translate(-50%,-50%) scale(${s.toFixed(3)})`;
+    }
+  }
+
+  private wflashT?: number;
+  /** Brief centred weapon-name flash on switch (obvious <0.3s swap feedback). */
+  flashWeapon(name: string): void {
+    this.weapFlash.textContent = name;
+    this.weapFlash.classList.add('is-on');
+    window.clearTimeout(this.wflashT);
+    this.wflashT = window.setTimeout(() => this.weapFlash.classList.remove('is-on'), 850);
+  }
+
   /** Low-hp heartbeat pulse vignette. intensity 0..1. Distinct from is-hit. */
   pulseVignette(intensity: number): void {
     this.vignette.style.setProperty('--pulse', String(intensity));
@@ -325,5 +416,5 @@ export class HUD {
     this.root.append(o);
   }
 
-  dispose(): void { this.root.remove(); }
+  dispose(): void { registerWeaponHud(null); this.root.remove(); }
 }

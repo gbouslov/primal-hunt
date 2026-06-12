@@ -12,10 +12,23 @@ import type {
 import { CharPreview, HAIR_DEFS, SKIN_RAMPS, WARPAINTS } from './char-preview';
 import type { PreviewMember } from './char-preview';
 import { GameAudio } from '../core/audio';
+import type { WeaponKind as HuntWeapon } from '../player/weapons';
+
+/** Starting weapons offered as lobby cards (the iconic five). The rest of the hunt
+ *  arsenal is reachable in-game on number keys / mousewheel — not crammed into the row. */
+export type StartWeapon = 'spear' | 'atlatl' | 'sling' | 'club' | 'bow';
+/** Map a lobby starting choice onto the wire `loadout` (spear/atlatl/sling only).
+ *  club/bow have no wire value — peers see the closest stand-in; main.ts reads
+ *  Session.startWeapon for the true equip via weapons.configure({ current }). */
+const WIRE_LOADOUT: Record<StartWeapon, WeaponKind> = {
+  spear: 'spear', atlatl: 'atlatl', sling: 'sling', club: 'spear', bow: 'spear',
+};
 
 export type Session = {
   net: NetRoom | null;
   self: PlayerProfile & { appearance: CavemanAppearance; loadout: WeaponKind };
+  /** True hunt starting weapon (full arsenal). main.ts: weapons.configure({ current: startWeapon }). */
+  startWeapon: HuntWeapon;
   mode: GameMode;
 };
 
@@ -41,18 +54,29 @@ const SPECIES: Record<Species, { title: string; tag: string; blurb: string }> = 
   },
 };
 
-const WEAPONS: Record<WeaponKind, { title: string; tag: string; svg: string }> = {
+const WEAPONS: Record<StartWeapon, { title: string; tag: string; svg: string }> = {
   spear: {
     title: 'SPEAR', tag: 'HEAVY · TRUE',
     svg: '<line x1="9" y1="40" x2="33" y2="16"/><path d="M30 10 L41 7 L38 18 Z"/>',
   },
   atlatl: {
-    title: 'ATLATL', tag: 'LEVER · RANGE',
-    svg: '<path d="M9 41 L31 19 q5 -4 3 -10"/><line x1="14" y1="32" x2="42" y2="6"/><path d="M37 11 l4 4 M39 9 l4 4"/>',
+    // Lever device: hooked throwing board (lower-left) launching a thin dart.
+    title: 'ATLATL', tag: 'LEVER · FAST',
+    svg: '<path d="M8 42 L26 24 q4 -4 2 -9"/><path d="M26 17 q4 -1 4 4"/><line x1="13" y1="34" x2="43" y2="5"/><path d="M37 8 l5 -1 -1 5"/><path d="M40 4 l3 2 M41 7 l2 1"/>',
   },
   sling: {
     title: 'SLING', tag: 'SWIFT · ENDLESS',
     svg: '<path d="M15 6 q-3 15 7 21 q10 -6 7 -21"/><ellipse cx="22" cy="29" rx="6" ry="3.6"/><path d="M22 33 q3 7 9 9"/>',
+  },
+  club: {
+    // Burl-headed cudgel: knotted heavy head, tapered grip.
+    title: 'CLUB', tag: 'CLOSE · BRUTAL',
+    svg: '<path d="M11 41 L26 26"/><path d="M26 26 q-6 -8 1 -14 q9 -7 14 1 q5 8 -3 13 q-7 4 -12 0 Z"/><path d="M9 43 l4 -4"/>',
+  },
+  bow: {
+    // Drawn longbow: stave arc + string + nocked arrow.
+    title: 'BOW', tag: 'DRAWN · DEADLY',
+    svg: '<path d="M14 6 q14 18 0 36"/><line x1="14" y1="6" x2="14" y2="42"/><line x1="14" y1="24" x2="40" y2="24"/><path d="M40 24 l-6 -3 m6 3 l-6 3"/>',
   },
 };
 
@@ -104,7 +128,7 @@ export class Lobby {
   private skinTone = 2;
   private hairIdx = 1;
   private paintIdx = 0;
-  private loadout: WeaponKind = 'spear';
+  private startWeapon: StartWeapon = 'spear'; // lobby pick → in-game starting equip
   private gameMode: GameMode = 'hunt';
   private hunterName = '';
   private net: NetRoom | null = null;
@@ -142,7 +166,8 @@ export class Lobby {
   private profile(): Session['self'] {
     return {
       id: selfId, name: this.hunterName.trim().slice(0, 14) || 'Nameless',
-      species: this.species, appearance: this.appearance(), loadout: this.loadout,
+      species: this.species, appearance: this.appearance(),
+      loadout: WIRE_LOADOUT[this.startWeapon], // wire-safe stand-in for club/bow
     };
   }
 
@@ -156,7 +181,8 @@ export class Lobby {
       if (typeof s.skinTone === 'number') this.skinTone = Math.min(4, Math.max(0, s.skinTone | 0));
       if (typeof s.hairIdx === 'number') this.hairIdx = Math.min(3, Math.max(0, s.hairIdx | 0));
       if (typeof s.paintIdx === 'number') this.paintIdx = Math.min(2, Math.max(0, s.paintIdx | 0));
-      if (s.loadout === 'spear' || s.loadout === 'atlatl' || s.loadout === 'sling') this.loadout = s.loadout;
+      if (typeof s.startWeapon === 'string' && s.startWeapon in WEAPONS) this.startWeapon = s.startWeapon as StartWeapon;
+      else if (s.loadout === 'spear' || s.loadout === 'atlatl' || s.loadout === 'sling') this.startWeapon = s.loadout; // legacy key
       if (s.mode === 'hunt' || s.mode === 'evolution') this.gameMode = s.mode;
       if (typeof s.name === 'string') this.hunterName = s.name.slice(0, 14);
     } catch { /* fresh defaults */ }
@@ -165,7 +191,7 @@ export class Lobby {
   private saveLook(): void {
     localStorage.setItem(LOOK_KEY, JSON.stringify({
       species: this.species, gender: this.gender, skinTone: this.skinTone,
-      hairIdx: this.hairIdx, paintIdx: this.paintIdx, loadout: this.loadout,
+      hairIdx: this.hairIdx, paintIdx: this.paintIdx, startWeapon: this.startWeapon,
       mode: this.gameMode, name: this.hunterName,
     }));
   }
@@ -312,16 +338,19 @@ export class Lobby {
       return b;
     })));
 
-    // Weapon loadout is hunt-only: in Evolution the ladder dictates your weapon.
+    // Starting weapon is hunt-only (Evolution's ladder dictates the weapon). Only the
+    // iconic five are cards; the rest of the arsenal is on number keys / wheel in-game.
     if (this.gameMode === 'hunt') {
-      box.append(row('WEAPON', (Object.keys(WEAPONS) as WeaponKind[]).map((wk) => {
-        const b = el('button', `ph-wcard${this.loadout === wk ? ' is-picked' : ''}`);
+      box.append(row('START WEAPON', (Object.keys(WEAPONS) as StartWeapon[]).map((wk) => {
+        const b = el('button', `ph-wcard${this.startWeapon === wk ? ' is-picked' : ''}`);
         b.append(icon(WEAPONS[wk].svg), el('span', 'ph-wcard-title', WEAPONS[wk].title),
           el('span', 'ph-wcard-tag', WEAPONS[wk].tag));
-        b.onclick = () => this.pick(() => { this.loadout = wk; });
+        b.onclick = () => this.pick(() => { this.startWeapon = wk; });
         parallax(b);
         return b;
       }), 'ph-row-weapons'));
+      box.append(el('div', 'ph-wcard-tag ph-center ph-wswitch-hint',
+        'ALL WEAPONS SWITCHABLE IN-GAME — 1-7 / WHEEL'));
     }
 
     return box;
@@ -473,7 +502,7 @@ export class Lobby {
     this.started = true;
     this.preview.dispose();
     this.root.remove();
-    this.onStart({ net, self: this.profile(), mode: this.gameMode });
+    this.onStart({ net, self: this.profile(), startWeapon: this.startWeapon, mode: this.gameMode });
   }
 }
 

@@ -5,7 +5,7 @@ import type { FeelManager } from '../core/feel';
 import { MeleeController, type MeleeHit, type MeleeIntersectFn } from './melee';
 import { ProjectileField } from './projectiles';
 import {
-  DEFS, SLOTS,
+  DEFS, SLOTS, WEAPON_HUD,
   type IntersectFn, type MeleeDef, type WeaponCallbacks, type WeaponKind, type WeaponOptions,
 } from './weapon-meshes';
 
@@ -15,6 +15,34 @@ export type {
 } from './weapon-meshes';
 export { EVOLUTION_TIERS } from './weapon-meshes';
 export type { MeleeHit, MeleeIntersectFn } from './melee';
+
+/** What the HUD needs to render a truthful weapon/ammo read for ANY weapon. */
+export interface WeaponHudState {
+  name: string; // SPEAR / ATLATL / CLUB …
+  ammoLabel: string; // pip-row header (SPEARS / DARTS / STONES)
+  carried: number; // current ammo (Infinity for sling/rock/club)
+  max: number; // pool cap (Infinity for unlimited)
+  infinite: boolean; // unlimited → ∞, no pips
+  melee: boolean; // pure melee — no ammo/pips, swing glyph
+  sticks: boolean; // thrown projectile is retrievable
+}
+/** Reticle states the HUD reacts to. 'aim' tightens; 'empty' warns; 'idle' = faint dot. */
+export type ReticleState = 'idle' | 'aim' | 'draw' | 'empty';
+/**
+ * HUD sink — the WeaponSystem PUSHES truthful weapon/ammo/reticle state here on every
+ * change (switch/throw/pickup/aim). main.ts wires it with `weapons.bindHud(hud)`; if
+ * left null nothing breaks (legacy session-pip path still drives the spear count).
+ */
+export interface WeaponHudSink {
+  setWeapon(s: WeaponHudState): void; // switch / pickup / throw → name + ammo
+  setReticle(state: ReticleState, drawPhase: number): void; // per-frame aim read
+  flashWeapon(name: string): void; // weapon-switch name flash
+}
+
+/** The HUD registers itself here so a freshly-built WeaponSystem auto-binds with no
+ *  main.ts wiring. An explicit `weapons.bindHud(sink)` always overrides this. */
+let activeHudSink: WeaponHudSink | null = null;
+export function registerWeaponHud(sink: WeaponHudSink | null): void { activeHudSink = sink; }
 
 // ---- tunables (weapon stats live in DEFS, weapon-meshes.ts) ----
 const GRAVITY = 16; // m/s^2 default — DEFS[w].gravity overrides (arrow flies flatter at 10)
@@ -70,6 +98,9 @@ export class WeaponSystem {
   private phaseT = 0;
   private intersectFn: IntersectFn | null = null;
   private meleeFn: MeleeIntersectFn | null = null;
+  private hud: WeaponHudSink | null = null;
+  private lastReticle: ReticleState | null = null;
+  private wheelAccum = 0; // mousewheel notches accumulate; flips a slot at ±1
   private melee = new MeleeController();
   private field: ProjectileField;
   private feel: FeelManager | null = null;
@@ -80,6 +111,7 @@ export class WeaponSystem {
   private bufferedAs: WeaponKind | undefined;
   private onDown: (e: MouseEvent) => void;
   private onUp: (e: MouseEvent) => void;
+  private onWheel: (e: WheelEvent) => void;
   private onStrike = (w: WeaponKind, hit: MeleeHit | null): void => {
     if (hit) {
       this.cb.onMeleeHit?.(hit.targetId, hit.point, w);
@@ -115,9 +147,35 @@ export class WeaponSystem {
         this.lmb = false;
       }
     };
+    // Mousewheel cycles the slot list (<0.3s, obvious via the switch flash).
+    this.onWheel = (e) => {
+      if (this.opts.isActive && !this.opts.isActive()) return;
+      if (this.switchT > 0) return; // mid-switch — ignore until the swap settles
+      this.wheelAccum += e.deltaY;
+      const NOTCH = 40; // px per wheel detent (browser-typical)
+      while (Math.abs(this.wheelAccum) >= NOTCH) {
+        const dir = this.wheelAccum > 0 ? 1 : -1;
+        this.wheelAccum -= dir * NOTCH;
+        this.cycleSlot(dir);
+      }
+    };
     canvas.addEventListener('mousedown', this.onDown);
     window.addEventListener('mouseup', this.onUp); // releases can land off-canvas
+    canvas.addEventListener('wheel', this.onWheel, { passive: true });
     canvas.addEventListener('contextmenu', stopCtx);
+    if (activeHudSink) this.bindHud(activeHudSink); // auto-bind the live HUD (no main.ts wiring needed)
+  }
+
+  /** Step the equipped slot by +/-1 with wrap, kicking off the lower/raise switch. */
+  private cycleSlot(dir: number): void {
+    if (this.phase !== 'idle' || this.melee.active) return;
+    const cur = this.slots.indexOf(this.weaponK);
+    const i = ((cur < 0 ? 0 : cur) + dir + this.slots.length) % this.slots.length;
+    const next = this.slots[i];
+    if (next === this.weaponK) return;
+    this.switchT = SWITCH_S;
+    this.pendingW = next;
+    this.heldT = this.spin = 0;
   }
 
   /** LMB down — every weapon responds in every state (playtest directive). */
@@ -180,6 +238,29 @@ export class WeaponSystem {
   /** PvP/bot owner registers the melee arc test (club swings, spear jabs, fists, bashes). */
   setMeleeIntersect(fn: MeleeIntersectFn | null): void { this.meleeFn = fn; }
 
+  /** Wire the HUD so it shows a truthful weapon name + ammo for EVERY weapon. */
+  bindHud(sink: WeaponHudSink | null): void {
+    this.hud = sink;
+    this.pushWeapon(); // initial paint
+  }
+
+  /** Snapshot for the HUD: equipped weapon's name, ammo, pool cap + semantics. */
+  get weaponHudState(): WeaponHudState {
+    const info = WEAPON_HUD[this.weaponK];
+    return {
+      name: info.name, ammoLabel: info.ammoLabel,
+      carried: this.ammoMap[this.weaponK], max: DEFS[this.weaponK].maxCarry,
+      infinite: info.infinite, melee: info.melee, sticks: info.sticks,
+    };
+  }
+
+  /** Push the current weapon/ammo to the HUD (call after any ammo/equip change). */
+  private pushWeapon(flash = false): void {
+    if (!this.hud) return;
+    this.hud.setWeapon(this.weaponHudState);
+    if (flash) this.hud.flashWeapon(WEAPON_HUD[this.weaponK].name);
+  }
+
   /** Wire the global FeelManager for hitstop + recoil kick on connect/release. */
   setFeel(feel: FeelManager | null): void { this.feel = feel; }
 
@@ -195,6 +276,7 @@ export class WeaponSystem {
     this.switchT = this.heldT = this.spin = 0;
     this.melee.cancel();
     this.cb.onSwitch?.(this.weaponK);
+    this.pushWeapon(true); // evolution rung swap → HUD name + ammo + flash
   }
 
   /** External ammo grant (e.g. spear/dart recovered from a carcass). True if accepted. */
@@ -235,7 +317,23 @@ export class WeaponSystem {
       }
     }
     this.field.update(dt);
+    const ammoBefore = this.ammoMap[this.weaponK];
     this.field.checkPickup(this.camera.getWorldPosition(v2));
+    if (this.ammoMap[this.weaponK] !== ammoBefore) this.pushWeapon(); // walk-over pickup → HUD
+    this.syncReticle();
+  }
+
+  /** Per-frame reticle read for the HUD: idle dot / tight aim / draw / empty warn. */
+  private syncReticle(): void {
+    if (!this.hud) return;
+    const empty = !DEFS[this.weaponK].melee && this.ammoMap[this.weaponK] <= 0;
+    const drawing = !!DEFS[this.weaponK].draw && this.lmb && this.canThrow;
+    const state: ReticleState = empty && this.aiming ? 'empty'
+      : drawing ? 'draw'
+      : this.aiming || (DEFS[this.weaponK].draw && this.lmb) ? 'aim'
+      : 'idle';
+    if (state !== this.lastReticle) { this.lastReticle = state; }
+    this.hud.setReticle(state, this.drawPhase);
   }
 
   /** Starts a strike if idle + off cooldown. `as` = report/animate as another weapon (punch). */
@@ -270,6 +368,7 @@ export class WeaponSystem {
         this.weaponK = this.pendingW; // swap at the bottom of the lower/raise arc
         this.pendingW = null;
         this.cb.onSwitch?.(this.weaponK);
+        this.pushWeapon(true); // HUD: new name + ammo + switch flash
       }
     }
   }
@@ -325,11 +424,13 @@ export class WeaponSystem {
     // Release punch: bows kick harder at full draw; throws a flat kick.
     this.feel?.recoilKick(def.draw ? 0.6 + 0.7 * power : 1);
     this.cb.onThrow?.(def.projectile, this.ammoMap[this.weaponK]);
+    this.pushWeapon(); // HUD ammo drop (pips tell the truth for every weapon)
   }
 
   dispose(): void {
     this.canvas.removeEventListener('mousedown', this.onDown);
     window.removeEventListener('mouseup', this.onUp);
+    this.canvas.removeEventListener('wheel', this.onWheel);
     this.canvas.removeEventListener('contextmenu', stopCtx);
     this.field.dispose();
   }

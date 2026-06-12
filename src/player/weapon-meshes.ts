@@ -25,8 +25,37 @@ export const TIP_OFFSET: Record<AnyProjectileKind, number> = {
   sharpStone: 0.1, stick: 0.05, woodenSpear: 1.12, heavySpear: 1.55, arrow: 0.43,
 };
 
-/** Digit1..Digit4 slot order (hunt mode default; evolution overrides via configure()). */
-export const SLOTS: WeaponKind[] = ['spear', 'atlatl', 'sling', 'rock'];
+/**
+ * Hunt-mode arsenal (Digit1..Digit7 + mousewheel). The lobby's chosen weapon is the
+ * STARTING equip (configure({ current })); every weapon here is switchable in-game.
+ * Evolution overrides the whole slot list via configure({ allowed }).
+ */
+export const SLOTS: WeaponKind[] = [
+  'spear', 'atlatl', 'sling', 'club', 'rock', 'throwingStick', 'woodenSpear', 'bow',
+];
+
+/** Per-weapon HUD copy + ammo semantics. `sticks` = thrown weapon lands retrievable;
+ *  `infinite` = unlimited ammo (HUD shows ∞, never pips). Drives the truthful HUD read. */
+export interface WeaponHudInfo {
+  name: string; // short caps label shown by the HUD weapon panel + switch flash
+  ammoLabel: string; // pip-row header (SPEARS / DARTS / STONES / …)
+  infinite: boolean; // unlimited ammo → ∞ glyph, no pips
+  sticks: boolean; // thrown projectile is retrievable (HUD can say RETRIEVABLE)
+  melee: boolean; // pure melee — no ammo/pips, shows a swing glyph instead
+}
+export const WEAPON_HUD: Record<WeaponKind, WeaponHudInfo> = {
+  spear: { name: 'SPEAR', ammoLabel: 'SPEARS', infinite: false, sticks: true, melee: false },
+  atlatl: { name: 'ATLATL', ammoLabel: 'DARTS', infinite: false, sticks: true, melee: false },
+  sling: { name: 'SLING', ammoLabel: 'STONES', infinite: true, sticks: false, melee: false },
+  rock: { name: 'ROCK', ammoLabel: 'ROCKS', infinite: true, sticks: false, melee: false },
+  sharpStone: { name: 'SHARP STONE', ammoLabel: 'STONES', infinite: true, sticks: false, melee: false },
+  club: { name: 'CLUB', ammoLabel: 'CLUB', infinite: true, sticks: false, melee: true },
+  throwingStick: { name: 'KYLIE', ammoLabel: 'STICKS', infinite: true, sticks: false, melee: false },
+  woodenSpear: { name: 'WOOD SPEAR', ammoLabel: 'SPEARS', infinite: false, sticks: true, melee: false },
+  heavySpear: { name: 'HEAVY SPEAR', ammoLabel: 'SPEARS', infinite: false, sticks: true, melee: false },
+  bow: { name: 'BOW', ammoLabel: 'ARROWS', infinite: false, sticks: true, melee: false },
+  bareHands: { name: 'BARE HANDS', ammoLabel: 'FISTS', infinite: true, sticks: false, melee: true },
+};
 /** Projectiles that stick into terrain + are retrievable (vs despawn-on-impact). */
 export const PROJ_STICKS: Record<AnyProjectileKind, boolean> = {
   spear: true, dart: true, stone: false, rock: false,
