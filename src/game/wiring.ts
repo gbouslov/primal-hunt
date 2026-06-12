@@ -67,9 +67,15 @@ export class GameWiring {
   sendAct: ((act: ActMsg) => void) | null = null;
   /** True while this peer is a guest (main.ts flips false on host promotion). */
   isGuest = false;
+  /** FIRST-KILL beat (GAME-DESIGN §4): main.ts (≤2 lines) connects tribe.cheer() +
+   *  evolveSting audio here, since wiring can't see the tribe. Fired once per run. */
+  onFirstKill: (() => void) | null = null;
+  private firstKillDone = false;
   private qLatch = false;
   private stepPhase = 0;
   private growlT = 1.5; // wolf-proximity growl pacing
+  private rangeT = 0; // ~0.5s throttle for the range readout recompute
+  private missTips = 0; // first-minute miss-coaching tips fired (cap 2)
 
   constructor(private readonly d: WiringDeps) {
     const { session, hud, player, terrain, audio, guide } = d;
@@ -105,9 +111,38 @@ export class GameWiring {
     player.onStaminaState = (s) => {
       if (s === 'exhausted') {
         hud.toast('EXHAUSTED', 1500);
-        guide.notify('lowStamina');
+        // WINDED COACHING (first-minute beat 5): teach that the feast buff fixes this.
+        guide.notifyOnce('winded', 'WINDED — WALK IT OFF. A FED HUNTER RUNS LONGER.');
       }
     };
+  }
+
+  /** MISS COACHING (first-minute beat 1): a thrown projectile stuck/landed in the
+   *  terrain without hitting an animal. If a living herd member sits within ~45m of
+   *  the player→impact aim ray, fire a one-shot directional tip — SHORT if the throw
+   *  fell short of that target, WIDE if it sailed past/around it. Two tips max. */
+  noteMiss(point: { x: number; z: number }): void {
+    if (this.missTips >= 2) return;
+    const { player, herd, guide } = this.d;
+    const px = player.position.x, pz = player.position.z;
+    const ax = point.x - px, az = point.z - pz; // aim ray, player → impact
+    const aimLen = Math.hypot(ax, az);
+    if (aimLen < 1) return;
+    const ux = ax / aimLen, uz = az / aimLen; // unit aim direction
+    let bestPerp = Infinity, bestAlong = 0;
+    for (const w of herd.state()) { // [id, kind, x, z, yaw, speed01, hp]
+      if (w[6] <= 0) continue; // dead member
+      const tx = w[2] - px, tz = w[3] - pz;
+      const along = tx * ux + tz * uz; // projection of target onto the aim ray
+      if (along <= 0) continue; // behind the throw
+      const perp = Math.abs(tx * uz - tz * ux); // lateral offset from the ray
+      if (perp < bestPerp) { bestPerp = perp; bestAlong = along; }
+    }
+    if (bestPerp > 45) return; // not aiming near any herd member — stay silent
+    this.missTips++;
+    // Short = the spear's flight stopped well before the target's range along the ray.
+    if (aimLen < bestAlong - 6) guide.notifyOnce('missShort', 'SHORT — ARC HIGHER OR CREEP CLOSER', true);
+    else guide.notifyOnce('missWide', 'WIDE — STEADY THE AIM (HOLD [F])', true);
   }
 
   /** trample/kill/alert — from the local herd (solo/host) or net GameEvents. */
@@ -129,11 +164,23 @@ export class GameWiring {
       audio.play('trumpet', { x, z }); // death bellow
       audio.play('tribeRoar');
       this.d.guide.notify('killAnimal');
+      this.firstKill();
       if (this.d.herd.wasMiredKill(idx)) session.noteIceTrap();
       session.noteKill('mammoth'); // saga tally (solo = always local; coop may over-count a teammate's)
     } else {
       audio.play('trumpet', { x, z }); // alarm
     }
+  }
+
+  /** FIRST-KILL beat (GAME-DESIGN §4): on the run's first animal kill (any species)
+   *  layer a killfeed banner + the choir-riser sting, and let main.ts cheer the tribe
+   *  via onFirstKill (wiring can't see the tribe). Fires at most once per run. */
+  private firstKill(): void {
+    if (this.firstKillDone) return;
+    this.firstKillDone = true;
+    this.d.hud.addKill('FIRST BLOOD — THE TRIBE WILL FEAST');
+    this.d.audio.evolveSting(); // reuse the existing choir-riser (no new synth)
+    this.onFirstKill?.();
   }
 
   /** Net GameEvent → animalEvent. Kill events carry no position; use the carcass. */
@@ -171,6 +218,7 @@ export class GameWiring {
       hud.toast(hare ? '+1 MEAT ON THAT HARE — BUTCHER IT (E)' : `${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
       if (hare) audio.play('pickup');
       else audio.play('tribeRoar');
+      this.firstKill();
       session.noteKill(e.kind, hare ? 'hare' : undefined); // saga tally (hare/deer/wolf)
     } else if (e.type === 'deerkill') {
       hud.addKill('WOLVES BROUGHT DOWN A DEER');
@@ -265,6 +313,8 @@ export class GameWiring {
     session.update(dt); // fires HUD vitals/hunger/timer via hud.bind()
     hud.setCompass(player.viewYaw);
     this.markers(); // herd/deer centroid pips on the compass tape
+    this.rangeT -= dt;
+    if (this.rangeT <= 0) { this.rangeT = 0.5; this.rangeReadout(); }
     this.bloodTrail(); // wounded animals drip every ~2m (host, solo AND guests)
     this.butcher(dt);
     // KeyQ = feed (edge-triggered; Input has no pressed-once API).
@@ -308,6 +358,24 @@ export class GameWiring {
     } else this.growlT = Math.max(this.growlT, 1.5);
   }
 
+  /** RANGE READOUT (first-minute beat 2): live distance to the nearest living herd
+   *  cluster, shown under the compass while the player faces within ~30° of it
+   *  (e.g. "MAMMOTHS · 140M"). Fades out when looking away. ~2Hz recompute. */
+  private rangeReadout(): void {
+    const { herd, player, hud } = this.d;
+    const p = player.position;
+    let hx = 0, hz = 0, hn = 0;
+    for (const w of herd.state()) if (w[6] > 0) { hx += w[2]; hz += w[3]; hn++; }
+    if (!hn) { hud.setRange(null); return; }
+    const cx = hx / hn, cz = hz / hn;
+    const heading = (((-player.viewYaw * 180) / Math.PI) % 360 + 360) % 360;
+    const bearing = bearingDeg(cx - p.x, cz - p.z);
+    const off = Math.abs(((bearing - heading + 540) % 360) - 180); // 0..180°
+    if (off > 30) { hud.setRange(null); return; }
+    const distM = Math.round(Math.hypot(cx - p.x, cz - p.z));
+    hud.setRange(`MAMMOTHS · ${distM}M`);
+  }
+
   /** Compass animal markers: centroid bearings of the live herd + deer. */
   private readonly bearings: number[] = [];
   private markers(): void {
@@ -342,10 +410,17 @@ export class GameWiring {
 
   /** E-hold harvest loop on the nearest harvestable carcass within range. */
   private butcher(dt: number): void {
-    const { session, hud, input, blood, terrain } = this.d;
+    const { session, hud, input, blood, terrain, player, guide } = this.d;
     const c = this.harvestableCarcass();
     if (c) {
-      hud.prompt('HOLD E — BUTCHER');
+      hud.prompt('HOLD E — BUTCHER'); // pre-prompt: shows before any input
+      // BUTCHER CLARITY (first-minute beat 4): first carcass within 12m teaches the
+      // full loop — butcher to meat, then feed the fire.
+      const dx = player.position.x - c.pos.x, dz = player.position.z - c.pos.z;
+      if (dx * dx + dz * dz < 144) {
+        guide.notifyOnce('firstCarcass',
+          "IT'S DOWN — BUTCHER IT (HOLD [E]) THEN FEED THE FIRE ([Q])");
+      }
       if (input.down('KeyE')) {
         if (session.butcherHold(c.key, dt, c.meat, c.max) >= 1) {
           if (this.isGuest) {

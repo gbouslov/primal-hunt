@@ -39,6 +39,9 @@ const CSS = `
 .ph-hud-pt.is-card{color:#ece4d2;font-weight:700}
 .ph-hud-tick{position:absolute;left:50%;top:0;width:1px;height:100%;background:#e0a35c}
 .ph-hud-mark{position:absolute;top:8px;width:7px;height:7px;background:#c97e3a;border:1px solid rgba(20,14,8,.8);transform:translateX(-50%) rotate(45deg);box-shadow:0 0 6px rgba(224,163,92,.55);pointer-events:none}
+/* range readout under the compass — bone/ochre, fades when not facing the herd */
+.ph-hud-range{position:absolute;top:46px;right:22px;width:${COMPASS_W}px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.18em;color:#e0a35c;text-shadow:0 1px 4px rgba(0,0,0,.85);opacity:0;transition:opacity .35s;pointer-events:none}
+.ph-hud-range.is-on{opacity:.92}
 .ph-hud-prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);min-width:220px;text-align:center;font-size:15px;letter-spacing:.3em;color:#ece4d2;text-shadow:0 2px 8px rgba(0,0,0,.85)}
 .ph-hud-promptbar{height:2px;margin:7px auto 0;width:0%;background:#e0a35c}
 .ph-hud-toasts{position:absolute;top:84px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -148,6 +151,7 @@ export class HUD implements WeaponHudSink {
   private readonly topEl: HTMLDivElement;
   private readonly gearEl: HTMLDivElement;
   private readonly compassEl: HTMLDivElement;
+  private readonly rangeEl: HTMLDivElement; // distance-to-herd readout under compass
   private readonly marks: HTMLDivElement[] = []; // compass animal-cluster pips
   private headingDeg = 0; // last setCompass heading, for marker placement
 
@@ -194,6 +198,7 @@ export class HUD implements WeaponHudSink {
       this.tape.append(el('span', `ph-hud-pt${label.length === 1 ? ' is-card' : ''}`, label));
     }
     compass.append(this.tape, el('div', 'ph-hud-tick'));
+    this.rangeEl = el('div', 'ph-hud-range');
 
     this.promptEl = el('div', 'ph-hud-prompt');
     this.promptText = el('div');
@@ -224,7 +229,7 @@ export class HUD implements WeaponHudSink {
     dp.append(this.deathSub);
     this.death.append(dp);
 
-    this.root.append(vitals, gear, top, compass, this.promptEl, this.toasts,
+    this.root.append(vitals, gear, top, compass, this.rangeEl, this.promptEl, this.toasts,
       this.killFeed, this.vignette, this.crosshair, this.drawRing,
       this.weapEl, this.weapFlash, this.death);
     document.body.append(this.root);
@@ -277,6 +282,13 @@ export class HUD implements WeaponHudSink {
       m.style.display = '';
       m.style.left = `${x.toFixed(1)}px`;
     }
+  }
+
+  /** Distance-to-herd readout under the compass (e.g. "MAMMOTHS · 140M").
+   *  Pass null when not facing a living cluster — the line fades out. */
+  setRange(text: string | null): void {
+    if (text) this.rangeEl.textContent = text;
+    this.rangeEl.classList.toggle('is-on', !!text);
   }
 
   /** WELL-FED buff pill (feast flip). `t` = seconds remaining (drives a fade tail). */

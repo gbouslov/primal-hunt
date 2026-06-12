@@ -117,11 +117,14 @@ export class Guide {
   private readonly help = el('div', 'ph-guide-help');
   private readonly helpObj = el('div', 'ph-guide-obj');
   private readonly seen = new Set<GuideEvent>();
+  private readonly seenKeys = new Set<string>(); // one-shot keys for notifyOnce()
   private readonly pending: string[] = [];
   private mode: SessionMode;
   private unlocked = false; // first pointer lock seen → card + queued tips run
   private tipBusy = false;
   private cardT = 0;
+  private tipHoldT = 0;
+  private tipFadeT = 0;
   private readonly onLock = (): void => {
     if (!document.pointerLockElement || this.unlocked) return;
     this.unlocked = true;
@@ -165,6 +168,18 @@ export class Guide {
     if (event === 'weaponReady') this.queueTip(AIM_TIP);
   }
 
+  /** Fire arbitrary tip text once per `key` (first-minute coaching beats). The
+   *  text is rendered with the same [BRACKET]→key-cap treatment as notify(). */
+  notifyOnce(key: string, text: string, priority = false): void {
+    if (this.seenKeys.has(key)) return;
+    this.seenKeys.add(key);
+    this.queueTip(text, priority);
+  }
+
+  /** True once a notifyOnce(key) tip has fired this run (queue may still be draining).
+   *  Verification affordance for the first-minute harness. */
+  hasNotified(key: string): boolean { return this.seenKeys.has(key); }
+
   /** Objective card: shows for 6 s then fades. Auto-runs on first pointer lock. */
   show(): void {
     window.clearTimeout(this.cardT);
@@ -189,8 +204,15 @@ export class Guide {
     this.root.remove();
   }
 
-  private queueTip(text: string): void {
-    this.pending.push(text);
+  private queueTip(text: string, priority = false): void {
+    if (priority) {
+      this.pending.unshift(text);
+      if (this.unlocked && this.tipBusy) {
+        window.clearTimeout(this.tipHoldT);
+        window.clearTimeout(this.tipFadeT);
+        this.tipBusy = false;
+      }
+    } else this.pending.push(text);
     if (this.unlocked) this.drainTips();
   }
 
@@ -202,9 +224,9 @@ export class Guide {
     this.tipBusy = true;
     setRich(this.tip, text);
     this.tip.classList.add('is-in');
-    window.setTimeout(() => {
+    this.tipHoldT = window.setTimeout(() => {
       this.tip.classList.remove('is-in');
-      window.setTimeout(() => { this.tipBusy = false; this.drainTips(); }, 350);
+      this.tipFadeT = window.setTimeout(() => { this.tipBusy = false; this.drainTips(); }, 350);
     }, TIP_MS);
   }
 

@@ -70,6 +70,10 @@ export class TribeMates {
   private threats: TribeThreat[] = [];
   /** Cached hunt target so all mates flank the same herd member. */
   private targetIndex = -1;
+  /** OPENING BANTER (first-minute beat 6): one mate shouts ~8s after the first
+   *  update tick (solo only — TribeMates is solo-gated). -1 until armed, then
+   *  counts down; fires once. */
+  private banterT = -1;
 
   // PERF: pre-allocated per-mate MateCtx objects (avoids per-frame GC pressure).
   // Populated in update() before passing to each mate's update().
@@ -133,6 +137,12 @@ export class TribeMates {
   update(dt: number, time: number, u: TribeUpdate): void {
     if (dt <= 0) return;
     this._lastU = u; // stable ref for bound throwAt closures
+    // OPENING BANTER: arm an ~8s countdown on the first real tick, then fire once.
+    if (this.banterT < 0) this.banterT = 8;
+    else if (this.banterT > 0) {
+      this.banterT -= dt;
+      if (this.banterT <= 0) { this.banterT = 0; this.openingBanter(); }
+    }
     const charger = u.herd.charger(u.px, u.pz);
     const target = u.playerEngaged ? this.resolveTarget(u) : null;
     if (!u.playerEngaged) this.targetIndex = -1;
@@ -202,6 +212,16 @@ export class TribeMates {
 
   /** Player kill or great throw → a random mate shouts encouragement. */
   shoutOnKill(): void { this.shout(this.pickName(), 'kill'); }
+
+  /** OPENING BANTER (beat 6): one mate sets the scene ~8s after spawn (once). */
+  private openingBanter(): void {
+    const pool = [
+      'TODAY WE EAT LIKE KINGS',
+      'STAY LOW. THEY REMEMBER ZUMA.',
+      'THE HERD IS NEAR — I SMELL THEM',
+    ];
+    this.emit({ type: 'shout', name: this.pickName(), line: pool[Math.floor(this.rand() * pool.length)] });
+  }
 
   private resolveTarget(u: TribeUpdate): { x: number; z: number; index: number } | null {
     // keep the cached target if still alive + in range; else pick nearest live member.

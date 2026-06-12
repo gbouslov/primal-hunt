@@ -2,6 +2,8 @@ node_modules
 dist
 .vercel
 dist-e2e
+dist-fm
 .feel-chrome-profile
 .feast-chrome-profile
+.first-minute-chrome-profile
 .env*.local
