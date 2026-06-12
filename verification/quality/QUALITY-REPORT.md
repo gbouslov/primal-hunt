@@ -112,3 +112,56 @@ cold-steppe palette (cosmetic).
 world2 views: 118-120 before, 120 after (all four). Main game: 120 fps after
 all changes (HUD "120 fps" in after-maingame-final.png). Evolution boot from
 edited lobby: 92 fps. Budget 55+ — huge margin.
+
+---
+
+## world-clutter pass (world-clutter agent, 2026-06-11)
+
+Three spawn-area eyesores fixed. Files touched: `src/world/vegetation.ts`,
+`src/world/camp.ts` (debris.ts was clean — no change needed).
+
+### What changed
+
+**src/world/vegetation.ts — grass tufts (lines 96-128)**
+- Recolored: HSL hue `0.11+rng*0.04`, sat `0.45-0.65`, light `0.32-0.44` →
+  hue `0.09+rng*0.025`, sat `0.12-0.20`, light `0.44-0.54`. Result: frosted
+  pale-straw instead of neon yellow-gold.
+- Smaller blades: lean cap `0.55` (was `0.55`), height cap `0.66` (was `0.90`),
+  base width `0.035` (was `0.040`) — reads as clumps, not caltrops.
+- Scale range: `0.55 + rng*0.80` (was `0.70 + rng*1.10`) — no more 1.8× spires.
+- Branch instance color: warm HDR boost `setRGB(shade*3.0, shade*2.5, shade*1.9)`
+  (was setScalar) so ez-tree trunk meshes render as warm brown bark at distance
+  rather than near-black silhouettes against snow.
+
+**src/world/camp.ts — fire light + pole color**
+- `PointLight` distance `18 → 8`, intensity `14 → 6`, decay `2 → 2.5`.
+  Firelight now pools within ~6-8m of the ring; pink/orange spawn-field wash gone.
+- `update()` intensity flicker clamped to `6 * f` (was `14 * f`).
+- `poleMat` color `0x4f4030 → 0x8a6845` (tent poles + rack posts: warm visible
+  timber vs near-black).
+
+### Evidence paths
+
+- `verification/world-clutter/after-final-compare.png` — matches original
+  `live-world-clear.png` angle; neon tufts and pink wash both absent.
+- `verification/world-clutter/after-tufts-east.png` — fire ring visible; warm
+  glow contained; steppe clean.
+- `verification/world-clutter/after-campfire-view.png` — rack posts now brown wood.
+- `verification/world-clutter/after-trees-north.png` — tree trunks visible as bark,
+  not black rectangles; treeline has canopy.
+- `verification/world-clutter/after-tufts-ahead.png`, `after-ground-overhead.png`
+  — additional coverage.
+
+### fps evidence
+
+120 fps at 1280×800 (budget 55+). tsc --noEmit clean. `vite build` clean.
+
+### Remaining gaps
+
+- Ez-tree trunk darkness (structural): the MeshStandardMaterial in trees.ts lacks
+  an envMap. The HDR instance-color boost (3×) in vegetation.ts substantially
+  improves readability but close-up trunks can still look dark in heavy shadow.
+  True fix requires envMap or emissiveIntensity on the branchMat (trees.ts, not
+  my file). Flagged for trees.ts owner.
+- Regular grass-shader stalks (dark at sunrise angle): those are grass-shader.ts
+  behavior, correct for ice-age steppe at low sun angle — not an eyesore.

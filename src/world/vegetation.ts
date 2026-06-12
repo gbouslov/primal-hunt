@@ -54,9 +54,15 @@ export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Pro
     for (let i = 0; i < matrices.length; i++) {
       branches.setMatrixAt(i, matrices[i]);
       leaves.setMatrixAt(i, matrices[i]);
+      // Leaves: neutral grey shade (original behavior)
       col.setScalar(shades[i]);
-      branches.setColorAt(i, col);
       leaves.setColorAt(i, col);
+      // Trunks: warm bark-brown — 3× boost so trunks read as bark-brown, not
+      // near-black silhouettes. Instance color multiplies the material's BARK_TINT
+      // (0x8a7a66 ≈ 0.54,0.48,0.40 linear); ×2.8-3.2 lifts the diffuse to a
+      // visible warm bark tone at mid-distance without IBL on PBR.
+      col.setRGB(shades[i] * 3.0, shades[i] * 2.5, shades[i] * 1.9);
+      branches.setColorAt(i, col);
     }
     scene.add(branches);
     scene.add(leaves);
@@ -94,15 +100,19 @@ export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Pro
   scene.add(rocks);
 
   // --- Dry grass tufts: fan of 5 thin triangles, double-sided
+  // Color: frosted pale-straw (desaturated, cool) — HSL hue ~0.11 (yellow) was
+  // reading as neon gold. Fix: push hue toward 0.09-0.10, slash saturation to
+  // 0.12-0.18, raise lightness to 0.44-0.54.  Smaller scale cap (max ×0.8 vs ×1.1)
+  // so they read as clumps rather than spikes. No emissive — roughness=1 is correct.
   const blade = new THREE.BufferGeometry();
   const verts: number[] = [];
   const br = mulberry32(WORLD_SEED + 3);
   for (let b = 0; b < 5; b++) {
     const a = (b / 5) * Math.PI * 2 + br() * 0.6;
-    const lean = 0.25 + br() * 0.3;
-    const hgt = 0.5 + br() * 0.4;
+    const lean = 0.20 + br() * 0.25; // slightly less lean so tips don't spike out
+    const hgt = 0.38 + br() * 0.28; // shorter — straw clump, not caltrop
     const dx = Math.cos(a), dz = Math.sin(a);
-    verts.push(-dx * 0.04, 0, -dz * 0.04, dx * 0.04, 0, dz * 0.04, dx * lean, hgt, dz * lean);
+    verts.push(-dx * 0.035, 0, -dz * 0.035, dx * 0.035, 0, dz * 0.035, dx * lean, hgt, dz * lean);
   }
   blade.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   blade.computeVertexNormals();
@@ -116,11 +126,12 @@ export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Pro
     const z = (rng() * 2 - 1) * (WORLD_SIZE / 2 - 10);
     const h = terrain.height(x, z);
     if (h < 1 || h > 50 || terrain.slope(x, z) > 0.55) continue;
-    const s = 0.7 + rng() * 1.1;
+    const s = 0.55 + rng() * 0.8; // smaller max — keeps them as clumps, not spires
     q.setFromAxisAngle(up, rng() * Math.PI * 2);
     m.compose(new THREE.Vector3(x, h, z), q, new THREE.Vector3(s, s, s));
     tufts.setMatrixAt(placed, m);
-    col.setHSL(0.11 + rng() * 0.04, 0.45 + rng() * 0.2, 0.32 + rng() * 0.12);
+    // Frosted pale-straw: hue 0.09-0.10 (cool wheat), sat 0.12-0.18, light 0.44-0.54
+    col.setHSL(0.09 + rng() * 0.025, 0.12 + rng() * 0.08, 0.44 + rng() * 0.10);
     tufts.setColorAt(placed, col);
     placed++;
   }

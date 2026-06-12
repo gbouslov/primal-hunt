@@ -66,7 +66,9 @@ export class Camp {
     ember.scale.y = 0.55;
     ember.position.set(fx, fh + 0.16, fz);
     this.group.add(ember);
-    this.fire = new THREE.PointLight(0xff7a30, 14, 18, 2);
+    // Radius tightened: distance 8m (was 18), decay 2.5 (was 2) so firelight pools
+    // warmly within ~6-8m of the ring and doesn't wash the whole spawn field pink.
+    this.fire = new THREE.PointLight(0xff7a30, 6, 8, 2.5);
     this.fire.position.set(fx, fh + 0.8, fz);
     this.group.add(this.fire);
 
@@ -77,7 +79,9 @@ export class Camp {
       roughness: 0.97,
       side: THREE.DoubleSide,
     });
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x4f4030, roughness: 1 });
+    // Pole color lifted from near-black 0x4f4030 to a visible weathered bark tone
+    // so the tent poles and rack posts read as wood, not black rectangles.
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x8a6845, roughness: 1 });
     for (const [tx, tz] of [
       [7.5, 11.5],
       [-2.5, 13.5],
@@ -140,7 +144,7 @@ export class Camp {
   update(dt: number): void {
     this.t += dt;
     const f = 0.78 + 0.16 * Math.sin(this.t * 13.7) + 0.06 * Math.sin(this.t * 29.3 + 2.0);
-    this.fire.intensity = 14 * f;
+    this.fire.intensity = 6 * f;
     this.core.emissiveIntensity = 2.2 * f;
   }
 }
