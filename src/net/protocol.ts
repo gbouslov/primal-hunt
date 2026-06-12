@@ -9,7 +9,31 @@ export type AnimalKind = 'mammoth' | 'deer' | 'wolf';
 export const ANIMS: readonly Anim[] = ['idle', 'walk', 'run', 'throw'];
 export const ANIMAL_KINDS: readonly AnimalKind[] = ['mammoth', 'deer', 'wolf'];
 
-export type PlayerProfile = { id: string; name: string; species: Species };
+/** Starting weapon of choice. (Weapons agent: keep this union in sync with spear/atlatl/sling systems.) */
+export type WeaponKind = 'spear' | 'atlatl' | 'sling';
+export const WEAPON_KINDS: readonly WeaponKind[] = ['spear', 'atlatl', 'sling'];
+
+/**
+ * Canonical character-appearance schema — mirrors the src/entities/caveman.ts
+ * Caveman constructor arg. JSON-safe; broadcast in lobby hello/update messages.
+ */
+export type CavemanAppearance = {
+  species: Species;
+  gender: 'male' | 'female';
+  skinTone: number; // 0–4 index into the per-species ramp (see src/ui/char-preview.ts SKIN_RAMPS)
+  hairColor?: 'black' | 'brown' | 'red' | 'grey'; // default: species-typical
+  warpaint?: 'none' | 'ochre' | 'ash';
+};
+
+// appearance/loadout are optional at the wire level (older peers / interim main.ts
+// literals stay valid) but the lobby always fills them — see Session in src/ui/lobby.ts.
+export type PlayerProfile = {
+  id: string;
+  name: string;
+  species: Species;
+  appearance?: CavemanAppearance;
+  loadout?: WeaponKind;
+};
 
 export type PlayerState = {
   id: string;
@@ -60,6 +84,8 @@ export type HitMsg = {
   kind: AnimalKind;
   dirX: number;
   dirZ: number;
+  /** Weapon-aware damage claimed by the guest; host clamps to a sane cap. */
+  dmg?: number;
 };
 
 /** Host → clients, 15Hz. `t` is the host's sim clock in seconds. */
@@ -72,7 +98,7 @@ export type Snapshot = {
 
 // ---- lobby ----
 
-export type LobbyMember = { id: string; name: string; species: Species; ready: boolean };
+export type LobbyMember = PlayerProfile & { ready: boolean };
 
 export type LobbyMsg =
   | { kind: 'hello'; member: LobbyMember }

@@ -11,7 +11,7 @@ import { NetRoom, RemotePlayerBuffer } from './net/room';
 import { encodePlayer, decodePlayer } from './net/protocol';
 import type { GameEvent, PlayerProfile, PlayerState } from './net/protocol';
 import { previewTeams } from './net/protocol';
-import { createSync, damageFor, promoteToHost, type SyncPair } from './net/sync';
+import { createSync, promoteToHost, type SyncPair } from './net/sync';
 import { HuntSession } from './game/session';
 import { HUD } from './ui/hud';
 import { GameWiring } from './game/wiring';
@@ -20,7 +20,7 @@ import { RemoteAvatar } from './entities/remote-avatar';
 import { MammothHerd, type Threat } from './entities/herd';
 import { HerdHitTest } from './entities/herd-hittest';
 import { FPRig } from './player/fp-rig';
-import { SpearSystem } from './player/spear';
+import { WeaponSystem, type ProjectileKind } from './player/weapons';
 import { WORLD_SEED } from './core/rng';
 
 new Lobby(({ net, self }) => bootGame(net, self));
@@ -52,43 +52,54 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
 
   const hitTest = new HerdHitTest();
   const fpRig = new FPRig(engine.camera, engine.scene);
-  const spears = new SpearSystem(
+  // Damage by projectile kind and zone; sling stones always report 'body' (blunt).
+  const DAMAGE: Record<ProjectileKind, { head: number; body: number }> = {
+    spear: { head: 20, body: 10 },
+    dart: { head: 24, body: 12 },
+    stone: { head: 6, body: 4 },
+    rock: { head: 3, body: 2 },
+  };
+  const weapons = new WeaponSystem(
     engine.camera,
     terrain,
     engine.scene,
     engine.renderer.domElement,
     {
-      onThrow: (remaining) => {
-        session.setSpears(remaining);
+      onThrow: (kind, remaining) => {
+        if (kind === 'spear' || kind === 'dart') session.setSpears(remaining);
         audio.play('whoosh');
       },
-      onStick: (point, remaining) => {
-        session.setSpears(remaining);
+      onStick: (point, kind, remaining) => {
+        if (kind === 'spear' || kind === 'dart') session.setSpears(remaining);
         audio.play('thunk', { x: point.x, z: point.z });
       },
-      onHit: (targetId, zone, point) => {
+      onHit: (targetId, zone, point, kind) => {
         audio.play('fleshHit', { x: point.x, z: point.z });
         const idx = Number(targetId.split('-')[1]);
         const dir = engine.camera.getWorldDirection(new THREE.Vector3());
         if (sync.guest) {
           // Guest: report only. Authoritative hp/kill comes back in the next snapshot.
-          sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z });
+          sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z }, DAMAGE[kind][zone]);
         } else {
-          sync.host?.noteLocalHit(idx); // kill attribution for the host's own spears
-          herd.takeDamage(idx, damageFor(zone), { x: dir.x, z: dir.z });
+          sync.host?.noteLocalHit(idx); // kill attribution for the host's own throws
+          herd.takeDamage(idx, DAMAGE[kind][zone], { x: dir.x, z: dir.z });
         }
       },
-      onPickup: (carried) => {
-        session.setSpears(carried);
+      onPickup: (kind, carried) => {
+        if (kind === 'spear' || kind === 'dart') session.setSpears(carried);
         audio.play('pickup');
       },
+      onSwitch: () => audio.play('uiClick'),
+      onDust: () => {},
+      onDistract: () => {},
     },
     {
       isAimKeyDown: () => input.down('KeyF'),
       isActive: () => input.locked,
+      isKeyDown: (code: string) => input.down(code),
     },
   );
-  spears.setIntersect((from, to) => hitTest.intersect(from, to));
+  weapons.setIntersect((from, to) => hitTest.intersect(from, to));
   let rigBob = 0;
   const threats: Threat[] = [];
   const remoteThreats = new Map<string, Threat>(); // sampled remote players (host-only use)
@@ -108,9 +119,9 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       sync.guest?.update(dt, time); // drives herd.applyWire per animal
     }
     hitTest.refresh(herd, terrain);
-    spears.update(dt);
+    weapons.update(dt);
     rigBob = player.groundSpeed > 0.5 ? rigBob + dt * (2.8 + player.groundSpeed) : 0;
-    fpRig.update(dt, spears.rigState, rigBob);
+    fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
     grass.update(dt, time, player.position);
     sky.update(player.position);
     wiring.frame(dt); // session tick, HUD, butcher/feed loops

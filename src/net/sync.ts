@@ -89,7 +89,8 @@ export class HostSync {
       if (hit.kind !== 'mammoth') return; // fauna routing comes with fauna
       if (this.herd.isDead(hit.animalId)) return; // loose validation: alive only (party play)
       this.lastAttacker.set(hit.animalId, from);
-      this.herd.takeDamage(hit.animalId, damageFor(hit.zone), { x: hit.dirX, z: hit.dirZ });
+      const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), 30); // cap vs cheaters
+      this.herd.takeDamage(hit.animalId, dmg, { x: hit.dirX, z: hit.dirZ });
     });
   }
 
@@ -149,8 +150,8 @@ export class GuestSync {
   }
 
   /** Local spear hit → host. Authoritative damage returns via snapshot hp. */
-  reportHit(animalId: number, zone: 'head' | 'body', dir: { x: number; z: number }): void {
-    this.net.sendHit({ animalId, zone, kind: 'mammoth', dirX: dir.x, dirZ: dir.z });
+  reportHit(animalId: number, zone: 'head' | 'body', dir: { x: number; z: number }, dmg?: number): void {
+    this.net.sendHit({ animalId, zone, kind: 'mammoth', dirX: dir.x, dirZ: dir.z, dmg });
   }
 
   update(dt: number, time: number): void {
