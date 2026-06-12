@@ -61,7 +61,7 @@ async function main(): Promise<number> {
           title: document.querySelector('.ph-evo-end .ph-evo-title')?.textContent ?? '',
           buttons: [...document.querySelectorAll('.ph-evo-end .ph-evo-btn')]
             .map((b) => b.textContent?.trim() ?? ''),
-          href: document.querySelector<HTMLAnchorElement>('.ph-evo-end a[href*="/share/evolution.html"]')?.href ?? '',
+          href: document.querySelector<HTMLAnchorElement>('.ph-evo-end a[href*="/api/share-evolution"]')?.href ?? '',
           awards: [...document.querySelectorAll('.ph-evo-award')]
             .map((n) => n.textContent?.trim() ?? ''),
           overflow: [...document.querySelectorAll('.ph-evo-end *')]
@@ -73,7 +73,7 @@ async function main(): Promise<number> {
         && overlay.buttons.includes('COPY EVOLUTION')
         && overlay.buttons.includes('CHALLENGE')
         && overlay.buttons.includes('EVOLVE AGAIN')
-        && overlay.href.includes('/share/evolution.html')
+        && overlay.href.includes('/api/share-evolution')
         && overlay.href.includes('winner=Gabe')
         && overlay.href.includes('kills=9')
         && overlay.href.includes('top=Gabe')
@@ -89,7 +89,25 @@ async function main(): Promise<number> {
         `${overlay.title} buttons=${overlay.buttons.join('|')} awards=${overlay.awards.join('|')} href=${overlay.href} overflow=${overlay.overflow}`);
     }
 
-    await page.goto(`${URL_ROOT}share/evolution.html?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=4&players=12&top=Gabe&topKills=9&rival=Og&rivalRung=4&rivalKills=5&beat=duel&date=2026-06-12`, {
+    const duelPath = 'share/evolution-duel.html?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=4&players=12&top=Gabe&topKills=9&rival=Og&rivalRung=4&rivalKills=5&beat=duel&date=2026-06-12';
+    const rawDuel = await fetch(`${URL_ROOT}${duelPath}`).then((r) => r.text());
+    check('raw evolution beat share page has crawler-visible meta',
+      /<meta property="og:title" content="Final-Form Duel in Primal Hunt Evolution"/.test(rawDuel)
+      && /<meta property="og:description" content="The last rung had witnesses\. Can you stand alone\?"/.test(rawDuel)
+      && /<meta name="twitter:title" content="Final-Form Duel in Primal Hunt Evolution"/.test(rawDuel),
+      rawDuel.match(/<title>[^<]+<\/title>/)?.[0] ?? 'no title');
+
+    if (argRoot) {
+      const rawApi = await fetch(`${URL_ROOT}api/share-evolution?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=4&players=12&top=Gabe&topKills=9&rival=Og&rivalRung=4&rivalKills=5&beat=duel&date=2026-06-12`)
+        .then((r) => r.text());
+      check('live evolution api share page has personalized meta',
+        /<title>Gabe Stands Alone - Final-Form Duel<\/title>/.test(rawApi)
+        && /<meta property="og:description" content="9 kills, rung 5\. The last rung had witnesses\. Closest rival: Og at rung 4\."/.test(rawApi)
+        && /location\.replace\("\/share\/evolution\.html\?winner=Gabe/.test(rawApi),
+        rawApi.match(/<title>[^<]+<\/title>/)?.[0] ?? 'no title');
+    }
+
+    await page.goto(`${URL_ROOT}${duelPath}`, {
       waitUntil: 'networkidle0',
     });
     const card = await page.evaluate(() => ({

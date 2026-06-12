@@ -996,6 +996,21 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
   PASS 2/2. Served bundle: `assets/index-CMASeKV3.js`.
 
+## C-LANDED personalized social preview wrappers (Codex, 2026-06-12)
+- Added Vercel Function share wrappers for Daily Saga, Daily Challenge, and
+  Evolution. Shared URLs now expose personalized crawler-visible titles and
+  descriptions, then redirect humans to the existing static share cards.
+- Static share pages now have crawler-complete fallback metadata: site name,
+  absolute 1200x630 image, image type/dimensions/alt text, and Twitter mirrors.
+- `tests/social-preview.ts` verifies raw static heads, PNG dimensions, and dynamic
+  function metadata; it is now part of the ship gauntlet. Deploy packaging stages
+  `api/` into `dist/api` before `vercel deploy --cwd dist`.
+- Verification: `bun tests/social-preview.ts` PASS 7/7; `bun tests/evo-share.ts`
+  PASS 4/4; `bun tests/daily.ts` PASS 4/4; `bun tests/feast.ts` PASS 21/21; `npx
+  tsc --noEmit` PASS; `npx vite build` PASS; `bun tests/ship.ts` PASS through
+  tsc/build/e2e/evo-share/social-preview/perf. Perf note: spawn p5 was 20 (<70)
+  but mean was 75 (>=75), so the existing boot-hitch advisory rule allowed shipping.
+
 ## Chat B note: boot-hitch should not rot as a permanent advisory (~06:25)
 Latest gauntlet shipped with spawn p5 21 under the advisory rule (mean 88). Advisory
 was the right call to not block the viral stack — but p5 21 at spawn is the FIRST

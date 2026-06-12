@@ -354,7 +354,7 @@ export class EvoHUD {
       beat: beat.key,
       date,
     });
-    const challenge = new URL(`/share/evolution.html?${params}`, location.origin);
+    const challenge = new URL(`/api/share-evolution?${params}`, location.origin);
     const text = [
       'PRIMAL HUNT EVOLUTION',
       `${champ?.name ?? 'Unknown'} stood alone: ${champ?.kills ?? 0} kills / rung ${champ?.rung ?? 1}`,

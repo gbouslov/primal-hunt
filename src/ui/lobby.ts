@@ -374,11 +374,11 @@ export class Lobby {
     wrap.append(el('div', 'ph-daily-score', `TODAY'S SAGA · ${rec.score} MEAT`));
     const links = el('div', 'ph-daily-links');
     const saga = el('a', 'ph-daily-link', 'VIEW SAGA');
-    saga.href = `/share/daily-card.html?${params}`;
+    saga.href = `/api/share-daily?${params}`;
     saga.target = '_blank';
     saga.rel = 'noopener';
     const challenge = el('a', 'ph-daily-link', 'CHALLENGE');
-    challenge.href = `/share/challenge.html?${params}`;
+    challenge.href = `/api/share-challenge?${params}`;
     challenge.target = '_blank';
     challenge.rel = 'noopener';
     links.append(saga, challenge);

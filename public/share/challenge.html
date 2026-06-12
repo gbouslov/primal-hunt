@@ -4,14 +4,23 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Primal Hunt Daily Challenge</title>
-  <meta name="description" content="Challenge your tribe to beat a Primal Hunt Daily score." />
+  <meta name="description" content="Beat this Daily Hunt score. Same steppe, one hunt, every day." />
   <meta name="theme-color" content="#0a0e12" />
+  <meta property="og:site_name" content="Primal Hunt" />
   <meta property="og:title" content="Primal Hunt Daily Challenge" />
-  <meta property="og:description" content="Beat today's fire. Same steppe, one hunt, every day." />
+  <meta property="og:description" content="Beat the target meat score on today's seeded steppe." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="/share/daily-hunt-og.png" />
+  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="/share/daily-hunt-og.png" />
+  <meta name="twitter:title" content="Primal Hunt Daily Challenge" />
+  <meta name="twitter:description" content="Beat the target meat score on today's seeded steppe." />
+  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     * { box-sizing: border-box; }
@@ -156,7 +165,7 @@
     document.getElementById('best').textContent = `${best}M`;
     document.getElementById('style').textContent = styleLabels[style] || '-';
     document.getElementById('line').textContent = line;
-    const shareUrl = new URL('/share/challenge.html', location.origin);
+    const shareUrl = new URL('/api/share-challenge', location.origin);
     shareUrl.searchParams.set('meat', String(meat));
     shareUrl.searchParams.set('mammoths', String(mammoths));
     shareUrl.searchParams.set('hares', String(hares));

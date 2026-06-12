@@ -4,14 +4,23 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Primal Hunt Daily Saga</title>
-  <meta name="description" content="Share a Primal Hunt Daily saga card." />
+  <meta name="description" content="Share a Daily Hunt saga: meat scored, mammoths felled, deaths survived, and the throw that fed the fire." />
   <meta name="theme-color" content="#0a0e12" />
+  <meta property="og:site_name" content="Primal Hunt" />
   <meta property="og:title" content="Primal Hunt Daily Saga" />
-  <meta property="og:description" content="Feed the fire. Share the saga." />
+  <meta property="og:description" content="Meat, mammoths, deaths, and best throw from a Daily Hunt run." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="/share/daily-hunt-og.png" />
+  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="/share/daily-hunt-og.png" />
+  <meta name="twitter:title" content="Primal Hunt Daily Saga" />
+  <meta name="twitter:description" content="Meat, mammoths, deaths, and best throw from a Daily Hunt run." />
+  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     * { box-sizing: border-box; }
@@ -92,7 +101,7 @@
     </section>
     <div class="actions">
       <a href="/daily/">PLAY TODAY</a>
-      <a id="challenge-link" href="/share/challenge.html">CHALLENGE</a>
+      <a id="challenge-link" href="/api/share-challenge">CHALLENGE</a>
       <button class="secondary" id="copy" type="button">COPY RESULT</button>
     </div>
     <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -163,7 +172,7 @@
     document.getElementById('style-line').textContent = styleLine;
     document.getElementById('style-line').style.display = styleLine ? '' : 'none';
     document.getElementById('line').textContent = line;
-    const shareUrl = new URL('/share/daily-card.html', location.origin);
+    const shareUrl = new URL('/api/share-daily', location.origin);
     shareUrl.searchParams.set('meat', String(meat));
     shareUrl.searchParams.set('mammoths', String(mammoths));
     shareUrl.searchParams.set('hares', String(hares));
@@ -178,7 +187,7 @@
     shareUrl.searchParams.set('tribe', String(tribe));
     shareUrl.searchParams.set('date', date);
     if (style) shareUrl.searchParams.set('style', style);
-    const challengeUrl = new URL('/share/challenge.html', location.origin);
+    const challengeUrl = new URL('/api/share-challenge', location.origin);
     challengeUrl.searchParams.set('meat', String(meat));
     challengeUrl.searchParams.set('mammoths', String(mammoths));
     challengeUrl.searchParams.set('hares', String(hares));

@@ -4,12 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Primal Hunt Evolution Challenge</title>
-  <meta name="description" content="Share a Primal Hunt Evolution win." />
-  <meta property="og:title" content="Primal Hunt Evolution" />
-  <meta property="og:description" content="Climb from ape to archer. Get clubbed, go back to ape." />
-  <meta property="og:image" content="/share/daily-hunt-og.png" />
+  <meta name="description" content="Share an Evolution win: kills, rung, rivals, and the final climb from ape to archer." />
+  <meta name="theme-color" content="#07090d" />
+  <meta property="og:site_name" content="Primal Hunt" />
+  <meta property="og:title" content="Primal Hunt Evolution Challenge" />
+  <meta property="og:description" content="Kills, rung, closest rival, and match beat from an Evolution run." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Primal Hunt Evolution cave-painting social preview" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="/share/daily-hunt-og.png" />
+  <meta name="twitter:title" content="Primal Hunt Evolution Challenge" />
+  <meta name="twitter:description" content="Kills, rung, closest rival, and match beat from an Evolution run." />
+  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:image:alt" content="Primal Hunt Evolution cave-painting social preview" />
   <style>
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; background: #07090d; color: #ece4d2; }
@@ -141,7 +152,7 @@
     document.getElementById('mine').textContent = me && me !== winner
       ? `${me.toUpperCase()}: ${myKills} KILLS / RUNG ${myRung}`
       : `${deaths} DEATH${deaths === 1 ? '' : 'S'} ON THE LADDER`;
-    const shareUrl = new URL('/share/evolution.html', location.origin);
+    const shareUrl = new URL('/api/share-evolution', location.origin);
     for (const [k, v] of params) shareUrl.searchParams.set(k, v);
     if (!shareUrl.searchParams.has('date')) shareUrl.searchParams.set('date', date);
     document.getElementById('play-link').href = `/?mode=evolution&challenge=${encodeURIComponent(shareUrl.searchParams.toString())}`;

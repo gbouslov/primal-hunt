@@ -198,7 +198,7 @@ async function main(): Promise<number> {
     check('saga card exposes viral actions',
       shareActions.labels.includes('COPY SAGA')
       && shareActions.labels.includes('CHALLENGE')
-      && shareActions.href.includes('/share/challenge.html')
+      && shareActions.href.includes('/api/share-challenge')
       && shareActions.href.includes('meat=100')
       && shareActions.href.includes('mammoths=3')
       && shareActions.href.includes('deaths=1'),

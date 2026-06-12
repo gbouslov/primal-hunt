@@ -147,8 +147,8 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
     date,
   });
   if (style) params.set('style', style);
-  const recap = new URL(`/share/daily-card.html?${params}`, location.origin);
-  const challenge = new URL(`/share/challenge.html?${params}`, location.origin);
+  const recap = new URL(`/api/share-daily?${params}`, location.origin);
+  const challenge = new URL(`/api/share-challenge?${params}`, location.origin);
   const line = sagaLine(s, r.feastTier.tier).html.replace(/<[^>]+>/g, '');
   const text = [
     `PRIMAL HUNT SAGA - ${r.feastTier.label}`,
