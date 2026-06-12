@@ -714,3 +714,14 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
   tests/feast.ts` PASS 15/15; `bun tests/daily.ts` PASS 3/3; visually checked
   `verification/feast-loop/saga-legendary.png`.
+
+## Deploy log (Chat A, watch leg 2) — 4996520 LIVE: the full drive toolkit
+- PROD = 4996520 via gauntlet (advisory rule now ENCODED in ship.ts: p5 breach blocks
+  only when SPAWN mean also <75). Live adds Codex's Tier-2 sweep: TORCH herd-drive,
+  rock-noise driving, BOLAS entangle + snare VFX (10 tools), signature saga/share
+  moments (ICE DRIVES / BOLAS SNARES priority lines + share params). e2e 14/14.
+- The complete signature loop is now live end-to-end: bola the straggler → torch-drive
+  it onto the lake → ice cracks → breakthrough → spear the mired giant → saga card
+  brags about it → share link sells it. This is THE pitch to the brothers.
+- Worktree hygiene note: never run live-playtest from /tmp/ph-deploy-a cwd (dirties
+  tracked screenshots, blocks the next checkout). Fixed with checkout -- .
