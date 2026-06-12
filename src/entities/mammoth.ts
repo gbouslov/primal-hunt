@@ -3,7 +3,7 @@ import {
   loft, makeTube, updateTube, legGeometry, scaleUV, bakeFurLen, bakeTint,
 } from './mammoth-geo';
 import {
-  FurMaterialSet, addFurShells, makeSkinMaterial, makeIvoryMaterial,
+  FurMaterialSet, addFurShells, makeSkinMaterial, makeIvoryMaterial, makeWoundMaterial,
 } from './mammoth-fur';
 import { addEyeCatch } from './quadruped';
 import {
@@ -121,9 +121,7 @@ export class Mammoth {
 
     // dark matted blood-soaked patch on the right flank, faded in when wounded
     const woundGeo = new THREE.SphereGeometry(0.55, 14, 10).scale(0.5, 0.7, 0.9);
-    this.wound = new THREE.Mesh(woundGeo, new THREE.MeshStandardMaterial({
-      color: 0x1a0c08, roughness: 1, metalness: 0, transparent: true, opacity: 0, depthWrite: false,
-    }));
+    this.wound = new THREE.Mesh(woundGeo, makeWoundMaterial()); // wet clotted blood read (fur-detail)
     this.wound.position.set(0.95, 2.2, -0.3);
     this.wound.renderOrder = 2;
     this.body.add(this.wound);

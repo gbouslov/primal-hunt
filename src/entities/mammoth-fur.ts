@@ -41,25 +41,44 @@ export function furTextures(): FurTextures {
 
   // alpha = strand reach: shell i discards texels below its height ratio, so
   // strand density thins naturally toward the outer shells. Long slanted
-  // strokes (not dots) give the anisotropic combed-hair read.
+  // strokes (not dots) give the anisotropic combed-hair read. We want CLUMPED
+  // strands with GAPS between them (sky shows through the coat fringe) — that
+  // gap-and-clump structure is what reads as long hair instead of tinted hide.
   const ac = document.createElement('canvas');
   ac.width = ac.height = S;
   const actx = ac.getContext('2d')!;
   actx.fillStyle = '#000';
   actx.fillRect(0, 0, S, S);
-  actx.lineWidth = 1;
-  for (let i = 0; i < 15000; i++) {
-    const v = 0.26 + 0.74 * Math.pow(rng(), 0.6);
+  actx.lineCap = 'round';
+  // tapered guard strands: bright thick root falling to thin pale tip. Higher
+  // value = survives to taller shells = the long hairs that break the silhouette.
+  for (let i = 0; i < 9000; i++) {
+    const x = rng() * S, y = rng() * S;
+    const len = 14 + rng() * 30;               // long guard hairs
+    const drift = (rng() - 0.5) * 7;
+    const v = 0.45 + 0.55 * Math.pow(rng(), 0.5); // a few reach the tallest shells
     const g = Math.floor(v * 255);
     actx.strokeStyle = `rgb(${g},${g},${g})`;
+    actx.lineWidth = 1.7;                        // thick root
+    actx.beginPath();
+    actx.moveTo(x, y);
+    actx.lineTo(x + drift, y + len);            // downward strand flow (+y = down/back)
+    actx.stroke();
+  }
+  // mid under-fuzz: short dense strands keep the inner shells solid (no bald skin)
+  for (let i = 0; i < 16000; i++) {
+    const v = 0.30 + 0.45 * rng();
+    const g = Math.floor(v * 255);
+    actx.strokeStyle = `rgb(${g},${g},${g})`;
+    actx.lineWidth = 1;
     const x = rng() * S, y = rng() * S;
     actx.beginPath();
     actx.moveTo(x, y);
-    actx.lineTo(x + (rng() - 0.5) * 5, y + 7 + rng() * 17); // directional strand
+    actx.lineTo(x + (rng() - 0.5) * 4, y + 5 + rng() * 11);
     actx.stroke();
   }
-  for (let i = 0; i < 9000; i++) { // fine under-fuzz fills gaps on inner shells
-    const g = Math.floor((50 + 65 * rng()));
+  for (let i = 0; i < 7000; i++) { // fine speckle fills the very inner shells solid
+    const g = Math.floor((55 + 70 * rng()));
     actx.fillStyle = `rgb(${g},${g},${g})`;
     actx.fillRect(Math.floor(rng() * S), Math.floor(rng() * S), 1, 1);
   }
@@ -137,34 +156,74 @@ export class FurMaterialSet {
         shader.uniforms.uShell = { value: r };
         shader.uniforms.uLenJit = { value: 1 + 0.07 * Math.sin(i * 7.31) }; // per-shell length variation
         shader.vertexShader =
-          'uniform float uTime;\nuniform float uWind;\nuniform float uShell;\nuniform float uLenJit;\nuniform vec3 uCam;\nattribute float furLen;\nvarying float vCamDist;\n' +
+          'uniform float uTime;\nuniform float uWind;\nuniform float uShell;\nuniform float uLenJit;\nuniform vec3 uCam;\nattribute float furLen;\nvarying float vCamDist;\nvarying float vShellH;\nvarying vec3 vWNormal;\nvarying vec3 vWPos;\n' +
           shader.vertexShader
             .replace(
               '#include <begin_vertex>',
               `#include <begin_vertex>
-            float fOff = uShell * furLen * uLenJit;
+            // outer shells reach further (non-linear) so the longest guard hairs
+            // feather PAST the smooth hull and break the egg silhouette.
+            float reach = 1.0 + uShell * 0.85;
+            float fOff = uShell * furLen * uLenJit * reach;
             transformed += normal * fOff;
             transformed.y -= 0.38 * fOff * uShell; // gravity droop on long guard hair
             float w = fOff * uShell * uWind;
             transformed.x += sin(uTime * 2.0 + position.y * 1.9 + position.z * 2.7) * 0.16 * w;
-            transformed.z += cos(uTime * 1.5 + position.x * 3.1 + position.y * 1.3) * 0.11 * w;`,
+            transformed.z += cos(uTime * 1.5 + position.x * 3.1 + position.y * 1.3) * 0.11 * w;
+            vShellH = uShell;`,
             )
             .replace(
               '#include <project_vertex>',
               `#include <project_vertex>
-            vCamDist = length((modelMatrix * vec4(transformed, 1.0)).xz - uCam.xz);`,
+            vec4 wp = modelMatrix * vec4(transformed, 1.0);
+            vWPos = wp.xyz;
+            vWNormal = normalize(mat3(modelMatrix) * normal);
+            vCamDist = length(wp.xz - uCam.xz);`,
             );
-        // Fragment: past ~60m, darken+desaturate toward a cool steppe-silhouette so
-        // the herd reads as a dark mass at distance instead of dissolving into fog.
+        // Fragment lighting additions, near→far:
+        //  1. value-band depth: under-wool darker, guard-hair tips warmer+lighter,
+        //     so the coat reads as layered hair rather than a flat tint.
+        //  2. anisotropic strand highlight: a sharp specular streak across the
+        //     downward strand-flow direction — the "combed silk" guard-hair sheen.
+        //  3. fresnel backlit fringe: where the sun is behind the coat edge, the
+        //     thin guard hairs glow warm (sun rims THROUGH the fur).
+        //  4. existing distance silhouette darkening (must keep working at 170m).
         shader.fragmentShader =
-          'uniform vec3 uCam;\nvarying float vCamDist;\n' +
+          'uniform vec3 uCam;\nvarying float vCamDist;\nvarying float vShellH;\nvarying vec3 vWNormal;\nvarying vec3 vWPos;\n' +
           shader.fragmentShader.replace(
             '#include <dithering_fragment>',
             `#include <dithering_fragment>
+            vec3 V = normalize(uCam - vWPos);
+            vec3 N = normalize(vWNormal);
+            // sun roughly matches the demo key (35,50,25) — warm low winter sun.
+            vec3 Ld = normalize(vec3(0.55, 0.72, 0.42));
+            // 1. depth value band: deepen the roots, warm + lift the guard tips.
+            float depth = mix(0.78, 1.16, vShellH);          // under-wool 0.78 → tips 1.16
+            gl_FragColor.rgb *= depth;
+            gl_FragColor.rgb += vec3(0.05, 0.028, 0.0) * smoothstep(0.55, 1.0, vShellH); // warm guard tips
+            // 2. anisotropic strand sheen: strands flow down/back (worldDown-ish);
+            //    highlight peaks when half-vector aligns across that flow axis.
+            vec3 T = normalize(vec3(0.0, -1.0, -0.35) - N * dot(N, vec3(0.0, -1.0, -0.35)));
+            vec3 H = normalize(Ld + V);
+            float tdh = dot(T, H);
+            float aniso = sqrt(max(0.0, 1.0 - tdh * tdh));    // Kajiya-Kay strand spec
+            float sheen = pow(aniso, 36.0) * smoothstep(0.35, 1.0, vShellH);
+            gl_FragColor.rgb += vec3(0.42, 0.34, 0.22) * sheen; // warm silk highlight
+            // 3. fresnel backlit fringe: rim where view grazes + sun is behind.
+            float fres = pow(1.0 - max(0.0, dot(N, V)), 3.2);
+            float backlit = max(0.0, dot(-N, Ld)) * 0.5 + 0.5; // glows on the away-from-sun edge
+            float fringe = fres * backlit * smoothstep(0.2, 1.0, vShellH);
+            gl_FragColor.rgb += vec3(1.0, 0.66, 0.32) * fringe * 1.5; // amber sun-through-coat rim
+            // 3b. snow-dust accumulation on up-facing guard hair (world-up mask).
+            //     subtle cool-white frosting that settles on the back/shoulders only.
+            float up = max(0.0, N.y);
+            float snow = smoothstep(0.55, 1.0, up) * smoothstep(0.5, 1.0, vShellH) * 0.22;
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.86, 0.90, 0.97), snow);
+            // 4. distance silhouette (unchanged behaviour) — darken+cool past ~45m.
             float farK = smoothstep(45.0, 150.0, vCamDist);
             vec3 lum = vec3(dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114)));
-            vec3 sil = mix(gl_FragColor.rgb, lum, 0.5) * 0.34; // desaturate + darken hard
-            sil = mix(sil, sil * vec3(0.82, 0.88, 1.0), 0.45);  // cool the deep silhouette
+            vec3 sil = mix(gl_FragColor.rgb, lum, 0.5) * 0.34;
+            sil = mix(sil, sil * vec3(0.82, 0.88, 1.0), 0.45);
             gl_FragColor.rgb = mix(gl_FragColor.rgb, sil, farK);`,
           );
       };
@@ -206,6 +265,10 @@ export function addFurShells(mesh: THREE.Mesh, fur: FurMaterialSet, stride = 1):
   }
 }
 
+// Tusk + wound detail materials live in a sibling module (file-size limit);
+// re-exported here so mammoth.ts's existing import path stays unchanged.
+export { makeIvoryMaterial, makeWoundMaterial } from './mammoth-fur-detail';
+
 /** Dark hide visible at trunk tip, eyes rim, and through thin fur. */
 export function makeSkinMaterial(): THREE.MeshStandardMaterial {
   const { color } = furTextures();
@@ -218,27 +281,3 @@ export function makeSkinMaterial(): THREE.MeshStandardMaterial {
   });
 }
 
-/** Aged ivory with subtle roughness variation along the tusk. */
-export function makeIvoryMaterial(): THREE.MeshStandardMaterial {
-  const S = 64;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const ctx = cv.getContext('2d')!;
-  const rng = mulberry32(WORLD_SEED + 991);
-  const img = ctx.createImageData(S, S);
-  for (let i = 0; i < S * S; i++) {
-    const v = 110 + Math.floor(rng() * 70); // roughness 0.43..0.7 banding
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  const rough = new THREE.CanvasTexture(cv);
-  rough.wrapS = rough.wrapT = THREE.RepeatWrapping;
-  rough.repeat.set(1, 6);
-  return new THREE.MeshStandardMaterial({
-    color: 0xe8dcc2,
-    roughness: 0.55,
-    roughnessMap: rough,
-    metalness: 0,
-  });
-}

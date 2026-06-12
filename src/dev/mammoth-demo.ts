@@ -40,6 +40,7 @@ const CAMS: Record<string, { pos: [number, number, number]; tgt: [number, number
   far: { pos: [-150, 4, 90], tgt: [0, 2.5, 0] }, // ~175m — distance silhouette read
   death: { pos: [-9, 3.2, 7], tgt: [0, 1.2, -0.3] }, // 3/4 front, low — frames the whole collapse
   wound: { pos: [4.5, 2.6, 3.5], tgt: [0.95, 2.1, -0.3] }, // right flank — blood-matted patch
+  backlit: { pos: [-6, 2.4, -7], tgt: [0, 2.4, 0] }, // sun (35,50,25) behind subject — rim fringe
 };
 const camKey = Q.get('cam') ?? 'side';
 const cam = CAMS[camKey] ?? CAMS.side;
