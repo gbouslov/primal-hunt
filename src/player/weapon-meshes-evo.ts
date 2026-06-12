@@ -51,6 +51,8 @@ interface EvoAssets {
   bowGrip: THREE.BufferGeometry;
   torchWrap: THREE.BufferGeometry;
   torchFlame: THREE.BufferGeometry;
+  bolaWeight: THREE.BufferGeometry;
+  bolaCord: THREE.BufferGeometry;
   lash: THREE.BufferGeometry;
   sinewRing: THREE.BufferGeometry;
   charred: THREE.MeshStandardMaterial;
@@ -107,6 +109,8 @@ function e(): EvoAssets {
     bowGrip: new THREE.CylinderGeometry(0.021, 0.021, 0.13, 7),
     torchWrap: new THREE.CylinderGeometry(0.05, 0.04, 0.16, 7),
     torchFlame: new THREE.ConeGeometry(0.075, 0.22, 7),
+    bolaWeight: knap(new THREE.DodecahedronGeometry(0.048, 1), 0.008),
+    bolaCord: new THREE.CylinderGeometry(0.004, 0.004, 1, 4),
     lash: new THREE.TorusGeometry(0.028, 0.008, 5, 10),
     sinewRing: new THREE.TorusGeometry(0.026, 0.005, 4, 9),
     charred: new THREE.MeshStandardMaterial({ color: 0x33241a, roughness: 0.95, flatShading: true }),
@@ -252,6 +256,29 @@ export function buildTorchVm(): THREE.Group {
   light.name = 'torchLight';
   light.position.set(0, 0.03, -0.6);
   g.add(shaft, wrap, lashA, lashB, flameOuter, flameInner, light);
+  return shadowed(g);
+}
+
+/** Bolas: three stone weights on sinew cords. Thrown to entangle, not damage. */
+export function buildBolasMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const m = weaponMats();
+  const pts = [
+    new THREE.Vector3(0, 0.12, -0.18),
+    new THREE.Vector3(-0.14, -0.09, -0.11),
+    new THREE.Vector3(0.15, -0.08, -0.1),
+  ];
+  for (const p of pts) {
+    const cord = new THREE.Mesh(e().bolaCord, e().sinew);
+    const len = p.length();
+    cord.scale.y = len;
+    cord.position.copy(p).multiplyScalar(0.5);
+    cord.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().normalize());
+    const w = new THREE.Mesh(e().bolaWeight, m.granite);
+    w.position.copy(p);
+    g.add(cord, w);
+  }
+  g.add(sinewWrap(0, 2, 0.55));
   return shadowed(g);
 }
 

@@ -679,3 +679,16 @@ feedback into prioritized fixes within one iteration of receiving it.
   gauntlet expectation from 12 to 13 checks.
 - Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
   tests/e2e.ts` PASS 13/13 (`noise-drive` west/east impact flipped flee x sign).
+
+## C-LANDED Bolas entangle combo (Codex, 2026-06-12)
+- Closed the GAME-DESIGN "bola -> drive -> spear" combo as a real hunt tool:
+  `Digit0` now equips BOLAS, throws a three-weight snare, and gives live animals a
+  3s entangle slow without doing HP damage.
+- Host and guest hit paths carry the non-damage `effect:'bolas'` claim, so party
+  play applies the same host-authoritative snare to mammoths, deer, and wolves.
+- Guide/controls now teach `1-9/0` plus `0 BOLAS ENTANGLE`; the arsenal verifier
+  captures the tenth tool and the contact sheet now says TEN TOOLS.
+- Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
+  tests/e2e.ts` PASS 14/14 (`bolas-entangle` speed 0.26 <= 0.36); `bun
+  tests/verify-hunt-arsenal.ts` PASS 47/47; regenerated
+  `verification/hunt-arsenal/CONTACT-SHEET.png` plus bolas screenshots.

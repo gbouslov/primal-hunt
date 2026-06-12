@@ -13,7 +13,7 @@ import {
 const OUT = new URL('../verification/hunt-arsenal/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-// Slot order mirrors SLOTS in weapon-meshes.ts: Digit1..Digit9.
+// Slot order mirrors SLOTS in weapon-meshes.ts: Digit1..Digit9/Digit0.
 // windup = ms to hold LMB past DEFS windupS before release actually throws.
 const SLOTS = [
   { key: 'Digit1', kind: 'spear', name: 'SPEAR', ammo: 'pips', windup: 80 },
@@ -25,6 +25,7 @@ const SLOTS = [
   { key: 'Digit7', kind: 'throwingStick', name: 'KYLIE', ammo: 'inf', windup: 320 }, // windupS 0.2
   { key: 'Digit8', kind: 'woodenSpear', name: 'WOOD SPEAR', ammo: 'pips', windup: 450 }, // windupS 0.3
   { key: 'Digit9', kind: 'bow', name: 'BOW', ammo: 'pips', windup: 900, bow: true }, // draw 0.3-1.1s, LMB-hold
+  { key: 'Digit0', kind: 'bolas', name: 'BOLAS', ammo: 'inf', windup: 500 }, // windupS 0.35, entangle tool
 ];
 
 interface HudRead { name: string; pips: number; pipsOn: number; inf: boolean; melee: boolean; ret: string; }

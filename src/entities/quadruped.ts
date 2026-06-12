@@ -27,6 +27,7 @@ export interface Critter {
   turn: number; // max turn rate rad/s
   fleeX: number; fleeZ: number; // unit away-vector, refreshed by sense() and damage
   tdist: number; tx: number; tz: number; // nearest-threat cache
+  entangleT: number; // bolas snare countdown (s), clamps target speed while active
   deadT: number;
 }
 
@@ -38,7 +39,7 @@ export function makeCritter(
     pitch: 0, speed01: 0, modeT: 0, cd: 0,
     dirX: 0, dirZ: 0, target01: 0, turn: 2,
     fleeX: Math.sin(yaw), fleeZ: Math.cos(yaw),
-    tdist: Infinity, tx: 0, tz: 0, deadT: 0,
+    tdist: Infinity, tx: 0, tz: 0, entangleT: 0, deadT: 0,
   };
 }
 
@@ -90,6 +91,10 @@ export function applySteer(c: Critter, dt: number): void {
 export function moveCritter(
   c: Critter, group: THREE.Object3D, dt: number, terrain: Terrain, maxMs: number, accel = 3,
 ): void {
+  if (c.entangleT > 0) {
+    c.entangleT = Math.max(0, c.entangleT - dt);
+    c.target01 = Math.min(c.target01, 0.24);
+  }
   c.speed01 += (c.target01 - c.speed01) * Math.min(1, dt * accel);
   const v = c.speed01 * maxMs * dt;
   c.x = clamp(c.x + Math.sin(c.yaw) * v, -HALF + 10, HALF - 10);

@@ -21,16 +21,17 @@ async function main(): Promise<number> {
       await testAnimals(solo); // 3
       await testGuideTorch(solo); // 4
       await testNoiseDrive(solo); // 5
-      await testSnowHares(solo); // 6
-      await testMovement(solo); // 7
-      await testThrow(solo); // 8
+      await testBolasEntangle(solo); // 6
+      await testSnowHares(solo); // 7
+      await testMovement(solo); // 8
+      await testThrow(solo); // 9
       await solo.close();
     } else {
-      for (const n of ['animals', 'guide-torch', 'noise-drive', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
-    await testEvolutionMode(browser); // 9 (cheap, before MP relay traffic)
-    await testMultiplayer(browser); // 10 — FLAKY-tolerant, 2 retries
-    await testEvolutionParty(browser); // 11 — FLAKY-tolerant (trystero relays)
+    await testEvolutionMode(browser); // 10 (cheap, before MP relay traffic)
+    await testMultiplayer(browser); // 11 — FLAKY-tolerant, 2 retries
+    await testEvolutionParty(browser); // 12 — FLAKY-tolerant (trystero relays)
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
@@ -134,11 +135,13 @@ async function testGuideTorch(page: Page): Promise<void> {
   });
   await page.keyboard.press('KeyH');
   const ok = guide.open
-    && /1\s*[–-]\s*9/.test(guide.text)
+    && /1\s*[–-]\s*9\s*\/\s*0/.test(guide.text)
     && /TORCH/i.test(guide.text)
+    && /BOLAS/i.test(guide.text)
+    && /ENTANGLE|snare/i.test(guide.text)
     && /HERD DRIVE|drive mammoths|mammoths flee/i.test(guide.text);
   record('guide-torch', ok ? 'PASS' : 'FAIL',
-    ok ? 'guide teaches 1-9 weapons + Digit5 torch herd drive'
+    ok ? 'guide teaches 1-9/0 weapons + torch/bolas herd control'
       : `open=${guide.open} text=${guide.text.slice(0, 120)}`);
 }
 
@@ -172,6 +175,26 @@ async function testNoiseDrive(page: Page): Promise<void> {
   record('noise-drive', ok ? 'PASS' : 'FAIL',
     `rock-noise WEST→x=${west.x.toFixed(2)} n=${west.n} active=${west.active}; `
     + `EAST→x=${east.x.toFixed(2)} n=${east.n} active=${east.active}`);
+}
+
+async function testBolasEntangle(page: Page): Promise<void> {
+  const HC = { x: 120, z: -70 };
+  await page.evaluate((c) => {
+    const ph = (window as any).__ph;
+    ph.noiseDrive.clear();
+    ph.herd.devPlace(0, c.x, c.z, 0);
+    ph.herd.entangle(0, 3, { x: 1, z: 0 });
+  }, HC);
+  await sleep(1_600);
+  const r = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    const w = ph.herd.state()[0] as number[];
+    const v = ph.herd.devFleeVector();
+    return { speed: w[5], hp: w[6], n: v.n };
+  });
+  const ok = r.hp > 0 && r.n > 0 && r.speed > 0.05 && r.speed <= 0.36;
+  record('bolas-entangle', ok ? 'PASS' : 'FAIL',
+    `entangled speed=${r.speed.toFixed(2)}/≤0.36 n=${r.n} hp=${r.hp}`);
 }
 
 async function testSnowHares(page: Page): Promise<void> {

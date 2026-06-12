@@ -126,6 +126,8 @@ export type HitMsg = {
   dirZ: number;
   /** Weapon-aware damage claimed by the guest; host clamps to a sane cap. */
   dmg?: number;
+  /** Non-damage animal effect claim; currently bolas entangle. */
+  effect?: 'bolas';
 };
 
 /** Guest → host gameplay request ('act' channel). Host applies to its

@@ -15,7 +15,7 @@ const MAX_STUCK = 8; // oldest terrain-stuck projectile despawns past this
 const EMBED = 0.22; // m of tip buried when sticking
 
 /** Blunt projectiles always report zone 'body' no matter where they land. */
-const BLUNT: Partial<Record<AnyProjectileKind, boolean>> = { stone: true, stick: true };
+const BLUNT: Partial<Record<AnyProjectileKind, boolean>> = { stone: true, stick: true, bolas: true };
 const LEGACY: Record<ProjectileKind, true> = { spear: true, dart: true, stone: true, rock: true };
 const isLegacy = (k: AnyProjectileKind): k is ProjectileKind => k in LEGACY;
 

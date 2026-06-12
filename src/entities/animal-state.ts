@@ -26,6 +26,7 @@ export interface Member {
   nearT: number; // continuous time nearest threat has been < 8 m
   deadT: number; // time since death, drives the carcass fold
   trampleCd: number; // min gap between trample events
+  entangleT: number; // bolas snare countdown (s), clamps movement without becoming a mode
   wanderPhase: number; // per-member offset for graze wander
   threatDist: number; // nearest threat distance last update (Infinity = none)
   tx: number; // nearest threat position last update
@@ -42,7 +43,7 @@ export function createMember(
   return {
     mammoth, x, z, yaw, wanderPhase,
     pitch: 0, speed01: 0, hp: 100, mode: 'GRAZE',
-    alertT: 0, fleeT: 0, chargeT: 0, nearT: 0, deadT: 0, trampleCd: 0,
+    alertT: 0, fleeT: 0, chargeT: 0, nearT: 0, deadT: 0, trampleCd: 0, entangleT: 0,
     threatDist: Infinity, tx: 0, tz: 0,
     fleeX: Math.sin(yaw), fleeZ: Math.cos(yaw),
     mired: false,

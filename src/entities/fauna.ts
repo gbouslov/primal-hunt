@@ -293,6 +293,20 @@ export class Fauna {
     return m.hp;
   }
 
+  /** Bolas snare: no damage, but forces prey/predators into a short stumbling slow. */
+  entangle(id: number, dur = 3, fromDir?: { x: number; z: number }): boolean {
+    const m = this.byId(id);
+    if (!m || m.mode === 'DEAD') return false;
+    m.entangleT = Math.max(m.entangleT, dur);
+    if (fromDir) {
+      const l = Math.hypot(fromDir.x, fromDir.z);
+      if (l > 1e-4) { m.fleeX = fromDir.x / l; m.fleeZ = fromDir.z / l; }
+    }
+    if (id < WOLF_ID) enterDeerFlee(m);
+    else { m.mode = 'FLEE'; m.modeT = 0; m.cd = Math.max(m.cd, dur); }
+    return true;
+  }
+
   isDead(id: number): boolean {
     return this.byId(id)?.mode === 'DEAD';
   }

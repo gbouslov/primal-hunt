@@ -80,14 +80,17 @@ export class HostSync {
       if (hit.targetPlayerId !== undefined) { this.onPvpHit?.(hit, from); return; }
       if (hit.animalId === undefined) return; // malformed claim
       const id = hit.animalId;
-      const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), MAX_HIT_DMG);
       const dir = { x: hit.dirX, z: hit.dirZ };
       if ((hit.kind ?? 'mammoth') === 'mammoth') {
         if (this.herd.isDead(id)) return; // loose validation: alive only (party play)
+        if (hit.effect === 'bolas') { this.herd.entangle(id, 3, dir); return; }
+        const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), MAX_HIT_DMG);
         this.lastAttacker.set(id, from);
         this.herd.takeDamage(id, dmg, dir);
       } else { // deer / wolf — fauna global id rides HitMsg un-offset
         if (!this.fauna || this.fauna.isDead(id)) return;
+        if (hit.effect === 'bolas') { this.fauna.entangle(id, 3, dir); return; }
+        const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), MAX_HIT_DMG);
         this.lastAttacker.set(FAUNA_ID_OFFSET + id, from);
         this.fauna.takeDamage(id, dmg, dir, hit.kind);
       }
@@ -243,9 +246,9 @@ export class GuestSync {
   /** Local weapon hit → host. animalId = member index (mammoth) or fauna GLOBAL id. */
   reportHit(
     animalId: number, zone: 'head' | 'body', dir: { x: number; z: number },
-    dmg?: number, kind: AnimalKind = 'mammoth',
+    dmg?: number, kind: AnimalKind = 'mammoth', effect?: HitMsg['effect'],
   ): void {
-    this.net.sendHit({ animalId, zone, kind, dirX: dir.x, dirZ: dir.z, dmg });
+    this.net.sendHit({ animalId, zone, kind, dirX: dir.x, dirZ: dir.z, dmg, effect });
   }
 
   /** Local PvP hit claim → host (evolution mode). Host validates + clamps. */

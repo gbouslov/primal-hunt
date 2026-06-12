@@ -184,7 +184,7 @@ function bootGame(
   };
   let longThrowCelebrated = false;
   let kylieCelebrated = false;
-  const noteLandedThrow = (point: THREE.Vector3, kind: ProjectileKind | NewProjKind): void => {
+  const noteLandedThrow = (point: THREE.Vector3, kind: ProjectileKind | NewProjKind | 'bolas'): void => {
     const distM = Math.hypot(point.x - player.position.x, point.z - player.position.z);
     session.noteHit(distM);
     const rounded = Math.round(distM);
@@ -231,6 +231,21 @@ function bootGame(
       else fauna.takeDamage(idx, dmg, { x: dir.x, z: dir.z }, animal);
     }
   };
+  const applyBolasHit = (animal: AnimalKind, idx: number, point: THREE.Vector3): void => {
+    const dir = engine.camera.getWorldDirection(new THREE.Vector3());
+    if (sync.guest) {
+      sync.guest.reportHit(idx, 'body', { x: dir.x, z: dir.z }, 0, animal, 'bolas');
+    } else if (animal === 'mammoth') {
+      herd.entangle(idx, 3, { x: dir.x, z: dir.z });
+    } else {
+      fauna.entangle(idx, 3, { x: dir.x, z: dir.z });
+    }
+    audio.play('thunk', { x: point.x, z: point.z });
+    feel.hit('body', false);
+    noteLandedThrow(point, 'bolas');
+    hud.addKill('BOLAS ENTANGLE');
+    hud.toast('ENTANGLED — DRIVE OR SPEAR', 1600);
+  };
   const weapons = new WeaponSystem(
     engine.camera,
     terrain,
@@ -263,6 +278,11 @@ function bootGame(
       // onHitAny, never onHit — wire their hunt damage here (legacy kinds are skipped
       // to avoid double-applying). arrow scales with draw power. INTEGRATION-arsenal.
       onHitAny: (targetId, zone, point, kind, power) => {
+        if (kind === 'bolas') {
+          const [animal, idxStr] = targetId.split('-');
+          applyBolasHit(animal as AnimalKind, Number(idxStr), point);
+          return;
+        }
         if (kind !== 'stick' && kind !== 'woodenSpear' && kind !== 'arrow') return;
         audio.play('fleshHit', { x: point.x, z: point.z });
         if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });

@@ -16,6 +16,7 @@ const TILES = [
   ['throwingStick', 'KYLIE — CURVE · MID', '2-aim'],
   ['woodenSpear', 'WOOD SPEAR — THRUST · JAB', '2-aim'],
   ['bow', 'BOW — DRAWN · DEADLY', '2b-draw'],
+  ['bolas', 'BOLAS — SNARE · SETUP', '2-aim'],
 ];
 
 const cell = ([kind, label, frame]: string[]): string => `
@@ -34,7 +35,7 @@ const html = `<!doctype html><html><head><style>
     color:#e0a35c;font-size:15px;font-weight:700;letter-spacing:.18em}
   .title{color:#ece4d2;font-size:20px;letter-spacing:.3em;padding:10px 14px 0}
 </style></head><body>
-  <div class="title">PRIMAL HUNT — HUNT ARSENAL · NINE TOOLS AT A GLANCE</div>
+  <div class="title">PRIMAL HUNT — HUNT ARSENAL · TEN TOOLS AT A GLANCE</div>
   <div class="sheet">${TILES.map(cell).join('')}</div>
 </body></html>`;
 

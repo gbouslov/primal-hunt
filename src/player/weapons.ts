@@ -64,7 +64,7 @@ const [v1, v2, v3, vAxis] = [new THREE.Vector3(), new THREE.Vector3(), new THREE
 
 /** Mode wiring (evolution gun-game) reshapes the arsenal without touching hunt defaults. */
 export interface WeaponConfig {
-  allowed?: WeaponKind[]; // Digit1..N slot list (hunt default: spear/atlatl/sling/rock)
+  allowed?: WeaponKind[]; // Digit1..Digit9/Digit0 slot list
   current?: WeaponKind; // instant equip, no lower/raise (evolve moment swaps live)
   ammoOverrides?: Partial<Record<WeaponKind, number>>; // e.g. { woodenSpear: Infinity }
   accuracyErrorRad?: number; // error cone half-angle applied on launch (early rungs ±5°)
@@ -359,7 +359,8 @@ export class WeaponSystem {
   private updateSwitch(dt: number): void {
     if (this.switchT <= 0 && this.phase === 'idle' && !this.melee.active && this.opts.isKeyDown) {
       for (let i = 0; i < this.slots.length; i++) {
-        if (this.slots[i] !== this.weaponK && this.opts.isKeyDown(`Digit${i + 1}`)) {
+        const code = i === 9 ? 'Digit0' : `Digit${i + 1}`;
+        if (this.slots[i] !== this.weaponK && this.opts.isKeyDown(code)) {
           this.switchT = SWITCH_S;
           this.pendingW = this.slots[i];
           this.heldT = this.spin = 0;

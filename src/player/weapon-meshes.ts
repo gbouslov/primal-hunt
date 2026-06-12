@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import {
-  buildArrowMesh, buildBareHandsVm, buildBowVm, buildClubVm, buildHeavySpearMesh, buildTorchVm,
+  buildArrowMesh, buildBareHandsVm, buildBolasMesh, buildBowVm, buildClubVm, buildHeavySpearMesh, buildTorchVm,
   buildSharpStoneMesh, buildStickMesh, buildWoodenSpearMesh, knap, sinewWrap,
 } from './weapon-meshes-evo';
 
 // Shared weapon data (kinds, defs, contracts) + procedural meshes. WeaponSystem re-exports the API parts.
 
-/** Weapons the player can equip. Hunt mode: Digit1..Digit9 = SLOTS. Evolution mode narrows per rung. */
+/** Weapons the player can equip. Hunt mode: Digit1..Digit9/Digit0 = SLOTS. Evolution mode narrows per rung. */
 export type WeaponKind =
   | 'spear' | 'atlatl' | 'sling' | 'rock'
-  | 'sharpStone' | 'club' | 'torch' | 'throwingStick' | 'woodenSpear' | 'heavySpear' | 'bow' | 'bareHands';
+  | 'sharpStone' | 'club' | 'torch' | 'bolas' | 'throwingStick' | 'woodenSpear' | 'heavySpear' | 'bow' | 'bareHands';
 
 /** Legacy hunt projectiles. main.ts's DAMAGE table is exhaustive over this union — DO NOT widen. */
 export type ProjectileKind = 'spear' | 'dart' | 'stone' | 'rock';
-/** Evolution-mode projectiles. `onHitAny` delivers the full AnyProjectileKind union. */
-export type EvoProjectileKind = 'sharpStone' | 'stick' | 'woodenSpear' | 'heavySpear' | 'arrow';
+/** Evolution-mode/new-arsenal projectiles. `onHitAny` delivers the full AnyProjectileKind union. */
+export type EvoProjectileKind = 'sharpStone' | 'stick' | 'woodenSpear' | 'heavySpear' | 'arrow' | 'bolas';
 export type AnyProjectileKind = ProjectileKind | EvoProjectileKind;
 
 /** Metres from a projectile group's origin to its tip along local -Z. */
@@ -22,16 +22,16 @@ export const SPEAR_TIP_OFFSET = 1.3;
 export const DART_TIP_OFFSET = 0.82;
 export const TIP_OFFSET: Record<AnyProjectileKind, number> = {
   spear: SPEAR_TIP_OFFSET, dart: DART_TIP_OFFSET, stone: 0.035, rock: 0.09,
-  sharpStone: 0.1, stick: 0.05, woodenSpear: 1.12, heavySpear: 1.55, arrow: 0.43,
+  sharpStone: 0.1, stick: 0.05, woodenSpear: 1.12, heavySpear: 1.55, arrow: 0.43, bolas: 0.16,
 };
 
 /**
- * Hunt-mode arsenal (Digit1..Digit9 + mousewheel). The lobby's chosen weapon is the
+ * Hunt-mode arsenal (Digit1..Digit9/Digit0 + mousewheel). The lobby's chosen weapon is the
  * STARTING equip (configure({ current })); every weapon here is switchable in-game.
  * Evolution overrides the whole slot list via configure({ allowed }).
  */
 export const SLOTS: WeaponKind[] = [
-  'spear', 'atlatl', 'sling', 'club', 'torch', 'rock', 'throwingStick', 'woodenSpear', 'bow',
+  'spear', 'atlatl', 'sling', 'club', 'torch', 'rock', 'throwingStick', 'woodenSpear', 'bow', 'bolas',
 ];
 
 /** Per-weapon HUD copy + ammo semantics. `sticks` = thrown weapon lands retrievable;
@@ -51,6 +51,7 @@ export const WEAPON_HUD: Record<WeaponKind, WeaponHudInfo> = {
   sharpStone: { name: 'SHARP STONE', ammoLabel: 'STONES', infinite: true, sticks: false, melee: false },
   club: { name: 'CLUB', ammoLabel: 'MELEE', infinite: true, sticks: false, melee: true },
   torch: { name: 'TORCH', ammoLabel: 'LIGHT', infinite: true, sticks: false, melee: true },
+  bolas: { name: 'BOLAS', ammoLabel: 'ENTANGLE', infinite: true, sticks: false, melee: false },
   throwingStick: { name: 'KYLIE', ammoLabel: 'STICKS', infinite: true, sticks: false, melee: false },
   woodenSpear: { name: 'WOOD SPEAR', ammoLabel: 'SPEARS', infinite: false, sticks: true, melee: false },
   heavySpear: { name: 'HEAVY SPEAR', ammoLabel: 'SPEARS', infinite: false, sticks: true, melee: false },
@@ -60,7 +61,7 @@ export const WEAPON_HUD: Record<WeaponKind, WeaponHudInfo> = {
 /** Projectiles that stick into terrain + are retrievable (vs despawn-on-impact). */
 export const PROJ_STICKS: Record<AnyProjectileKind, boolean> = {
   spear: true, dart: true, stone: false, rock: false,
-  sharpStone: false, stick: false, woodenSpear: true, heavySpear: true, arrow: true,
+  sharpStone: false, stick: false, woodenSpear: true, heavySpear: true, arrow: true, bolas: false,
 };
 /** Which weapon's ammo pool a retrievable projectile returns to. */
 export const AMMO_WEAPON: Partial<Record<AnyProjectileKind, WeaponKind>> = {
@@ -105,6 +106,7 @@ export const DEFS: Record<WeaponKind, WeaponDef> = {
     melee: { range: 1.8, arcRad: (64 * Math.PI) / 180, swingS: 0.42, pose: 'swing' },
   },
   throwingStick: { projectile: 'stick', speed: 22, windupS: 0.2, cooldownS: 0.9, maxCarry: Infinity, lobUp: 0.1, spinRad: 14, curveAccel: 5 },
+  bolas: { projectile: 'bolas', speed: 19, windupS: 0.35, cooldownS: 1.1, maxCarry: Infinity, lobUp: 0.14, gravity: 13, spinRad: 20 },
   woodenSpear: {
     projectile: 'woodenSpear', speed: 24, windupS: 0.3, cooldownS: 0.3, maxCarry: 3, lobUp: 0,
     jab: { range: 1.8, arcRad: 0.5, swingS: 0.35, pose: 'jab' },
@@ -283,7 +285,7 @@ export function buildRockMesh(): THREE.Group {
 const PROJ_BUILD: Record<AnyProjectileKind, () => THREE.Group> = {
   spear: buildSpearMesh, dart: buildDartMesh, stone: buildStoneMesh, rock: buildRockMesh,
   sharpStone: buildSharpStoneMesh, stick: buildStickMesh, woodenSpear: buildWoodenSpearMesh,
-  heavySpear: buildHeavySpearMesh, arrow: buildArrowMesh,
+  heavySpear: buildHeavySpearMesh, arrow: buildArrowMesh, bolas: buildBolasMesh,
 };
 
 export function buildProjectileMesh(kind: AnyProjectileKind): THREE.Group { return PROJ_BUILD[kind](); }
@@ -324,7 +326,7 @@ function buildSlingVm(): THREE.Group {
 const HELD_BUILD: Record<WeaponKind, () => THREE.Group> = {
   spear: buildSpearMesh, atlatl: buildAtlatlVm, sling: buildSlingVm, rock: buildRockMesh,
   sharpStone: buildSharpStoneMesh, club: buildClubVm, torch: buildTorchVm, throwingStick: buildStickMesh,
-  woodenSpear: buildWoodenSpearMesh, heavySpear: buildHeavySpearMesh,
+  bolas: buildBolasMesh, woodenSpear: buildWoodenSpearMesh, heavySpear: buildHeavySpearMesh,
   bow: buildBowVm, bareHands: buildBareHandsVm,
 };
 

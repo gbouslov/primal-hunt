@@ -26,7 +26,7 @@ const TIP_LOCAL = new THREE.Vector3(0, 0.04, -0.5); // weapon-tip offset in hand
 /** Viewmodel scale per weapon — keeps every part < ~0.9m from the camera. */
 const VM_SCALE: Record<WeaponKind, number> = {
   spear: 0.38, atlatl: 0.42, sling: 0.55, rock: 0.85,
-  sharpStone: 0.8, club: 0.5, torch: 0.58, throwingStick: 0.5, woodenSpear: 0.4,
+  sharpStone: 0.8, club: 0.5, torch: 0.58, bolas: 0.72, throwingStick: 0.5, woodenSpear: 0.4,
   heavySpear: 0.32, bow: 0.5, bareHands: 1,
 };
 
@@ -116,6 +116,12 @@ const OVERRIDES: Partial<Record<WeaponKind, Partial<Record<RigState, Pose>>>> = 
   },
   throwingStick: {
     windup: pose([0.38, -0.02, -0.2], [0.45, 0.35, 0.3], true, 12, false), // cocked across the body
+  },
+  bolas: {
+    carry: pose([0.34, -0.28, -0.42], [0.48, -0.2, 0.18], true, 8, true),
+    aim: pose([0.32, -0.1, -0.34], [0.18, 0.08, 0.18], true, 12, false),
+    windup: pose([0.34, 0.1, -0.28], [0.18, 0.12, 0.72], true, 12, false),
+    release: pose([0.15, -0.14, -0.62], [-0.18, -0.05, 0.18], false, 26, false),
   },
   heavySpear: {
     aim: pose([0.3, -0.14, -0.44], [0.08, 0.05, 0], true, 10, false, true), // two-handed heft

@@ -136,6 +136,7 @@ export class MammothHerd {
     for (let i = 0; i < ms.length; i++) {
       const m = ms[i];
       if (m.mode === 'DEAD') { this.applyDead(m, dt); continue; }
+      m.entangleT = Math.max(0, m.entangleT - dt);
       let td = Infinity, tx = 0, tz = 0, ts = 0;
       for (const t of threats) {
         const d = Math.hypot(t.x - m.x, t.z - m.z);
@@ -203,6 +204,19 @@ export class MammothHerd {
     else if (m.threatDist < 20) enterCharge(m); // provoked at close range
     else enterFlee(m);
     return m.hp;
+  }
+
+  /** Bolas snare: no damage, but forces a fleeing stumble window for drive → spear combos. */
+  entangle(memberIndex: number, dur = 3, fromDir?: { x: number; z: number }): boolean {
+    const m = this.members[memberIndex];
+    if (!m || m.mode === 'DEAD') return false;
+    m.entangleT = Math.max(m.entangleT, dur);
+    if (fromDir) {
+      const l = Math.hypot(fromDir.x, fromDir.z);
+      if (l > 1e-4) { m.fleeX = fromDir.x / l; m.fleeZ = fromDir.z / l; }
+    }
+    if (!m.mired) enterFlee(m);
+    return true;
   }
 
   isDead(i: number): boolean {
@@ -384,6 +398,7 @@ export class MammothHerd {
       const diff = Math.atan2(Math.sin(want - m.yaw), Math.cos(want - m.yaw));
       m.yaw += clamp(diff, -turn * dt, turn * dt);
     }
+    if (m.entangleT > 0) target = Math.min(target, 0.24);
     m.speed01 += (target - m.speed01) * Math.min(1, dt * 2.2);
     const v = m.speed01 * SPEED_MS * dt;
     m.x = clamp(m.x + Math.sin(m.yaw) * v, -HALF + 10, HALF - 10);
