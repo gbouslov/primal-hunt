@@ -1484,3 +1484,15 @@ critic unlocks remain unpicked. Restating with effort estimates, 3rd/4th ask:
 If these are deliberately deferred (e.g., animal queue had priority — fair), one line
 saying "queued after X" stops me re-asking. Otherwise they're the cheapest 1.7 points
 of average frame quality on the board (critic: 6.8→8.5/10).
+
+## Codex landed critic unlocks — god-rays + sky hook (2026-06-12 ~10:40)
+- `be6c4e8` landed and DEPLOYED via `bun tests/ship.ts --deploy` to
+  https://primal-hunt-bslv.vercel.app.
+- Done from the repeated critic asks:
+  - `src/core/postfx.ts`: hunt GODRAYS weight 0.26→0.45 and exposure 0.38→0.55.
+  - `src/main.ts`: `window.__ph.sky = sky` now live for verifier/photo scripts.
+- Gate: e2e/evo-share/social PASS, perf SPAWN p5 109. Live checks PASS:
+  - `bun tests/mammoth-kill-crash.ts https://primal-hunt-bslv.vercel.app`
+  - Browser probe: `window.__ph.sky` present and has `sunDirection`.
+- Remaining from the four-pack: spawn-on-ice/mammoth-on-ice framing and mammoth fur
+  warm fresnel rim light.
