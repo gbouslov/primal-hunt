@@ -28,6 +28,19 @@ export class PlayerControls {
     this.position.y = terrain.height(this.position.x, this.position.z) + EYE;
   }
 
+  get viewYaw(): number {
+    return this.yaw;
+  }
+
+  get viewPitch(): number {
+    return this.pitch;
+  }
+
+  /** Horizontal speed in m/s — drives anim state over the wire. */
+  get groundSpeed(): number {
+    return Math.hypot(this.velocity.x, this.velocity.z);
+  }
+
   update(dt: number): void {
     const [mdx, mdy] = this.input.consumeMouse();
     this.yaw -= mdx * 0.0022;

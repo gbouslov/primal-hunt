@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
 import { mulberry32, WORLD_SEED } from '../core/rng';
+import { createTerrainMaterial } from './terrain-material';
 
 export const WORLD_SIZE = 1200; // meters, square
 const HALF = WORLD_SIZE / 2;
 const RES = 256; // grid segments
+const BASE_LIFT = 10; // keeps the valley floor positive (~7-12m) for vegetation
 
 /** Glacial steppe heightfield: rolling valley floor ringed by ridged mountains. */
 export class Terrain {
@@ -17,6 +19,7 @@ export class Terrain {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
+    const splat = new Float32Array(pos.count * 4);
     const c = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -28,17 +31,13 @@ export class Terrain {
       colors[i * 3] = c.r;
       colors[i * 3 + 1] = c.g;
       colors[i * 3 + 2] = c.b;
+      this.splatWeights(x, z, h, splat, i * 4);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
     geo.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.96,
-      metalness: 0,
-      map: makeDetailTexture(),
-    });
-    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh = new THREE.Mesh(geo, createTerrainMaterial());
     this.mesh.receiveShadow = true;
   }
 
@@ -62,7 +61,7 @@ export class Terrain {
     const ridge = Math.pow(1 - Math.abs(this.fbm(this.noise, x * 0.0011 + 200, z * 0.0011 + 200, 3)), 2);
     const mountains = ridge * 130 * mRamp;
     const bowl = smoothstep(0.0, 0.45, r); // gentle flat camp area at center
-    return steppe * (0.35 + 0.65 * bowl) + hills * (0.45 + 0.55 * bowl) + mountains;
+    return BASE_LIFT + steppe * (0.35 + 0.65 * bowl) + hills * (0.45 + 0.55 * bowl) + mountains;
   }
 
   /** Approximate slope (0 = flat, 1 = 45deg+) via central differences. */
@@ -73,6 +72,7 @@ export class Terrain {
     return Math.min(Math.sqrt(dx * dx + dz * dz), 1.5);
   }
 
+  /** Macro tint only (~35% influence in shader) — splat textures carry detail. */
   private groundColor(x: number, z: number, h: number, out: THREE.Color): void {
     const s = this.slope(x, z);
     const vary = this.fbm(this.noiseB, x * 0.011, z * 0.011, 2) * 0.5 + 0.5;
@@ -87,6 +87,42 @@ export class Terrain {
     const patch = smoothstep(0.62, 0.78, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5);
     out.lerp(snow, patch * 0.5 * (1 - smoothstep(0.3, 0.6, s))); // lowland snow patches
   }
+
+  /** vec4 splat weights (grass, rock, snow, mud) — mirrors groundColor's bands. */
+  private splatWeights(x: number, z: number, h: number, out: Float32Array, o: number): void {
+    const s = this.slope(x, z);
+    const vary = this.fbm(this.noiseB, x * 0.011, z * 0.011, 2) * 0.5 + 0.5;
+    let grass = 1, rock = 0, mud = 0;
+
+    const rockW = smoothstep(0.35, 0.75, s); // steep = rock
+    grass *= 1 - rockW;
+    rock = rockW;
+
+    // Valley-floor wet spots / trampled ground: low altitude + flat + noise pockets.
+    const mudNoise = this.fbm(this.noiseB, x * 0.0085 + 91, z * 0.0085 - 44, 2) * 0.5 + 0.5;
+    const mudW =
+      smoothstep(0.58, 0.74, mudNoise) *
+      (1 - smoothstep(12, 20, h)) * // valley floor sits ~7-13m after BASE_LIFT
+      (1 - smoothstep(0.25, 0.45, s));
+    grass *= 1 - mudW;
+    rock *= 1 - mudW;
+    mud = mudW;
+
+    // High-altitude snow + lowland snow patches (same thresholds as groundColor).
+    const snowHi = smoothstep(52 + vary * 14, 78 + vary * 14, h) * (1 - smoothstep(0.5, 0.9, s));
+    const patch =
+      smoothstep(0.62, 0.78, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5) *
+      0.5 * (1 - smoothstep(0.3, 0.6, s));
+    const snowW = 1 - (1 - snowHi) * (1 - patch); // sequential-lerp equivalent
+    grass *= 1 - snowW;
+    rock *= 1 - snowW;
+    mud *= 1 - snowW;
+
+    out[o] = grass;
+    out[o + 1] = rock;
+    out[o + 2] = snowW;
+    out[o + 3] = mud;
+  }
 }
 
 const tmpA = new THREE.Color();
@@ -96,25 +132,4 @@ const tmpC = new THREE.Color();
 function smoothstep(a: number, b: number, x: number): number {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
   return t * t * (3 - 2 * t);
-}
-
-/** Tiling grayscale grain so the ground has texture at eye level (pre-splatting). */
-function makeDetailTexture(): THREE.Texture {
-  const s = 256;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = s;
-  const ctx = cv.getContext('2d')!;
-  const img = ctx.createImageData(s, s);
-  const rng = mulberry32(WORLD_SEED + 99);
-  for (let i = 0; i < s * s; i++) {
-    const v = 205 + Math.floor(rng() * 50);
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(420, 420);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
 }

@@ -1,34 +1,25 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { Terrain, WORLD_SIZE } from './terrain';
+import { generateTreeVariants, LEAVES_CAST_SHADOW } from './trees';
 
 const TREES = 1100;
 const ROCKS = 700;
 const TUFTS = 9000;
 
-/** Instanced pines, boulders, and dry-grass tufts scattered deterministically. */
+/** Instanced ez-tree taiga pines, boulders, and dry-grass tufts scattered deterministically. */
 export function buildVegetation(scene: THREE.Scene, terrain: Terrain): void {
   const rng = mulberry32(WORLD_SEED + 1);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  const tilt = new THREE.Quaternion();
+  const tiltAxis = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
 
-  // --- Pines: trunk + 3 cone tiers merged into one geometry
-  const trunk = new THREE.CylinderGeometry(0.16, 0.34, 2.4, 6);
-  trunk.translate(0, 1.2, 0);
-  const tiers: THREE.BufferGeometry[] = [trunk];
-  for (let t = 0; t < 3; t++) {
-    const cone = new THREE.ConeGeometry(1.9 - t * 0.55, 2.6, 8);
-    cone.translate(0, 2.6 + t * 1.7, 0);
-    tiers.push(cone);
-  }
-  const pineGeo = mergeGeometries(tiers);
-  const pineMat = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
-  const pines = new THREE.InstancedMesh(pineGeo, pineMat, TREES);
-  pines.castShadow = true;
-  pines.receiveShadow = true;
+  // --- Taiga pines: ez-tree variants, one InstancedMesh per variant per part
+  const variants = generateTreeVariants();
+  const buckets = variants.map(() => ({ matrices: [] as THREE.Matrix4[], shades: [] as number[] }));
 
   let placed = 0;
   let guard = 0;
@@ -38,16 +29,37 @@ export function buildVegetation(scene: THREE.Scene, terrain: Terrain): void {
     const h = terrain.height(x, z);
     if (h < 2 || h > 58 || terrain.slope(x, z) > 0.5) continue;
     if (Math.sqrt(x * x + z * z) < 30) continue; // keep camp clearing open
-    const s = 0.8 + rng() * 1.5;
+    const v = Math.floor(rng() * variants.length) % variants.length;
+    const s = 0.85 + rng() * 0.4; // variants carry intrinsic 6-14m heights
     q.setFromAxisAngle(up, rng() * Math.PI * 2);
-    m.compose(new THREE.Vector3(x, h - 0.1, z), q, new THREE.Vector3(s, s * (0.9 + rng() * 0.3), s));
-    pines.setMatrixAt(placed, m);
-    col.setHSL(0.33 + rng() * 0.03, 0.32 + rng() * 0.15, 0.16 + rng() * 0.07);
-    pines.setColorAt(placed, col);
+    const a = rng() * Math.PI * 2;
+    tilt.setFromAxisAngle(tiltAxis.set(Math.cos(a), 0, Math.sin(a)), rng() * 0.06);
+    q.premultiply(tilt); // slight per-instance lean
+    m.compose(new THREE.Vector3(x, h - 0.15, z), q, new THREE.Vector3(s, s, s));
+    buckets[v].matrices.push(m.clone());
+    buckets[v].shades.push(0.82 + rng() * 0.18);
     placed++;
   }
-  pines.count = placed;
-  scene.add(pines);
+
+  for (let v = 0; v < variants.length; v++) {
+    const { matrices, shades } = buckets[v];
+    if (matrices.length === 0) continue;
+    const branches = new THREE.InstancedMesh(variants[v].branchGeo, variants[v].branchMat, matrices.length);
+    const leaves = new THREE.InstancedMesh(variants[v].leafGeo, variants[v].leafMat, matrices.length);
+    branches.castShadow = true;
+    branches.receiveShadow = true;
+    leaves.castShadow = LEAVES_CAST_SHADOW;
+    leaves.receiveShadow = true;
+    for (let i = 0; i < matrices.length; i++) {
+      branches.setMatrixAt(i, matrices[i]);
+      leaves.setMatrixAt(i, matrices[i]);
+      col.setScalar(shades[i]);
+      branches.setColorAt(i, col);
+      leaves.setColorAt(i, col);
+    }
+    scene.add(branches);
+    scene.add(leaves);
+  }
 
   // --- Boulders: jittered icosahedron
   const rockGeo = new THREE.IcosahedronGeometry(1, 1);

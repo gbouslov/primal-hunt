@@ -1,0 +1,220 @@
+/* Primal Hunt lobby — ice-age stone & bone. Injected by lobby.ts. */
+
+.ph-lobby {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(63, 82, 102, 0.35), transparent 60%),
+    radial-gradient(ellipse at 50% -20%, rgba(150, 170, 190, 0.12), transparent 55%),
+    #0b0e12;
+  color: #ddd3c0;
+  font-family: 'Avenir Next Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+
+.ph-lobby::after {
+  /* film-grain vignette */
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55));
+}
+
+.ph-panel {
+  position: relative;
+  z-index: 1;
+  width: min(680px, calc(100vw - 48px));
+  padding: 40px 44px 28px;
+  background: linear-gradient(165deg, rgba(34, 39, 46, 0.92), rgba(20, 23, 28, 0.94));
+  border: 1px solid rgba(221, 211, 192, 0.18);
+  outline: 1px solid rgba(0, 0, 0, 0.6);
+  outline-offset: 4px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7);
+  text-align: center;
+}
+
+.ph-kicker {
+  font-size: 12px;
+  letter-spacing: 0.42em;
+  color: #8d9aa6;
+  margin-bottom: 10px;
+}
+
+.ph-title {
+  margin: 0;
+  font-size: clamp(52px, 9vw, 84px);
+  line-height: 0.95;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ece4d2;
+  text-shadow: 0 2px 0 #1a1410, 0 6px 18px rgba(0, 0, 0, 0.8);
+}
+
+.ph-title-sm { font-size: clamp(34px, 6vw, 52px); }
+
+.ph-rule {
+  height: 2px;
+  margin: 18px auto 22px;
+  width: 72%;
+  background: linear-gradient(90deg, transparent, #b8742f 18%, #e0a35c 50%, #b8742f 82%, transparent);
+}
+
+.ph-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto 18px;
+  padding: 12px 14px;
+  background: rgba(10, 12, 15, 0.8);
+  border: 1px solid rgba(221, 211, 192, 0.25);
+  color: #ece4d2;
+  font: inherit;
+  font-size: 17px;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.ph-input:focus { outline: 1px solid #e0a35c; border-color: #e0a35c; }
+.ph-input::placeholder { color: #5d6670; }
+.ph-name { max-width: 340px; }
+
+.ph-cards { display: flex; gap: 14px; margin-bottom: 22px; }
+
+.ph-card {
+  flex: 1;
+  padding: 16px 14px 14px;
+  background: rgba(15, 18, 22, 0.7);
+  border: 1px solid rgba(221, 211, 192, 0.16);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms, background 120ms, transform 120ms;
+}
+
+.ph-card:hover { border-color: rgba(224, 163, 92, 0.5); transform: translateY(-2px); }
+
+.ph-card.is-picked {
+  background: linear-gradient(170deg, rgba(64, 50, 32, 0.55), rgba(28, 24, 18, 0.7));
+  border-color: #e0a35c;
+  box-shadow: inset 0 0 0 1px rgba(224, 163, 92, 0.35), 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+.ph-card-title { font-size: 21px; font-weight: 700; letter-spacing: 0.08em; color: #ece4d2; }
+.ph-card-tag { font-size: 11px; letter-spacing: 0.34em; color: #e0a35c; margin: 4px 0 8px; }
+.ph-card-blurb { font-size: 13px; letter-spacing: 0.03em; line-height: 1.45; color: #9aa3ab; }
+.ph-center { text-align: center; margin-bottom: 20px; }
+
+.ph-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+.ph-btn {
+  padding: 13px 26px;
+  background: rgba(15, 18, 22, 0.85);
+  border: 1px solid rgba(221, 211, 192, 0.3);
+  color: #ddd3c0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  cursor: pointer;
+  transition: border-color 120ms, background 120ms, color 120ms;
+}
+
+.ph-btn:hover { border-color: #e0a35c; color: #f3ead7; }
+
+.ph-btn-primary {
+  background: linear-gradient(180deg, #b8742f, #8f5520);
+  border-color: #e0a35c;
+  color: #1a1208;
+  text-shadow: 0 1px 0 rgba(255, 220, 170, 0.4);
+}
+
+.ph-btn-primary:hover { background: linear-gradient(180deg, #d18a3e, #a06226); color: #140e06; }
+.ph-btn-quiet { border-color: rgba(221, 211, 192, 0.14); color: #7d858d; }
+.ph-btn.is-ready { border-color: #7fae6b; color: #a9d294; }
+
+.ph-join-row { display: flex; gap: 8px; align-items: stretch; }
+.ph-code-input { width: 110px; margin: 0; font-size: 19px; letter-spacing: 0.4em; }
+
+.ph-flash { min-height: 18px; margin-top: 14px; font-size: 12px; letter-spacing: 0.3em; color: transparent; }
+.ph-flash.is-on { color: #d9774f; }
+
+.ph-foot { margin-top: 18px; font-size: 11px; letter-spacing: 0.3em; color: #5d6670; }
+
+/* party screen */
+
+.ph-code { display: flex; gap: 10px; justify-content: center; margin-top: 6px; }
+
+.ph-code-letter {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 78px;
+  font-size: 46px;
+  font-weight: 700;
+  color: #ece4d2;
+  background: rgba(10, 12, 15, 0.8);
+  border: 1px solid rgba(224, 163, 92, 0.45);
+  box-shadow: inset 0 -10px 24px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 3px 12px rgba(224, 163, 92, 0.35);
+}
+
+.ph-roster { margin-bottom: 22px; }
+
+.ph-team-mode {
+  font-size: 13px;
+  letter-spacing: 0.32em;
+  color: #7fae6b;
+  margin-bottom: 14px;
+}
+
+.ph-team-mode.is-rivals { color: #d9774f; }
+
+.ph-team-cols { display: flex; gap: 14px; justify-content: center; }
+
+.ph-team-col {
+  flex: 1;
+  max-width: 290px;
+  padding: 12px 14px;
+  background: rgba(15, 18, 22, 0.7);
+  border: 1px solid rgba(221, 211, 192, 0.14);
+  text-align: left;
+}
+
+.ph-team-head {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  color: #e0a35c;
+  border-bottom: 1px solid rgba(221, 211, 192, 0.12);
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.ph-member {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 15px;
+}
+
+.ph-member-name { flex: 1; color: #ddd3c0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-member-host { font-size: 10px; letter-spacing: 0.24em; color: #e0a35c; border: 1px solid rgba(224, 163, 92, 0.4); padding: 2px 6px; }
+.ph-member-ready { font-size: 11px; letter-spacing: 0.2em; color: #4d555e; min-width: 48px; text-align: right; }
+.ph-member-ready.is-on { color: #a9d294; }
+
+.ph-hostlost { background: radial-gradient(ellipse at center, rgba(40, 16, 10, 0.5), transparent 70%), #0b0e12; }
+
+@media (max-width: 560px) {
+  .ph-panel { padding: 28px 20px 20px; }
+  .ph-cards, .ph-team-cols { flex-direction: column; }
+  .ph-code-letter { width: 52px; height: 64px; font-size: 36px; }
+}
