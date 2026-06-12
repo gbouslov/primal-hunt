@@ -1561,3 +1561,24 @@ of average frame quality on the board (critic: 6.8→8.5/10).
   - Live probe PASS: blueHour=true, sunY=-0.061, exposure=0.86, mammoths=7,
     bison=5, hares=5, wolves=4, no console/page errors.
 - Proof image committed: `verification/blue-hour/opening-default-clean.png`.
+
+## C-LANDED animal protocol expansion (Codex, 2026-06-12)
+- Promoted snow hares and steppe bison from deer-channel side cases to first-class
+  `AnimalKind` values. Wire indexes are append-only:
+  `mammoth=0`, `deer=1`, `wolf=2`, `hare=3`, `bison=4`.
+- Fauna state, hit spheres, host/guest sync, weapon damage, blood trails, carcass
+  yields, HUD kill copy, saga stats, Daily saved links, static share cards, and
+  dynamic social metadata now preserve bison/hare identity.
+- New bison saga/share beat: `style=bisonDown`, with `bison=...` carried through
+  challenge URLs. Bison yield is 5 meat x 2 butcher stages.
+- Verification:
+  - `npx tsc --noEmit` PASS.
+  - `bun tests/social-preview.ts` PASS 7/7.
+  - `bun tests/daily.ts` PASS 8/8.
+  - `bun tests/feast.ts` PASS 25/25.
+  - `bun tests/e2e.ts` PASS 24/24; animal gate now proves deer=16, hare-kind=5,
+    bison-kind=5, wolves=4 separately.
+- New coordination artifact: `INTEGRATION-animal-protocol-expansion.md`.
+- Next animal loop should build reindeer/caribou migration as the lowest-risk,
+  highest-visibility new wildlife beat. Do not start cave lion/bear AI in the
+  same slice.

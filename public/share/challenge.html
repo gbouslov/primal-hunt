@@ -136,6 +136,7 @@
     const meat = intParam('meat', 0);
     const mammoths = intParam('mammoths', 0);
     const hares = intParam('hares', 0);
+    const bison = intParam('bison', 0);
     const deaths = intParam('deaths', 0);
     const best = intParam('best', 0);
     const ice = intParam('ice', 0);
@@ -169,6 +170,7 @@
       wolfRout: 'PACK',
       tribeDown: 'TRIBE',
       harePoof: 'HARE',
+      bisonDown: 'BISON',
     };
     let dailyHash = 0x811c9dc5;
     for (const ch of `primal-hunt-${date}`) {
@@ -186,6 +188,7 @@
       : style === 'wolfRout' ? 'I MADE THE WOLF PACK BREAK. YOUR TURN.'
       : style === 'tribeDown' ? `${tribe || 1} TRIBE-MATE${(tribe || 1) === 1 ? '' : 'S'} GOT FLATTENED. YOUR TURN.`
       : style === 'kylieKill' ? 'I BENT A THROW AROUND FATE. YOUR TURN.'
+      : style === 'bisonDown' ? `${bison || 1} BISON DOWN. YOUR TURN.`
       : style === 'harePoof' ? `${hares || 1} HARE POOF${(hares || 1) === 1 ? '' : 'S'}. YOUR TURN.`
       : style === 'multiKill' ? 'I HIT TWO BEFORE THE ECHO FADED. YOUR TURN.'
       : best >= 25 ? `I LANDED A ${best}M THROW. YOUR TURN.`
@@ -201,6 +204,7 @@
     shareUrl.searchParams.set('meat', String(meat));
     shareUrl.searchParams.set('mammoths', String(mammoths));
     shareUrl.searchParams.set('hares', String(hares));
+    shareUrl.searchParams.set('bison', String(bison));
     shareUrl.searchParams.set('deaths', String(deaths));
     shareUrl.searchParams.set('best', String(best));
     shareUrl.searchParams.set('ice', String(ice));

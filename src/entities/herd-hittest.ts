@@ -13,8 +13,8 @@ const point = new THREE.Vector3();
 
 /**
  * Per-frame cached sphere set so projectile substeps stay O(animals) with zero
- * allocs. Combined hit-test: mammoth herd + fauna (deer/wolf). targetId scheme:
- * `mammoth-N` (member index) / `deer-G` / `wolf-G` (fauna GLOBAL id, 0-8/100-103).
+ * allocs. Combined hit-test: mammoth herd + fauna. targetId scheme:
+ * `mammoth-N` (member index) / `${animalKind}-G` for fauna GLOBAL ids.
  */
 export class HerdHitTest {
   private spheres: Sphere[] = [];
@@ -41,7 +41,7 @@ export class HerdHitTest {
     if (!fauna) return;
     for (const s of fauna.getSpheres()) { // already skips DEAD animals
       this.spheres.push({
-        kind: s.kind === 1 ? 'deer' : 'wolf', idx: s.id,
+        kind: s.kind, idx: s.id,
         cx: s.cx, cy: s.cy, cz: s.cz, r: s.r, zone: s.zone,
       });
     }

@@ -102,20 +102,20 @@ check('dynamic evolution share meta is personalized',
   evo.body.match(/<title>[^<]+<\/title>/)?.[0] ?? 'no title');
 
 const daily = await invoke(shareDaily,
-  '/api/share-daily?meat=54&mammoths=1&deaths=0&best=42&style=iceTrap');
+  '/api/share-daily?meat=54&mammoths=1&bison=2&deaths=0&best=42&style=iceTrap');
 check('dynamic daily share meta is personalized',
   daily.status === 200
   && /<title>54 Meat - Primal Hunt Daily Saga<\/title>/.test(daily.body)
-  && /1 mammoths, 0 deaths, 42m best throw\. ice trap legend\./.test(daily.body)
+  && /1 mammoths, 2 bison, 0 deaths, 42m best throw\. ice trap legend\./.test(daily.body)
   && /location\.replace\("\/share\/daily-card\.html\?meat=54/.test(daily.body),
   daily.body.match(/<title>[^<]+<\/title>/)?.[0] ?? 'no title');
 
 const challenge = await invoke(shareChallenge,
-  '/api/share-challenge?meat=54&mammoths=1&best=42&style=iceTrap');
+  '/api/share-challenge?meat=54&mammoths=1&bison=2&best=42&style=iceTrap');
 check('dynamic challenge share meta is personalized',
   challenge.status === 200
   && /<title>Beat 54 Meat - Primal Hunt Daily<\/title>/.test(challenge.body)
-  && /Target 54 meat, 1 mammoths, 42m best throw, ice trap legend\./.test(challenge.body)
+  && /Target 54 meat, 1 mammoths, 2 bison, 42m best throw, ice trap legend\./.test(challenge.body)
   && /location\.replace\("\/share\/challenge\.html\?meat=54/.test(challenge.body),
   challenge.body.match(/<title>[^<]+<\/title>/)?.[0] ?? 'no title');
 

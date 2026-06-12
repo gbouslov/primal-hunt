@@ -125,7 +125,8 @@ export async function waitForWorld(page: Page, timeoutMs: number): Promise<void>
   await page.waitForFunction(() => '__ph' in window, { timeout: timeoutMs });
 }
 
-// AnimalWire tuple layout: [id, kindIdx, x, z, yaw, speed01, hp]; kind 0=mammoth 1=deer 2=wolf.
+// AnimalWire tuple layout: [id, kindIdx, x, z, yaw, speed01, hp];
+// kind 0=mammoth 1=deer 2=wolf 3=hare 4=bison.
 export interface AnimalSnap { id: number; kind: number; x: number; z: number; hp: number }
 
 export async function herdState(page: Page): Promise<AnimalSnap[]> {

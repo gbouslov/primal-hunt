@@ -91,6 +91,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   const bolas = s.bolasSnared ?? 0;
   const kylie = s.kylieArcs ?? 0;
   const hares = s.hares ?? 0;
+  const bison = s.bison ?? 0;
   const stampedes = s.stampedes ?? 0;
   const wolfSteals = s.wolfSteals ?? 0;
   const wolfRouts = s.wolfRouts ?? 0;
@@ -104,6 +105,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   if (bolas > 0) return { lbl: 'THE ELDERS LAUGH', html: `<em>${bolas} bolas snare${bolas === 1 ? '' : 's'}</em> turned the chase sideways` };
   if (wolfSteals > 0) return { lbl: 'THE ELDERS LAUGH', html: `the wolves who stole <em>${wolfSteals} piece${wolfSteals === 1 ? '' : 's'} from the feast</em>` };
   if (kylie > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the throwing stick that <em>bent around fate</em>' };
+  if (bison > 0) return { lbl: 'THE TRIBE REMEMBERS', html: `the steppe bison that <em>hit the ground like thunder</em>${bison > 1 ? ` — ${bison} in all` : ''}` };
   if (hares > 0) return { lbl: 'THE ELDERS LAUGH', html: `the snow hare that went <em>poof by the fire</em>${hares > 1 ? ` — ${hares} in all` : ''}` };
   if (tier >= 4) return { lbl: 'THE TRIBE REMEMBERS', html: 'the night the fire <em>roared to the stars</em>' };
   if (s.mammoths >= 2) return { lbl: 'THE TRIBE REMEMBERS', html: `the day <em>${s.mammoths} mammoths</em> fell to the spear` };
@@ -123,6 +125,7 @@ const shareStyle = (s: SagaStats): string => {
   if ((s.bolasSnared ?? 0) > 0) return 'bolas';
   if ((s.wolfSteals ?? 0) > 0) return 'wolfSteal';
   if ((s.kylieArcs ?? 0) > 0) return 'kylieKill';
+  if ((s.bison ?? 0) > 0) return 'bisonDown';
   if ((s.hares ?? 0) > 0) return 'harePoof';
   if (s.mammoths >= 2) return 'multiKill';
   if (s.bestThrowM >= 25) return 'longThrow';
@@ -141,6 +144,7 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
     meat: String(Math.round(s.feast)),
     mammoths: String(s.mammoths),
     hares: String(s.hares ?? 0),
+    bison: String(s.bison ?? 0),
     deaths: String(s.deaths),
     best: String(Math.round(s.bestThrowM)),
     ice: String(s.iceTraps ?? 0),
@@ -246,6 +250,7 @@ export class SagaCard {
       ['MAMMOTHS TAKEN', String(s.mammoths)],
       ['DEER TAKEN', String(s.deer)],
       ['HARE POOFS', String(s.hares ?? 0)],
+      ['BISON TAKEN', String(s.bison ?? 0)],
       ['WOLVES TAKEN', String(s.wolves)],
       ['DEATHS', String(s.deaths)],
       ['BEST THROW', s.bestThrowM > 0 ? `${Math.round(s.bestThrowM)} M` : '—'],

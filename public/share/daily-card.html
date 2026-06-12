@@ -135,6 +135,7 @@
     const meat = intParam('meat', 0);
     const mammoths = intParam('mammoths', 0);
     const hares = intParam('hares', 0);
+    const bison = intParam('bison', 0);
     const deaths = intParam('deaths', 0);
     const best = intParam('best', 0);
     const ice = intParam('ice', 0);
@@ -174,6 +175,7 @@
       wolfRout: 'WOLF PACK BROKE',
       tribeDown: 'TRIBE-MATE DOWN',
       harePoof: 'HARE POOF',
+      bisonDown: 'BISON THUNDER',
     };
     const displayDate = new Intl.DateTimeFormat(undefined, {
       month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -187,6 +189,7 @@
       : style === 'wolfRout' ? `${routs || 1} WOLF PACK BREAK${(routs || 1) === 1 ? '' : 'S'} WHEN BLOOD HIT SNOW`
       : style === 'tribeDown' ? `${tribe || 1} TRIBE-MATE${(tribe || 1) === 1 ? '' : 'S'} GOT FLATTENED AND CRAWLED BACK UP`
       : style === 'kylieKill' ? 'THE THROWING STICK BENT AROUND FATE'
+      : style === 'bisonDown' ? `${bison || 1} STEPPE BISON HIT THE GROUND LIKE THUNDER`
       : style === 'harePoof' ? `${hares || 1} SNOW HARE${(hares || 1) === 1 ? '' : 'S'} WENT POOF BY THE FIRE`
       : style === 'multiKill' ? 'TWO KILLS BEFORE THE ECHO FADED'
       : mammoths > 1 ? `${mammoths} MAMMOTHS FELL BEFORE SUNDOWN`
@@ -207,6 +210,7 @@
     shareUrl.searchParams.set('meat', String(meat));
     shareUrl.searchParams.set('mammoths', String(mammoths));
     shareUrl.searchParams.set('hares', String(hares));
+    shareUrl.searchParams.set('bison', String(bison));
     shareUrl.searchParams.set('deaths', String(deaths));
     shareUrl.searchParams.set('best', String(best));
     shareUrl.searchParams.set('ice', String(ice));
@@ -222,6 +226,7 @@
     challengeUrl.searchParams.set('meat', String(meat));
     challengeUrl.searchParams.set('mammoths', String(mammoths));
     challengeUrl.searchParams.set('hares', String(hares));
+    challengeUrl.searchParams.set('bison', String(bison));
     challengeUrl.searchParams.set('deaths', String(deaths));
     challengeUrl.searchParams.set('best', String(best));
     challengeUrl.searchParams.set('ice', String(ice));

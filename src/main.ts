@@ -17,7 +17,7 @@ import { setAvatarCtor, SKIN_RAMPS } from './ui/char-preview';
 import { RealisticAvatar } from './entities/realistic-avatar';
 import { NetRoom, RemotePlayerBuffer } from './net/room';
 import { encodePlayer, decodePlayer } from './net/protocol';
-import type { AnimalKind, GameEvent, GameMode, PlayerProfile, PlayerState } from './net/protocol';
+import { ANIMAL_KINDS, type AnimalKind, type GameEvent, type GameMode, type PlayerProfile, type PlayerState } from './net/protocol';
 import { startEvolution } from './game/evo-wiring';
 import { previewTeams } from './net/protocol';
 import { buildHuntProfile, huntPerk } from './player/species-profile';
@@ -217,22 +217,21 @@ async function bootGame(
     prevKeyV = down;
   };
   // Damage by projectile kind × animal class × zone; sling stones always report
-  // 'body' (blunt) — they're strong vs deer. Deer 30hp (head spear one-shots),
-  // wolf 25hp (head spear one-shots). Mammoth numbers unchanged.
+  // 'body' (blunt) — they're strong vs smaller fauna. Mammoth numbers unchanged.
   const DAMAGE: Record<ProjectileKind, Record<AnimalKind, { head: number; body: number }>> = {
-    spear: { mammoth: { head: 20, body: 10 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 } },
-    dart: { mammoth: { head: 24, body: 12 }, deer: { head: 30, body: 14 }, wolf: { head: 25, body: 12 } },
-    stone: { mammoth: { head: 6, body: 4 }, deer: { head: 12, body: 12 }, wolf: { head: 8, body: 6 } },
-    rock: { mammoth: { head: 3, body: 2 }, deer: { head: 6, body: 4 }, wolf: { head: 4, body: 3 } },
+    spear: { mammoth: { head: 20, body: 10 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 }, hare: { head: 2, body: 1 }, bison: { head: 32, body: 14 } },
+    dart: { mammoth: { head: 24, body: 12 }, deer: { head: 30, body: 14 }, wolf: { head: 25, body: 12 }, hare: { head: 2, body: 1 }, bison: { head: 36, body: 16 } },
+    stone: { mammoth: { head: 6, body: 4 }, deer: { head: 12, body: 12 }, wolf: { head: 8, body: 6 }, hare: { head: 1, body: 1 }, bison: { head: 8, body: 5 } },
+    rock: { mammoth: { head: 3, body: 2 }, deer: { head: 6, body: 4 }, wolf: { head: 4, body: 3 }, hare: { head: 1, body: 1 }, bison: { head: 4, body: 3 } },
   };
   // New-arsenal projectiles (kylie/wood-spear/bow) damage table for the hunt path —
   // fired via onHitAny ONLY (the legacy four ride onHit). arrow scales ×power (draw).
   // INTEGRATION-arsenal "DAMAGE table asks".
   type NewProjKind = 'stick' | 'woodenSpear' | 'arrow';
   const NEW_DAMAGE: Record<NewProjKind, Record<AnimalKind, { head: number; body: number }>> = {
-    woodenSpear: { mammoth: { head: 16, body: 8 }, deer: { head: 26, body: 11 }, wolf: { head: 22, body: 9 } },
-    arrow: { mammoth: { head: 18, body: 9 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 } },
-    stick: { mammoth: { head: 5, body: 4 }, deer: { head: 10, body: 8 }, wolf: { head: 8, body: 6 } },
+    woodenSpear: { mammoth: { head: 16, body: 8 }, deer: { head: 26, body: 11 }, wolf: { head: 22, body: 9 }, hare: { head: 2, body: 1 }, bison: { head: 28, body: 12 } },
+    arrow: { mammoth: { head: 18, body: 9 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 }, hare: { head: 2, body: 1 }, bison: { head: 34, body: 15 } },
+    stick: { mammoth: { head: 5, body: 4 }, deer: { head: 10, body: 8 }, wolf: { head: 8, body: 6 }, hare: { head: 1, body: 1 }, bison: { head: 12, body: 8 } },
   };
   let longThrowCelebrated = false;
   let kylieCelebrated = false;
@@ -330,7 +329,7 @@ async function bootGame(
         feel.hit(zone, false); // animal connect — hitstop + crosshair flare (false = animal timing)
         // Saga: throw distance (player → impact). bestThrowM auto-tracks inside the session.
         noteLandedThrow(point, kind);
-        // targetId scheme: 'mammoth-N' (member index) | 'deer-G' | 'wolf-G' (fauna global id).
+        // targetId scheme: 'mammoth-N' (member index) | `${animalKind}-G` (fauna global id).
         const [animal, idxStr] = targetId.split('-');
         // HEIDELBERGENSIS perk: +20% thrown damage (others ×1.0). INTEGRATION-species5 ASK 1d.
         applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point,
@@ -505,6 +504,7 @@ async function bootGame(
         active: (): number => noiseThreats.length,
       },
       daily: isDaily ? { date: roundDateStr, seed: activeSeed, practice: practiceRun, challenge: dailyChallenge } : null,
+      animalKinds: ANIMAL_KINDS,
       // Verification signals: the applied per-species hunt feel + perk (species5).
       species: self.species, perk, huntProfile: buildHuntProfile(self.species),
       stealth01: 1 - perk.detectionMul, dmgTakenMul };

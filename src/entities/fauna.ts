@@ -21,7 +21,7 @@ export type { FaunaThreat } from './quadruped';
 
 export type FaunaEvent =
   | { type: 'bite'; wolfId: number; targetId: string; dmg: number; x: number; z: number }
-  | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number; small?: 'hare' }
+  | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number }
   | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number }
   | { type: 'stampede'; x: number; z: number; n: number }
   | { type: 'wolfRouted'; wolfId: number; x: number; z: number; n: number }
@@ -32,9 +32,9 @@ export type FaunaEvent =
 
 const FAUNA_ID_OFFSET = 1000; // mirror of net/sync.ts — fauna butcher keys are id + this
 
-/** Hit-test sphere, same convention as herd-hittest. kind: 1 = deer, 2 = wolf. */
+/** Hit-test sphere, same convention as herd-hittest. */
 export interface FaunaSphere {
-  id: number; kind: number;
+  id: number; kind: AnimalKind;
   cx: number; cy: number; cz: number; r: number;
   zone: 'head' | 'body';
 }
@@ -360,8 +360,7 @@ export class Fauna {
       m.deadT = 0;
       m.deathMomentum = m.speed01; // latch ground speed for the momentum tumble
       m.speed01 = 0;
-      this.emit({ type: 'kill', id, kind: isDeer ? 'deer' : 'wolf', x: m.x, z: m.z,
-        small: isDeer && this.deerM[id]?.isHare ? 'hare' : undefined });
+      this.emit({ type: 'kill', id, kind: this.kindOf(id), x: m.x, z: m.z });
     } else if (isDeer && this.deerM[id]?.isBison) { startFlinch(m); enterBisonBolt(m as BisonMember); }
     else if (isDeer) { startFlinch(m); enterDeerFlee(m); }
     else {
@@ -428,6 +427,13 @@ export class Fauna {
     return !!this.deerM[id]?.isBison;
   }
 
+  kindOf(id: number): AnimalKind {
+    if (id >= WOLF_ID) return 'wolf';
+    if (this.deerM[id]?.isHare) return 'hare';
+    if (this.deerM[id]?.isBison) return 'bison';
+    return 'deer';
+  }
+
   carcassPosition(id: number): THREE.Vector3 | null {
     const m = this.byId(id);
     if (!m || m.mode !== 'DEAD') return null;
@@ -473,10 +479,10 @@ export class Fauna {
     this.updateSnare(m, time);
   }
 
-  /** AnimalWire tuples — kind index 1 = deer, 2 = wolf (mammoth herd owns 0). */
+  /** AnimalWire tuples — mammoth herd owns kind index 0; fauna uses deer/wolf/hare/bison. */
   state(): AnimalWire[] {
     const out: AnimalWire[] = this.deerM.map((m, i) => encodeAnimal({
-      id: i, kind: 'deer', x: m.x, z: m.z, yaw: m.yaw, speed01: m.speed01, hp: m.hp,
+      id: i, kind: this.kindOf(i), x: m.x, z: m.z, yaw: m.yaw, speed01: m.speed01, hp: m.hp,
     }));
     for (let i = 0; i < this.wolfM.length; i++) {
       const m = this.wolfM[i];
@@ -495,24 +501,24 @@ export class Fauna {
       if (m.mode === 'DEAD') continue;
       const h = this.terrain.height(m.x, m.z);
       if (m.isHare) {
-        out.push({ id: i, kind: 1, cx: m.x, cy: h + 0.34, cz: m.z, r: 0.32, zone: 'body' });
+        out.push({ id: i, kind: 'hare', cx: m.x, cy: h + 0.34, cz: m.z, r: 0.32, zone: 'body' });
         out.push({
-          id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 0.32, cy: h + 0.52,
+          id: i, kind: 'hare', cx: m.x + Math.sin(m.yaw) * 0.32, cy: h + 0.52,
           cz: m.z + Math.cos(m.yaw) * 0.32, r: 0.18, zone: 'head',
         });
         continue;
       }
       if (m.isBison) {
-        out.push({ id: i, kind: 1, cx: m.x, cy: h + 1.12, cz: m.z, r: 1.05, zone: 'body' });
+        out.push({ id: i, kind: 'bison', cx: m.x, cy: h + 1.12, cz: m.z, r: 1.05, zone: 'body' });
         out.push({
-          id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 1.45,
+          id: i, kind: 'bison', cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 1.45,
           cz: m.z + Math.cos(m.yaw) * 1.15, r: 0.55, zone: 'head',
         });
         continue;
       }
-      out.push({ id: i, kind: 1, cx: m.x, cy: h + 1.45, cz: m.z, r: 0.85, zone: 'body' });
+      out.push({ id: i, kind: 'deer', cx: m.x, cy: h + 1.45, cz: m.z, r: 0.85, zone: 'body' });
       out.push({
-        id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 2.2,
+        id: i, kind: 'deer', cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 2.2,
         cz: m.z + Math.cos(m.yaw) * 1.15, r: 0.5, zone: 'head',
       });
     }
@@ -520,9 +526,9 @@ export class Fauna {
       const m = this.wolfM[i];
       if (m.mode === 'DEAD') continue;
       const h = this.terrain.height(m.x, m.z);
-      out.push({ id: WOLF_ID + i, kind: 2, cx: m.x, cy: h + 0.6, cz: m.z, r: 0.6, zone: 'body' });
+      out.push({ id: WOLF_ID + i, kind: 'wolf', cx: m.x, cy: h + 0.6, cz: m.z, r: 0.6, zone: 'body' });
       out.push({
-        id: WOLF_ID + i, kind: 2, cx: m.x + Math.sin(m.yaw) * 0.75, cy: h + 0.75,
+        id: WOLF_ID + i, kind: 'wolf', cx: m.x + Math.sin(m.yaw) * 0.75, cy: h + 0.75,
         cz: m.z + Math.cos(m.yaw) * 0.75, r: 0.32, zone: 'head',
       });
     }

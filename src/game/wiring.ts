@@ -15,9 +15,9 @@ import type { BloodVFX } from '../world/blood';
 import type { FeelManager } from '../core/feel';
 import type { Settings } from '../ui/settings';
 import type { WeaponSystem } from '../player/weapons';
-import type { ActMsg, GameEvent } from '../net/protocol';
+import { ANIMAL_KINDS, type ActMsg, type AnimalKind, type GameEvent } from '../net/protocol';
 import { FAUNA_ID_OFFSET } from '../net/sync';
-import { HuntSession, TRAMPLE_DAMAGE, BUTCHER_RANGE } from './session';
+import { CARCASS_YIELD, HuntSession, TRAMPLE_DAMAGE, BUTCHER_RANGE } from './session';
 
 /** WELL-FED buff sink — controls/weapons add these setters (INTEGRATION-feast §2b).
  *  Structurally optional so the per-frame buff read compiles + no-ops until they land. */
@@ -30,14 +30,10 @@ type MulSink = {
 const FOV_LERP = 6; // 1/s (base FOV now comes from Settings)
 const SNOWLINE_Y = 62; // terrain splat snow ramps 52-78m — cheap surface heuristic
 const STEP_RATE = 2.1; // step cadence per metre of ground speed
-// Fauna butcher yields (mammoth keeps session defaults: +6 meat, 3 butchers).
-const FAUNA_YIELD = {
-  hare: { meat: 1, max: 1 },
-  deer: { meat: 3, max: 2 },
-  wolf: { meat: 1, max: 1 },
-} as const;
 const SNOW_VISUAL_Y = 52; // blood tints vivid where the splat snow ramp starts
-const WOUND_HP = [30, 30, 25]; // hp below this (and > 0) bleeds — mammoth/deer/wolf
+const WOUND_HP: Record<AnimalKind, number> = {
+  mammoth: 30, deer: 30, wolf: 25, hare: 1, bison: 55,
+};
 const UP = new THREE.Vector3(0, 1, 0); // butcher gore-puff direction
 /** World bearing in degrees (0 = north = -Z, 90 = east) — matches hud compass math. */
 const bearingDeg = (dx: number, dz: number): number =>
@@ -212,14 +208,15 @@ export class GameWiring {
         this.d.guide.notify('damaged');
       }
     } else if (e.type === 'faunakill') {
-      const hare = e.kind === 'deer' && this.d.fauna.isHare(e.animalId);
-      hud.addKill(hare ? 'SNOW HARE POOF' : `${e.kind.toUpperCase()} FELLED`);
-      hud.killBurst(hare ? 'HARE POOF' : `${e.kind.toUpperCase()} DOWN`, hare ? '+1 MEAT' : 'BUTCHER IT');
-      hud.toast(hare ? '+1 MEAT ON THAT HARE — BUTCHER IT (E)' : `${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
+      const hare = e.kind === 'hare' || (e.kind === 'deer' && this.d.fauna.isHare(e.animalId));
+      const label = hare ? 'SNOW HARE' : e.kind.toUpperCase();
+      hud.addKill(hare ? 'SNOW HARE POOF' : `${label} FELLED`);
+      hud.killBurst(hare ? 'HARE POOF' : `${label} DOWN`, hare ? '+1 MEAT' : 'BUTCHER IT');
+      hud.toast(hare ? '+1 MEAT ON THAT HARE — BUTCHER IT (E)' : `${label} DOWN — BUTCHER IT (E)`, 3000);
       if (hare) audio.play('pickup');
       else audio.play('tribeRoar');
       this.firstKill();
-      session.noteKill(e.kind, hare ? 'hare' : undefined); // saga tally (hare/deer/wolf)
+      session.noteKill(hare ? 'hare' : e.kind); // saga tally
     } else if (e.type === 'deerkill') {
       hud.addKill('WOLVES BROUGHT DOWN A DEER');
     } else if (e.type === 'meatSteal') {
@@ -247,13 +244,12 @@ export class GameWiring {
 
   /** Max butcher slots for a carcass key (mammoth 3; deer 2; wolf 1). */
   private carcassMax(key: number): number {
-    if (key < FAUNA_ID_OFFSET) return 3; // mammoth
+    if (key < FAUNA_ID_OFFSET) return CARCASS_YIELD.mammoth.max;
     const id = key - FAUNA_ID_OFFSET;
-    if (this.d.fauna.isHare(id)) return FAUNA_YIELD.hare.max;
     for (const w of this.d.fauna.state()) {
-      if (w[0] === id) return w[1] === 1 ? FAUNA_YIELD.deer.max : FAUNA_YIELD.wolf.max;
+      if (w[0] === id) return CARCASS_YIELD[ANIMAL_KINDS[w[1]] ?? 'deer'].max;
     }
-    return FAUNA_YIELD.deer.max; // carcass already gone from the wire — assume deer cap
+    return this.d.fauna.isHare(id) ? CARCASS_YIELD.hare.max : CARCASS_YIELD.deer.max;
   }
 
   /** Solo-mode fauna events (net mode: HostSync owns fauna.onEvent instead). */
@@ -344,8 +340,11 @@ export class GameWiring {
     for (const w of fauna.state()) {
       if (w[6] <= 0) continue;
       const d = Math.hypot(w[2] - px, w[3] - pz);
-      if (w[1] === 1 && w[5] > 0.6 && d < galD) { galD = d; gal = [w[2], w[3]]; } // fleeing deer
-      if (w[1] === 2 && d < wolfD) { wolfD = d; wolf = [w[2], w[3]]; }
+      const kind = ANIMAL_KINDS[w[1]] ?? 'deer';
+      if ((kind === 'deer' || kind === 'hare' || kind === 'bison') && w[5] > 0.6 && d < galD) {
+        galD = d; gal = [w[2], w[3]];
+      }
+      if (kind === 'wolf' && d < wolfD) { wolfD = d; wolf = [w[2], w[3]]; }
     }
     audio.gallopLoop(!!gal && galD < 120, gal ? { x: gal[0], z: gal[1] } : undefined);
     audio.mammothIdleLoop(!!graze && grazeD < 35, graze ? { x: graze[0], z: graze[1] } : undefined);
@@ -376,7 +375,7 @@ export class GameWiring {
     hud.setRange(`MAMMOTHS · ${distM}M`);
   }
 
-  /** Compass animal markers: centroid bearings of the live herd + deer. */
+  /** Compass animal markers: centroid bearings of the live herd + grazers. */
   private readonly bearings: number[] = [];
   private markers(): void {
     const { herd, fauna, player, hud } = this.d;
@@ -384,7 +383,10 @@ export class GameWiring {
     let hx = 0, hz = 0, hn = 0;
     for (const w of herd.state()) if (w[6] > 0) { hx += w[2]; hz += w[3]; hn++; }
     let dx = 0, dz = 0, dn = 0;
-    for (const w of fauna.state()) if (w[1] === 1 && w[6] > 0) { dx += w[2]; dz += w[3]; dn++; }
+    for (const w of fauna.state()) {
+      const kind = ANIMAL_KINDS[w[1]] ?? 'deer';
+      if (kind !== 'wolf' && w[6] > 0) { dx += w[2]; dz += w[3]; dn++; }
+    }
     const p = player.position;
     if (hn) this.bearings.push(bearingDeg(hx / hn - p.x, hz / hn - p.z));
     if (dn) this.bearings.push(bearingDeg(dx / dn - p.x, dz / dn - p.z));
@@ -395,10 +397,11 @@ export class GameWiring {
   private readonly lastDrip = new Map<string, { x: number; z: number }>();
   private bloodTrail(): void {
     const { herd, fauna, blood } = this.d;
-    // AnimalWire = [id, kind, x, z, yaw, speed01, hp]; kind 0 mammoth, 1 deer, 2 wolf
+    // AnimalWire = [id, kind, x, z, yaw, speed01, hp]
     for (const w of [...herd.state(), ...fauna.state()]) {
+      const kind = ANIMAL_KINDS[w[1]] ?? 'mammoth';
       const key = `${w[1]}-${w[0]}`;
-      if (w[6] <= 0 || w[6] >= WOUND_HP[w[1]]) { this.lastDrip.delete(key); continue; }
+      if (w[6] <= 0 || w[6] >= WOUND_HP[kind]) { this.lastDrip.delete(key); continue; }
       const p = this.lastDrip.get(key);
       const moved = p ? Math.hypot(w[2] - p.x, w[3] - p.z) : Infinity;
       if (moved >= 2) {
@@ -441,7 +444,7 @@ export class GameWiring {
     }
   }
 
-  /** First in-range harvestable carcass: mammoths first, then deer/wolves.
+  /** First in-range harvestable carcass: mammoths first, then fauna.
    *  Session butcher keys: mammoth = member index; fauna = FAUNA_ID_OFFSET + id. */
   private harvestableCarcass(): { key: number; meat: number; max: number; pos: THREE.Vector3 } | null {
     const { player, session, herd, fauna } = this.d;
@@ -461,8 +464,8 @@ export class GameWiring {
         return { key: i, meat, max: 3, pos: c };
       }
     }
-    for (const w of fauna.state()) { // [id, kind, ...] — kind 1 = deer, 2 = wolf
-      const id = w[0], y = fauna.isHare(id) ? FAUNA_YIELD.hare : w[1] === 1 ? FAUNA_YIELD.deer : FAUNA_YIELD.wolf;
+    for (const w of fauna.state()) {
+      const id = w[0], y = CARCASS_YIELD[ANIMAL_KINDS[w[1]] ?? 'deer'];
       if (!fauna.isDead(id) || !session.canButcher(FAUNA_ID_OFFSET + id, y.max)) continue;
       const c = fauna.carcassPosition(id);
       if (c && inRange(c)) return { key: FAUNA_ID_OFFSET + id, meat: y.meat, max: y.max, pos: c };

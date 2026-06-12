@@ -19,7 +19,7 @@ import { CARCASS_YIELD, FEED_HUNGER, type HuntSession } from '../game/session';
 export { WireBuffer, type SampledWire } from './wire-buffer';
 
 const SNAP_INTERVAL = 0.1; // 10Hz animal snapshots
-const MAX_HIT_DMG = 30; // host cap on guest-claimed animal damage (deer head spear = 30)
+const MAX_HIT_DMG = 40; // host cap on guest-claimed animal damage (bison head dart = 36)
 const HUNGER_SYNC_S = 1; // authoritative hunger broadcast period
 
 /** Fauna ids ride snapshots offset by +1000 so they never collide with herd indices. */
@@ -91,7 +91,7 @@ export class HostSync {
         const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), MAX_HIT_DMG);
         this.lastAttacker.set(id, from);
         this.herd.takeDamage(id, dmg, dir);
-      } else { // deer / wolf — fauna global id rides HitMsg un-offset
+      } else { // fauna global id rides HitMsg un-offset
         if (!this.fauna || this.fauna.isDead(id)) return;
         if (hit.effect === 'bolas') { this.fauna.entangle(id, 3, dir); return; }
         const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), MAX_HIT_DMG);
@@ -192,7 +192,6 @@ export class HostSync {
     }
     const id = carcass - FAUNA_ID_OFFSET;
     if (!this.fauna || !this.fauna.isDead(id)) return null;
-    if (this.fauna.isHare(id)) return { meat: 1, max: 1 };
     const w = this.fauna.state().find((a) => a[0] === id);
     return w ? CARCASS_YIELD[ANIMAL_KINDS[w[1]] ?? 'deer'] : null;
   }
@@ -271,7 +270,7 @@ export class GuestSync {
       if (!s) continue;
       if (s.kindIdx === 0) { // mammoth
         this.herd.applyWire(s.id, s.x, s.z, s.yaw, s.speed01, s.hp, dt, time);
-      } else { // deer / wolf — un-offset back to the fauna global id
+      } else { // fauna — un-offset back to the fauna global id
         this.fauna?.applyWire(s.id - FAUNA_ID_OFFSET, s.x, s.z, s.yaw, s.speed01, s.hp, dt, time);
       }
     }

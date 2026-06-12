@@ -13,10 +13,10 @@
 export type Species =
   | 'afarensis' | 'erectus' | 'heidelbergensis' | 'neanderthal' | 'sapiens';
 export type Anim = 'idle' | 'walk' | 'run' | 'throw';
-export type AnimalKind = 'mammoth' | 'deer' | 'wolf';
+export type AnimalKind = 'mammoth' | 'deer' | 'wolf' | 'hare' | 'bison';
 
 export const ANIMS: readonly Anim[] = ['idle', 'walk', 'run', 'throw'];
-export const ANIMAL_KINDS: readonly AnimalKind[] = ['mammoth', 'deer', 'wolf'];
+export const ANIMAL_KINDS: readonly AnimalKind[] = ['mammoth', 'deer', 'wolf', 'hare', 'bison'];
 
 /** Starting weapon of choice. (Weapons agent: keep this union in sync with spear/atlatl/sling systems.) */
 export type WeaponKind = 'spear' | 'atlatl' | 'sling';
@@ -95,7 +95,7 @@ export type GameEvent =
   | { type: 'hunger'; v: number }
   | { type: 'trample'; memberIndex: number; x: number; z: number }
   | { type: 'alert'; memberIndex: number; x: number; z: number }
-  // ---- fauna (deer/wolf) events; animalId is the fauna GLOBAL id (deer 0-8, wolf 100-103) ----
+  // ---- fauna events; animalId is the fauna GLOBAL id (deer/hare/bison 0..n, wolf 100-103) ----
   | { type: 'bite'; targetId: string; dmg: number; x: number; z: number }
   | { type: 'faunakill'; animalId: number; kind: AnimalKind; byPlayer: string; x: number; z: number }
   | { type: 'deerkill'; x: number; z: number }

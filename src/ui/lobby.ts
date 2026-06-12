@@ -143,6 +143,7 @@ const dailyShareStyle = (s: DailyRecord['saga']): string => {
   if ((s.bolasSnared ?? 0) > 0) return 'bolas';
   if ((s.wolfSteals ?? 0) > 0) return 'wolfSteal';
   if ((s.kylieArcs ?? 0) > 0) return 'kylieKill';
+  if ((s.bison ?? 0) > 0) return 'bisonDown';
   if ((s.hares ?? 0) > 0) return 'harePoof';
   if (s.mammoths >= 2) return 'multiKill';
   if (s.bestThrowM >= 25) return 'longThrow';
@@ -155,6 +156,7 @@ const dailyShareParams = (rec: DailyRecord): URLSearchParams => {
     meat: String(Math.round(s.feast ?? rec.score)),
     mammoths: String(s.mammoths ?? 0),
     hares: String(s.hares ?? 0),
+    bison: String(s.bison ?? 0),
     deaths: String(s.deaths ?? 0),
     best: String(Math.round(s.bestThrowM ?? 0)),
     ice: String(s.iceTraps ?? 0),

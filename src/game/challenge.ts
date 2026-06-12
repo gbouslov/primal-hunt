@@ -3,6 +3,7 @@ export type DailyChallengeTarget = {
   targetMeat: number;
   mammoths: number;
   hares: number;
+  bison: number;
   deaths: number;
   bestThrowM: number;
   iceTraps: number;
@@ -77,6 +78,7 @@ export const parseDailyChallenge = (search: string): DailyChallengeTarget | null
     targetMeat,
     mammoths: readInt(params, 'mammoths'),
     hares: readInt(params, 'hares'),
+    bison: readInt(params, 'bison'),
     deaths: readInt(params, 'deaths'),
     bestThrowM: readInt(params, 'best'),
     iceTraps: readInt(params, 'ice'),

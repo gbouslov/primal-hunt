@@ -22,10 +22,14 @@ export const styleLabel = (style) => ({
   tribeDown: 'tribe-mate down',
   iceTrap: 'ice trap legend',
   wolfRout: 'wolf-pack break',
+  wolfSteal: 'wolf theft',
   stampede: 'stampede run',
+  bolas: 'bolas snare',
   longThrow: 'long throw',
   kylieKill: 'curved kill',
   multiKill: 'double feast',
+  harePoof: 'hare poof',
+  bisonDown: 'bison thunder',
 })[style] || 'daily saga';
 
 export const beatFor = (params) => {

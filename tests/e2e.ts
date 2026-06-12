@@ -130,15 +130,18 @@ async function testAnimals(page: Page): Promise<void> {
   const aliveM = herd.filter((a) => a.hp > 0);
   const deer = fauna.filter((a) => a.kind === 1 && a.hp > 0);
   const wolves = fauna.filter((a) => a.kind === 2 && a.hp > 0);
+  const hares = fauna.filter((a) => a.kind === 3 && a.hp > 0);
+  const bison = fauna.filter((a) => a.kind === 4 && a.hp > 0);
   const ecosystem = await page.evaluate(() => (window as any).__ph.fauna.devEcosystemState?.());
   const cx = aliveM.reduce((s, a) => s + a.x, 0) / Math.max(1, aliveM.length);
   const cz = aliveM.reduce((s, a) => s + a.z, 0) / Math.max(1, aliveM.length);
   const campDist = dist2d({ x: cx, z: cz }, CAMP);
   const iceDist = dist2d({ x: cx, z: cz }, HERO_ICE);
-  const ok = aliveM.length >= 6 && deer.length >= 13 && wolves.length >= 4
+  const ok = aliveM.length >= 6 && deer.length >= 16 && wolves.length >= 4
+    && hares.length >= 5 && bison.length >= 5
     && ecosystem?.bison >= 5 && ecosystem?.hares >= 5 && campDist <= 400 && iceDist <= 70;
   record('animals', ok ? 'PASS' : 'FAIL',
-    `mammoths=${aliveM.length}/≥6 deer-kind=${deer.length}/≥13 bison=${ecosystem?.bison ?? 0}/≥5 hares=${ecosystem?.hares ?? 0}/≥5 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m herd↔ice=${iceDist.toFixed(0)}m/≤70m`);
+    `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥16 hare-kind=${hares.length}/≥5 bison-kind=${bison.length}/≥5 bison=${ecosystem?.bison ?? 0}/≥5 hares=${ecosystem?.hares ?? 0}/≥5 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m herd↔ice=${iceDist.toFixed(0)}m/≤70m`);
 }
 
 async function testTribeMates(page: Page): Promise<void> {
@@ -288,7 +291,7 @@ async function testBolasEntangle(page: Page): Promise<void> {
 
 async function testSnowHares(page: Page): Promise<void> {
   const fauna = await faunaState(page);
-  const oneHit = fauna.filter((a) => a.kind === 1 && a.hp > 0 && a.hp <= 1);
+  const oneHit = fauna.filter((a) => a.kind === 3 && a.hp > 0 && a.hp <= 1);
   const near = oneHit.filter((a) => dist2d(a, CAMP) < 150);
   record('snow-hares', oneHit.length >= 5 && near.length >= 3 ? 'PASS' : 'FAIL',
     `1hp prey=${oneHit.length}/≥5 near-spawn=${near.length}/≥3`);

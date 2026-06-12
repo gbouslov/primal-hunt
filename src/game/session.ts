@@ -60,6 +60,8 @@ export const CARCASS_YIELD: Record<AnimalKind, { meat: number; max: number }> = 
   mammoth: { meat: MEAT_PER_BUTCHER, max: MAX_BUTCHERS_PER_CARCASS },
   deer: { meat: 3, max: 2 },
   wolf: { meat: 1, max: 1 },
+  hare: { meat: 1, max: 1 },
+  bison: { meat: 5, max: 2 },
 };
 
 /** Feast tier reached by a given feast-meter value (0..100). The round-end framing
@@ -85,6 +87,7 @@ export type SagaStats = {
   mammoths: number;
   deer: number;
   hares: number; // snow hares poofed near camp
+  bison: number;
   wolves: number;
   throws: number;
   hits: number;
@@ -174,9 +177,9 @@ export class HuntSession {
   private role: NetRole = 'local';
   private readonly butchered = new Map<number, number>(); // carcassIdx → harvest count
   private readonly saga: SagaStats = {
-    mammoths: 0, deer: 0, wolves: 0, throws: 0, hits: 0,
+    mammoths: 0, deer: 0, hares: 0, bison: 0, wolves: 0, throws: 0, hits: 0,
     deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0,
-    hares: 0, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, feast: 0,
+    iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, feast: 0,
   };
   private readonly challenge: DailyChallengeTarget | null;
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
@@ -245,7 +248,8 @@ export class HuntSession {
   noteKill(kind: AnimalKind, small?: 'hare'): void {
     if (this.ended) return;
     if (kind === 'mammoth') this.saga.mammoths++;
-    else if (kind === 'deer' && small === 'hare') this.saga.hares++;
+    else if (kind === 'hare' || small === 'hare') this.saga.hares++;
+    else if (kind === 'bison') this.saga.bison++;
     else if (kind === 'deer') this.saga.deer++;
     else this.saga.wolves++;
   }
