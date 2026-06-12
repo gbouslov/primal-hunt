@@ -3,6 +3,8 @@
 // live values: controls read sensMul/invertY/fov, engine.setQuality, audio gain,
 // blood.setReduceBlood. Self-contained: injects its own stylesheet.
 
+import { WorldQuality } from '../world/world-quality';
+
 const KEY = 'ph-settings-v1';
 
 export interface PhSettings {
@@ -13,17 +15,20 @@ export interface PhSettings {
   sfx: number; // 0..1
   quality: 'high' | 'low';
   reduceBlood: boolean;
+  graphics: Record<string, number>;
 }
 
 const DEFAULTS: PhSettings = {
   sens: 1, fov: 72, invertY: false, master: 0.8, sfx: 1, quality: 'high', reduceBlood: false,
+  graphics: {},
 };
 
 function load(): PhSettings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PhSettings>;
-    return { ...DEFAULTS, ...raw };
-  } catch { return { ...DEFAULTS }; }
+    const graphics = raw.graphics && typeof raw.graphics === 'object' ? raw.graphics : {};
+    return { ...DEFAULTS, ...raw, graphics: { ...graphics } };
+  } catch { return { ...DEFAULTS, graphics: {} }; }
 }
 
 export interface SettingsHooks {
@@ -47,6 +52,7 @@ export class Settings {
 
   constructor(private hooks: SettingsHooks) {
     injectStyle();
+    WorldQuality.restore(this.s.graphics);
     this.root = this.build();
     document.body.append(this.root);
     // push initial values to owners (so a persisted choice applies at boot)
@@ -114,10 +120,41 @@ export class Settings {
       (v) => { this.s.quality = v ? 'high' : 'low'; this.hooks.setQuality?.(this.s.quality); }));
     panel.append(this.toggleRow('Reduce Blood', this.s.reduceBlood,
       (v) => { this.s.reduceBlood = v; this.hooks.setReduceBlood?.(v); }));
+    panel.append(this.buildGraphicsSection());
     const resume = btn('RESUME', () => this.hide());
     panel.append(resume);
     root.append(panel);
     return root;
+  }
+
+  private buildGraphicsSection(): HTMLElement {
+    const section = div('ph-set-section');
+    const heading = div('ph-set-section-title');
+    heading.textContent = 'GRAPHICS';
+    section.append(heading);
+
+    const fmt = (ctrlStep = 0.01) => (v: number): string => {
+      if (ctrlStep >= 1) return String(Math.round(v));
+      if (ctrlStep >= 0.1) return v.toFixed(1);
+      return v.toFixed(2);
+    };
+
+    for (const ctrl of WorldQuality.list()) {
+      if (ctrl.kind === 'toggle') {
+        section.append(this.toggleRow(ctrl.label, ctrl.get() !== 0, (v) => {
+          const num = v ? 1 : 0;
+          ctrl.set(num);
+          this.s.graphics[ctrl.key] = num;
+        }));
+      } else {
+        const step = ctrl.step ?? 0.01;
+        section.append(this.slider(ctrl.label, ctrl.get(), ctrl.min ?? 0, ctrl.max ?? 1, step, (v) => {
+          ctrl.set(v);
+          this.s.graphics[ctrl.key] = v;
+        }, fmt(step)));
+      }
+    }
+    return section;
   }
 
   private slider(
@@ -193,6 +230,8 @@ function injectStyle(): void {
 .ph-set-switch{min-width:52px;padding:5px 10px;font-size:12px;letter-spacing:.1em;cursor:pointer;
   background:rgba(10,12,15,.82);color:#9aa3a8;border:1px solid rgba(232,226,212,.22);border-radius:4px;}
 .ph-set-switch.is-on{color:#14171a;background:#c96f2e;border-color:#c96f2e;font-weight:700;}
+.ph-set-section{margin-top:20px;border-top:1px solid rgba(232,226,212,.12);padding-top:12px;}
+.ph-set-section-title{font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.5;margin-bottom:10px;}
 .ph-set-resume{width:100%;margin-top:10px;padding:11px;font-size:15px;letter-spacing:.14em;font-weight:700;cursor:pointer;
   color:#14171a;background:#c96f2e;border:none;border-radius:5px;text-transform:uppercase;}
 .ph-set-resume:hover{background:#e0a35a;}`;

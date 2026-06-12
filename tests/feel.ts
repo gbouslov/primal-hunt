@@ -126,6 +126,35 @@ async function main(): Promise<number> {
     check('settings persist + reload', persist.loadedSens === 2.5 && persist.loadedFov === 90,
       `sens=${persist.loadedSens} fov=${persist.loadedFov}`);
 
+    const gfx = await page.evaluate(async (base) => {
+      localStorage.removeItem('ph-settings-v1');
+      document.querySelectorAll('.ph-set-overlay').forEach((el) => el.remove());
+      const w = window as unknown as { __testSpark?: number };
+      const { WorldQuality } = await import(`${base}src/world/world-quality.ts`);
+      WorldQuality.register({
+        key: 'test.spark', label: 'Test Spark', kind: 'toggle', def: 1,
+        set: (v: number) => { w.__testSpark = v; },
+        get: () => w.__testSpark ?? 1,
+      });
+      const { Settings } = await import(`${base}src/ui/settings.ts`);
+      const s = new Settings({ relock: () => {} });
+      s.show();
+      const row = Array.from(document.querySelectorAll('.ph-set-row'))
+        .find((el) => el.textContent?.includes('Test Spark'));
+      row?.querySelector('button')?.click();
+      const saved = JSON.parse(localStorage.getItem('ph-settings-v1') ?? '{}');
+      return {
+        heading: document.body.textContent?.includes('GRAPHICS') ?? false,
+        control: !!row,
+        stored: saved.graphics?.['test.spark'],
+        applied: w.__testSpark,
+      };
+    }, URL_ROOT);
+    check('settings render graphics registry controls', gfx.heading && gfx.control,
+      `heading=${gfx.heading} control=${gfx.control}`);
+    check('settings persist graphics control changes', gfx.stored === 0 && gfx.applied === 0,
+      `stored=${gfx.stored} applied=${gfx.applied}`);
+
     await page.close();
   } finally {
     await browser?.close().catch(() => {});

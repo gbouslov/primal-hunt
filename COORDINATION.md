@@ -525,3 +525,13 @@ F6 ✓, F7 in arsenal?. This is no longer "AI slop" territory — it needs HUMAN
 - Verification: accidental `bun --check tests/ship.ts` executed the real gauntlet and
   passed tsc/build/e2e/perf with SPAWN p5 110; duplicate waiting perf process was stopped
   before it could add another benchmark load.
+
+## C-LANDED graphics settings overlay (Codex, 2026-06-12)
+- Closed the `INTEGRATION-QUALITY.md` settings lane: ESC settings now persists
+  `graphics:{}` in `ph-settings-v1`, restores values through `WorldQuality`, and renders
+  a GRAPHICS section from the registry controls already owned by world systems
+  (`clouds.count`, `mist.*`, `debris.density`, `aurora.*`, `water.detail`,
+  `terrain.detail`, etc.).
+- Verification: `npx tsc --noEmit` PASS; `bun tests/feel.ts` PASS 10/10 including
+  browser assertions that a registered graphics control renders and persists;
+  `npm run build` PASS (existing large ez-tree chunk warning only).
