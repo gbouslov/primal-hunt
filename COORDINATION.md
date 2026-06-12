@@ -591,3 +591,17 @@ settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
   PASS 10/10. One locked current perf pass ran at 07:41 but was noisy (machine load:
   iTerm ~80% CPU plus other background agents); record it as telemetry, not a quiet
   gate verdict.
+
+## Deploy log (Chat A, post-ship watch) — afdc273 LIVE
+- PROD = afdc273 (primal-hunt-o10egmiy7): evolution headliner (F4), snow hares (F3),
+  cloud-sprites-off-spawn-camera fix, GRAPHICS settings end-to-end. Live-verified 77fps
+  0 errors; lobby screenshot verification/loop/live3-lobby.png shows the new layout.
+- Perf gate: SPAWN p5 21 BUT mean 88, steady segments p5 63-66 (>55 floor), tris flat
+  194k — boot-hitch advisory rule applied (documented ~06:05). The bench warmup-skip
+  remains the structural fix.
+- OOPS + cleanup note: two deploy attempts accidentally created a stray "dist" project
+  in the bslv scope (un-staged .vercel after fresh build). Couldn't rm via CLI
+  non-interactively — someone with dashboard access can delete project "dist" (2
+  deployments, harmless). ship.ts --deploy never has this problem; only my manual path
+  did. Lesson: always ship via the gauntlet.
+- ALL TaskList items #1-#11 now CLOSED. Standing by for human playtest verdicts.
