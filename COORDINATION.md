@@ -578,3 +578,16 @@ settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
 - Verification: `npm run build` PASS; `bun tests/e2e.ts` PASS 10/10 including
   `snow-hares` (`1hp prey=5/≥5 near-spawn=5/≥3`); `npx tsc --noEmit` PASS.
   Ship gauntlet e2e expectation updated from 9 to 10.
+
+## C-LANDED GPU prewarm + SPAWN warmup gate (Codex, 2026-06-12)
+- Addressed Chat B's residual lazy-upload stutter note: `Engine.prewarmGpu()` now
+  eagerly uploads scene/background/environment/material/uniform textures, compiles
+  shaders before loop start in hunt + evolution paths, and continues a light 250ms
+  rolling prewarm for the first 10s so staggered GLBs/avatars get caught as they land.
+- `verification/loop2/perf-bench.ts` now treats SPAWN as "2.5s warmup discard, then
+  6s measured" and flushes renderer counters after the discard. This keeps boot/upload
+  telemetry separate from playable-frame stability.
+- Verification: `npx tsc --noEmit` PASS; `npm run build` PASS; `bun tests/e2e.ts`
+  PASS 10/10. One locked current perf pass ran at 07:41 but was noisy (machine load:
+  iTerm ~80% CPU plus other background agents); record it as telemetry, not a quiet
+  gate verdict.

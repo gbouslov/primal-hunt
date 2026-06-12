@@ -6,6 +6,7 @@ export class Engine {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
+  prewarmedTextureCount = 0;
   private clock = new THREE.Clock();
   private postfx: PostFX;
   private quality: 'high' | 'low' = 'high';
@@ -13,6 +14,9 @@ export class Engine {
   private fpsTimer = 0;
   fps = 0;
   private statsEl = document.getElementById('stats')!;
+  private prewarmedTextures = new WeakSet<THREE.Texture>();
+  private gpuCompiled = false;
+  private nextGpuPrewarm = 0;
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -63,12 +67,61 @@ export class Engine {
     this.postfx.setEvoMode(on);
   }
 
+  /**
+   * Upload scene textures and compile shaders before the first visible frame.
+   * Three.js otherwise lazily uploads maps on first draw, which shows up as
+   * sub-20fps spawn spikes when many CanvasTexture/GLB materials appear at once.
+   */
+  prewarmGpu(root: THREE.Object3D = this.scene): number {
+    let warmed = 0;
+    const initTexture = (this.renderer as unknown as { initTexture?: (texture: THREE.Texture) => void }).initTexture;
+    const maybeWarm = (value: unknown): void => {
+      if (!(value instanceof THREE.Texture) || this.prewarmedTextures.has(value)) return;
+      this.prewarmedTextures.add(value);
+      try {
+        initTexture?.call(this.renderer, value);
+        warmed++;
+      } catch {
+        // A failed eager upload should not block play; the lazy render path remains.
+      }
+    };
+
+    maybeWarm(this.scene.background);
+    maybeWarm(this.scene.environment);
+    root.traverse((obj) => {
+      const material = (obj as THREE.Object3D & { material?: THREE.Material | THREE.Material[] }).material;
+      const mats = Array.isArray(material) ? material : material ? [material] : [];
+      for (const mat of mats) {
+        for (const value of Object.values(mat as unknown as Record<string, unknown>)) maybeWarm(value);
+        const uniforms = (mat as THREE.ShaderMaterial).uniforms;
+        if (uniforms) {
+          for (const uniform of Object.values(uniforms)) maybeWarm((uniform as THREE.IUniform).value);
+        }
+      }
+    });
+
+    if (warmed > 0 || !this.gpuCompiled) {
+      try {
+        this.renderer.compile(this.scene, this.camera);
+        this.gpuCompiled = true;
+      } catch {
+        // Same principle as texture upload: prewarm is opportunistic.
+      }
+    }
+    this.prewarmedTextureCount += warmed;
+    return warmed;
+  }
+
   /** Starts the render loop. update(dt) runs before each render; dt clamped to 50ms. */
   start(update: (dt: number, time: number) => void): void {
     this.renderer.setAnimationLoop(() => {
       const dt = Math.min(this.clock.getDelta(), 0.05);
       const time = this.clock.elapsedTime;
       update(dt, time);
+      if (time < 10 && time >= this.nextGpuPrewarm) {
+        this.nextGpuPrewarm = time + 0.25;
+        this.prewarmGpu();
+      }
       this.postfx.render(dt);
 
       this.frames++;

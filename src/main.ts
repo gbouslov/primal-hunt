@@ -430,6 +430,7 @@ function bootGame(
     }
   };
 
+  engine.prewarmGpu();
   if (!net) {
     engine.start(world);
     return;
@@ -515,6 +516,7 @@ function bootGame(
   const helloMsg = { kind: 'hello' as const, member: { ...self, ready: true } };
   net.sendLobby(helloMsg);
 
+  engine.prewarmGpu();
   engine.start((dt, time) => {
     world(dt, time);
 

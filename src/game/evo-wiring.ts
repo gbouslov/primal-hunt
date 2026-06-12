@@ -477,6 +477,7 @@ export function startEvolution(c: EvoBootCtx): void {
     });
   };
 
+  engine.prewarmGpu();
   engine.start((dt, time) => {
     const realDt = dt;   // wall-clock dt for impulses/breath/heartbeat
     dt = feel.scale(dt); // dilated sim dt (hitstop + kill slow-mo) — feeds everything below

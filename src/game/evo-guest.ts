@@ -268,6 +268,7 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
     species: self.species, name: self.name, hp: myHp,
   });
 
+  engine.prewarmGpu();
   engine.start((dt, time) => {
     if (!selfDead) { player.update(dt); weapons.update(dt); } else input.consumeMouse();
     if (weapons.drawPhase > 0 && prevDraw === 0) audio.play('bowDraw');

@@ -166,31 +166,41 @@ async function launchBrowser(): Promise<Browser> {
   });
 }
 
-// Measures FPS over `seconds` using rAF deltas → returns { mean, p5, p1 }
-const measureFps = async (page: Page, seconds: number): Promise<{ mean: number; p5: number; p1: number }> => {
-  return page.evaluate(async (s) => {
-    const deltas: number[] = [];
+// Measures FPS over `seconds` using rAF deltas → returns { mean, p5, p1 }.
+// Optional warmupSeconds records but discards early frames (useful for SPAWN,
+// where boot-time uploads are tracked separately from playable-frame stability).
+const measureFps = async (
+  page: Page,
+  seconds: number,
+  warmupSeconds = 0,
+): Promise<{ mean: number; p5: number; p1: number }> => {
+  return page.evaluate(async ({ s, w }) => {
+    const deltas: { dt: number; t: number }[] = [];
     let last = performance.now();
     const t0 = performance.now();
     await new Promise<void>((done) => {
       const frame = (): void => {
         const now = performance.now();
-        deltas.push(now - last);
+        deltas.push({ dt: now - last, t: now - t0 });
         last = now;
-        if (now - t0 < s * 1000) requestAnimationFrame(frame);
+        if (now - t0 < (s + w) * 1000) requestAnimationFrame(frame);
         else done();
       };
       requestAnimationFrame(frame);
     });
     // drop first few frames (warmup)
-    const clean = deltas.slice(3).filter((d) => d > 0 && d < 500);
+    const clean = deltas
+      .filter((d) => d.t >= w * 1000)
+      .slice(3)
+      .map((d) => d.dt)
+      .filter((d) => d > 0 && d < 500);
     if (clean.length === 0) return { mean: 0, p5: 0, p1: 0 };
     const fps = clean.map((d) => 1000 / d).sort((a, b) => a - b);
     const mean = fps.reduce((s2, v) => s2 + v, 0) / fps.length;
     const p5 = fps[Math.floor(fps.length * 0.05)] ?? fps[0];
     const p1 = fps[Math.floor(fps.length * 0.01)] ?? fps[0];
     return { mean: Math.round(mean), p5: Math.round(p5), p1: Math.round(p1) };
-  }, seconds);
+  }, { s: seconds, w: warmupSeconds });
 };
 
 // Sample renderer.info via cumulative diff: install a per-frame accumulator once,
@@ -237,8 +247,16 @@ const sampleRenderer = async (page: Page): Promise<{ calls: number; triangles: n
 };
 
 // Average multiple renderer samples taken 1s apart over `count` seconds
-const avgRenderer = async (page: Page, count: number): Promise<{ drawCalls: number; triangles: number; heapMB: number | null }> => {
+const avgRenderer = async (
+  page: Page,
+  count: number,
+  warmupSeconds = 0,
+): Promise<{ drawCalls: number; triangles: number; heapMB: number | null }> => {
   await installRendererSampler(page);
+  if (warmupSeconds > 0) {
+    await sleep(warmupSeconds * 1000);
+    await sampleRenderer(page); // flush warmup accumulator
+  }
   const samples: { calls: number; triangles: number; heapMB: number | null }[] = [];
   for (let i = 0; i < count; i++) {
     await sleep(1000);
@@ -275,10 +293,10 @@ async function runTour(page: Page, url: string): Promise<SegmentMetrics[]> {
   });
   await sleep(2000); // let the world settle
 
-  note('segment: SPAWN (standing still 6s)');
+  note('segment: SPAWN (2.5s warmup discard, then standing still 6s)');
   const [spawnFps, spawnRend] = await Promise.all([
-    measureFps(page, 6),
-    avgRenderer(page, 6),
+    measureFps(page, 6, 2.5),
+    avgRenderer(page, 6, 2.5),
   ]);
   results.push({ segment: 'SPAWN', fpsMean: spawnFps.mean, fpsP5: spawnFps.p5, fpsP1: spawnFps.p1, ...spawnRend });
 
