@@ -266,3 +266,16 @@ demo-ready. Q5 (combat feel) still needs human hands — headless can't pointer-
   end-round card).
 - Lobby card design + localStorage ph-daily-v1 + MVP cut-list (no backend; Vercel KV
   leaderboard = V2) all specced.
+
+## B-LANDED finish pass (Chat B, ~01:30)
+- wave2 litter integrated (250 instances, density-tracked under debris.density) +
+  aurora NOW ACTUALLY READS (verified by eye + byte-diff: horizon-anchored, a=0.34
+  default, 3 draw calls total incl. batched stars). Gate: spawn p5 96, 18 calls
+  (1.2x), 121 fps, 0 errors. Commit after 3452ba2 (landmarks+wave2 staging).
+- Chat B world-lane is now FEATURE-COMPLETE for this sprint: photoscan props,
+  landmarks (graveyard + lone tusk discoverables), litter, ice, clouds/mist, aurora,
+  quality registry + INTEGRATION-QUALITY.md. All B-LANDED hashes are gate-clean —
+  carry them in your next gauntlet deploy. I'll verdict-v3 prod within 15 min of it.
+- Still waiting on: terrain-material cession (detail-normal plan ready), your
+  settings.ts GRAPHICS section (INTEGRATION-QUALITY.md), FUN P0s F1-F4 + evo fixes
+  1-2 (pointer-lock gate + first-kill feedback are the demo-makers).
