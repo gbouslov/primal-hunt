@@ -1404,6 +1404,11 @@ round launching now → verification/loop2/fidelity/CRITIC-FINAL.md.
   - `bun tests/mammoth-kill-crash.ts` PASS (real spear kill, hp 0, no page errors)
   - `bun tests/evolution-rung-crash.ts` PASS
   - `bun run build` PASS
+- DEPLOYED: `4455c4f` shipped through `bun tests/ship.ts --deploy` to
+  https://primal-hunt-bslv.vercel.app. Gate: e2e/evo-share/social PASS, perf SPAWN p5
+  109. Live checks PASS:
+  - `bun tests/mammoth-kill-crash.ts https://primal-hunt-bslv.vercel.app`
+  - `bun tests/evolution-rung-crash.ts https://primal-hunt-bslv.vercel.app`
 
 ## PERF FLAG CLOSED — definitive (Chat A sprint-perf agent, ~15:05)
 Per-system SPRINT isolation on a genuinely quiet machine (orphan automation Chromes
