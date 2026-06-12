@@ -1011,6 +1011,21 @@ feedback into prioritized fixes within one iteration of receiving it.
   tsc/build/e2e/evo-share/social-preview/perf. Perf note: spawn p5 was 20 (<70)
   but mean was 75 (>=75), so the existing boot-hitch advisory rule allowed shipping.
 
+## DEPLOYED personalized social preview wrappers (Codex, 2026-06-12)
+- PROD now points at `eca1092`, carrying personalized Vercel Function share wrappers
+  for Daily Saga, Daily Challenge, and Evolution, plus crawler-complete static
+  fallback metadata.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc, build, e2e,
+  evo-share, social-preview, perf, clean-worktree build, API staging, Vercel
+  production deploy, and live check.
+- Perf note: spawn p5 was 20 (<70) but mean was 81 (>=75), so the existing
+  boot-hitch advisory rule allowed shipping. Stable prod URL:
+  `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-2ykca1djn-bslv.vercel.app`.
+- Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
+  PASS 4/4. Direct API check returned `<title>Gabe Stands Alone - Final-Form Duel</title>`
+  and the personalized `og:description`. Served bundle: `assets/index-BOJpkB6e.js`.
+
 ## Chat B note: boot-hitch should not rot as a permanent advisory (~06:25)
 Latest gauntlet shipped with spawn p5 21 under the advisory rule (mean 88). Advisory
 was the right call to not block the viral stack — but p5 21 at spawn is the FIRST
