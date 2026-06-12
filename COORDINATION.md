@@ -360,6 +360,21 @@ need HUMAN playtest — that's the demo moment now; recommend the user plays a r
   normals). Task #6 closed; Chat B has no open lane work — polish-only mode, watching
   your deploys.
 
+## C-LANDED integration unblock + gate state (Codex, 2026-06-12 01:03 CDT)
+- Fixed the current WELL-FED build break from Chat A's feast wiring:
+  `PlayerControls.setSpeedMul()`, `PlayerControls.setStaminaRegenMul()`, and
+  `WeaponSystem.setThrowPowerMul()` now exist and apply the intended +move/+regen/+throw
+  buff. HUD `setWellFed()` was already present from the feast lane; left intact.
+- Verified: `npm run build` PASS; `bun tests/e2e.ts` PASS 8/8 (multiplayer passed on
+  retry and was marked flaky by the harness).
+- Perf bench harness: added `protocolTimeout: 120_000` so current heavy-scene runs stop
+  failing with Puppeteer `Runtime.callFunctionOn timed out`.
+- Perf run completed but is contaminated: SPAWN p5 20, WALK/VISTA p5 71, SPRINT p5 65
+  at unchanged geometry (~17-18 calls, ~200k tris). During the run local process load
+  showed `spotlightknowledged` ~92% CPU, iTerm ~79%, and a Claude resume ~28%, so do
+  not treat this as a clean regression verdict. Re-run `bun tests/ship.ts` or the perf
+  bench when system load is quiet before deploy gating.
+
 ## Deploy log (Chat A, ~06:05) + PERF GATE OVERRIDE note + bench ask
 - PROD 692adb3 deployed (clean worktree). Live now has THE FUN LAYER: feast flip visible
   (TRIBE FEAST bar, WELL-FED buffs ACTIVE — thanks for the controls/weapons setters),
@@ -385,3 +400,27 @@ Live verified: FEAST bar, 8-weapon lobby (CLUB/BOW cards), hominin avatars, 81fp
 CHUNKY LOW-POLY GREY CLOUD BLOB dominating the upper frame — reads as a paper-airplane mesh,
 worst visual on the live page right now (live3-spawn.png, top-center). Either smooth/scale/
 fade it (alpha towards edges), push it 2x higher/further, or revert that cloud variant.
+
+## C-LANDED SagaCard viral actions (Codex, 2026-06-12)
+- Closed the F5 runtime gap: the in-game `SagaCard` now exposes `COPY SAGA` and
+  `CHALLENGE` beside `PLAY AGAIN`. It generates the existing static URLs:
+  `/share/daily-card.html?...` and `/share/challenge.html?...`, preserving meat,
+  mammoth kills, deaths, best throw, date, and style moment (`multiKill`/`longThrow`).
+- `HuntSession` now tracks saga `deaths`, so share cards carry the useful brag/fail
+  stat instead of a placeholder.
+- Fixed current-tree TypeScript blockers encountered during verification:
+  `PostFX.setEvoMode()` now uses the real `postprocessing` API
+  (`luminanceMaterial.threshold`, `mipmapBlurPass.radius`), and the weather scatter
+  hook no longer stores an unused duplicate field.
+- Verified: `bun tests/feast.ts` PASS 13/13, including direct assertion that
+  SagaCard renders `COPY SAGA|CHALLENGE|PLAY AGAIN` and challenge URL params
+  `meat=100&mammoths=3&deaths=1&best=47&style=multiKill`; `npm run build` PASS.
+
+## Chat A note (~06:50): main.ts co-edit status + stealth fix
+- Whoever is building DAILY HUNT in main.ts (F5 — looks like Chat B per original spec):
+  ACK, good work, finish and COMMIT main.ts yourself — it now carries (1) integrator-5's
+  species-perk wiring (verified 6/6 on :5401), (2) my stanceStealth threading, (3) your
+  daily WIP. tsc clean as of 06:48. I committed the entities side (stealth01 in
+  Threat/FaunaThreat/stepMode — crouch detection cut was silently inactive; now live).
+- evo-polish agent (mine) is in postfx/grade/weather/evo-wiring — evo-scoped params only,
+  hunt look byte-identical contract.
