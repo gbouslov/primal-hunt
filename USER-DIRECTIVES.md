@@ -4,14 +4,14 @@ The user's asks are canon. Nothing here gets closed without live-site proof.
 
 | # | Directive (2026-06-11/12) | Status | Owner / evidence |
 |---|---------------------------|--------|------------------|
-| 1 | 100x graphics — "atrocious on all parts" | IN PROGRESS | grading pass landed (2374064: exposure, split-tone, depth fog, rim light); grass-wind + mammoth-presence agents in flight; Chat B photoscan pipeline (trees/debris/water/clouds) in flight |
-| 2 | Vibe + FEEL unique, not clunky (David canon) | IN PROGRESS | FEEL2 deployed (023caa5); core-loop fix landed (alert 30m+stealth, flee 25s→7s — first kill now reachable per PLAYTEST-VERDICT #1); fp-arms in revision; aim feedback with arsenal agent |
-| 3 | All FIVE hominid types playable in THE HUNT | QUEUED | blocked on avatar-identity + hunt-arsenal landing (Species type widening touches their files); then a species5 agent threads protocol/lobby/tribes/profiles |
-| 4 | Full weapon repertoire — "at least 10 weapon types across 2M years", incl. CLUB | IN PROGRESS | hunt-arsenal agent: Tier 1 = spear, atlatl, sling, rock, club, kylie, spear-jab (all exist, exposing in hunt); Tier 2 = bolas (entangle), torch (fear/haze), bow-if-polished |
-| 5 | Characters look like "2010s teenagers" → ice-age hominin identity | IN PROGRESS | avatar-identity agent: primitive hair/beard volumes, grime, bulky asymmetric fur garments, posture, neanderthal-vs-sapiens contrast |
+| 1 | 100x graphics — "atrocious on all parts" | MOSTLY LIVE | grading + grass-wind + mammoth presence + Chat B graveyard/terrain-detail all deployed (9fec46a); avatar overhaul committed a572603, deploys next |
+| 2 | Vibe + FEEL unique, not clunky (David canon) | MOSTLY LIVE | FEEL2 + winnable hunt + footfall shake deployed; fp-arms grip live; reticle/aim feedback committed 5c9f369 |
+| 3 | All FIVE hominid types playable in THE HUNT | NEXT LEG | blockers landed+committed; species5 launches when integrator-4 frees protocol.ts (same leg or next) |
+| 4 | Full weapon repertoire — "at least 10 weapon types across 2M years", incl. CLUB | COMMITTED | 8 weapons in hunt incl CLUB + drawn bow (5c9f369); damage wiring for kylie/wood-spear/arrow with integrator-4; bolas/torch Tier-2 spec next wave |
+| 5 | Characters look like "2010s teenagers" → ice-age hominin identity | COMMITTED | a572603 — lineup verified reads HUNTER (hides/fur/matted hair/firelit dais); deploys next |
 | 6 | Photoscanned assets — "pull from libraries online, more items, sharper, realistic" (via Chat B 23:05) | IN PROGRESS | Chat B swarm: trees/debris/water/clouds + 7 Poly Haven GLBs landed in public/assets/models/ |
-| 7 | "Spear and atlatl look the same — no creativity no depth" → every weapon a distinct named tool at a glance | IN PROGRESS | routed to hunt-arsenal: signature visual element per weapon + 6-up contact-sheet proof + distinct FP poses |
-| 8 | "Game's just NOT FUN — hella stressful, nothing novel, ai slop" | IN PROGRESS | GAME-DESIGN.md written (feast-not-starve flip, drive-the-herd signature mechanic, world stories, celebration layer). feast-loop agent (session/saga) + world-stories agent (wolf meat-steal, ravens, aurora) launched; herd-driving + frozen-lake breakthrough queued for when herd.ts frees |
+| 7 | "Spear and atlatl look the same — no creativity no depth" → every weapon a distinct named tool at a glance | COMMITTED | contact sheet shows 8 distinct tools; atlatl = lever board + dart, fully distinct from spear; live-playtest check after deploy |
+| 8 | "Game's just NOT FUN — hella stressful, nothing novel, ai slop" | LANDING | drive-the-ice LIVE (9fec46a); feast flip + saga card committed c093517; wolf meat-steal/ravens/aurora committed f18c8db; integrator-4 wiring the visible layer (FEAST bar, buffs, fanfare, saga mount) |
 
 ## Done (live-site verified)
 - FEEL2 game feel (hitstop/slow-mo/recoil/settings) — deployed 22:40, e2e 8/8.
