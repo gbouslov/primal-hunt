@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildHeldVm, type WeaponKind } from './weapon-meshes';
+import { buildArmMesh, FOREARM_LEN } from './fp-arm-mesh';
 
 // Back-compat: spear.ts (legacy SpearSystem) + any stuck-in-animal visual import these here.
 export { buildSpearMesh, SPEAR_TIP_OFFSET } from './weapon-meshes';
@@ -70,9 +71,13 @@ function pose(
 // palm + fingers + forearm top stay in frame bottom-right — arms visible, not just the weapon.
 const BASE: Record<RigState, Pose> = {
   carry: pose([0.31, -0.3, -0.46], [0.85, -0.12, 0.1], true, 8, true),
-  aim: pose([0.27, -0.1, -0.38], [0.1, 0.04, 0], true, 12, false),
-  windup: pose([0.33, -0.03, -0.18], [0.3, 0.1, 0], true, 14, false),
-  release: pose([0.18, -0.18, -0.66], [-0.15, -0.06, 0], false, 26, false),
+  // Aim/windup: cocked overhead-throw stance — hand raised, shaft near-parallel
+  // to the view ray, tip visible upper-centre-right. The player SEES they're loaded.
+  aim: pose([0.3, 0.06, -0.32], [0.28, 0.05, 0], true, 12, false),
+  windup: pose([0.32, 0.05, -0.26], [0.45, 0.08, 0], true, 14, false),
+  // Release: empty hand snaps forward through frame-centre — follow-through
+  // toward the crosshair, masking the projectile's camera-edge spawn.
+  release: pose([0.14, -0.14, -0.58], [-0.1, -0.04, 0.12], false, 30, false),
   empty: pose([0.33, -0.32, -0.44], [0.55, 0, 0.15], false, 8, true),
   recover: pose([0.31, -0.3, -0.46], [0.85, -0.12, 0.1], true, 6, true),
   switch: pose([0.3, -0.72, -0.34], [1.35, -0.1, 0.2], true, 11, false), // lowered off-screen
@@ -208,39 +213,31 @@ export class FPRig {
     for (const b of this.furBands) b.visible = (b.userData.band as number) < n;
   }
 
-  /** Big readable arm: thick forearm, fur wrist-wrap, wide palm, two bent finger rows, thumb.
+  /** Sculpted readable arm: lathed forearm tapering to the wrist, fur wrist-wrap,
+   *  rounded palm + four curled fingers wrapping the grip, opposed thumb.
    *  No bicep mass — anything past z rel +0.3 crosses the 0.1m near plane in aim poses. */
   private buildArm(): THREE.Group {
-    const g = new THREE.Group();
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.068, 0.4, 10), this.skin);
-    forearm.position.set(0.03, -0.12, 0.14);
-    forearm.rotation.set(-0.95, 0, -0.2); // runs down-back toward an off-screen elbow
-    // Pelt bands ride the forearm (local +Y = wrist). band 0 = elbow-most = last to recede.
+    const arm = buildArmMesh(this.skin);
+    const forearm = arm.forearm;
+    // Pelt bands ride the forearm (lathe local +Y = wrist). band 0 = elbow-most = last to recede.
     for (let i = 0; i < FUR_BANDS; i++) {
-      const r = 0.072 - i * 0.005;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(r - 0.008, r, 0.105, 9), this.fur);
-      band.position.y = -0.17 + i * 0.105;
-      band.visible = false; // hunt mode: bare arms + wrist wrap only
+      const r = 0.056 - i * 0.004; // hugs the tapering forearm girth + pelt thickness
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 0.004, 0.09, 12), this.fur);
+      band.position.y = 0.06 + i * 0.085; // climb the forearm toward the wrist
+      band.visible = false; // hunt mode: bare arms + wrist laces only
       band.userData.band = i;
       forearm.add(band);
       this.furBands.push(band);
     }
-    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.1, 9), this.fur);
-    wrap.position.set(0.012, -0.07, 0.07);
-    wrap.rotation.set(-0.95, 0, -0.2); // fur band hugging the wrist
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.04, 0.12), this.skin);
-    palm.position.set(0, -0.04, 0.01);
-    const knuckles = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.05, 0.052), this.skin);
-    knuckles.position.set(0, 0.032, -0.026);
-    knuckles.rotation.x = 0.3; // curled over the shaft
-    const fingertips = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.046, 0.046), this.skin);
-    fingertips.position.set(0, 0.052, -0.062);
-    fingertips.rotation.x = 0.95; // second bend — grip silhouette
-    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.028, 0.072), this.skin);
-    thumb.position.set(-0.05, 0.002, 0.014);
-    thumb.rotation.set(0.3, 0.55, 0);
-    g.add(forearm, wrap, palm, knuckles, fingertips, thumb);
-    return g;
+    // Wrist: two thin leather laces snug against the skin (parented to the
+    // forearm so they follow its tilt exactly — no floating donut).
+    for (const [major, y] of [[0.0315, FOREARM_LEN - 0.035], [0.0305, FOREARM_LEN - 0.022]] as const) {
+      const lace = new THREE.Mesh(new THREE.TorusGeometry(major, 0.006, 6, 14), this.fur);
+      lace.rotation.x = Math.PI / 2; // ring around the forearm's +Y axis
+      lace.position.y = y;
+      forearm.add(lace);
+    }
+    return arm.group;
   }
 
   /** Camera-child render fixes: no frustum culling, late renderOrder, no shadows. */
