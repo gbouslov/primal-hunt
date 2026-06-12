@@ -1,0 +1,21 @@
+{
+  "rounds": 4,
+  "changesPerRound": [
+    "Round 1: MAX_RUNTIME_VARIANTS 3→5; trunkRadius/tierSpread params; LEAF_TINT2 dark understorey; three-zone vertex color bake (dark/mid/snow); snow lerp 0→0.65 at apex; procedural 64x128 CanvasTexture needle shape (3 overlapping tapered needles, dark body → frost tip); normalScale 1.2→1.8; emissive 0.06; alphaTest 0.5→0.5",
+    "Round 2: leafCount 9-10 → 16-22; leafSize 1.2-1.7 → 1.35-1.9; LEAF_TINT deepened to 0x5a7a8e; LEAF_TINT2 darkened to 0x3e5c50; snow lerp weight 0.45→0.65; sizeVariance 0.3→0.35; alphaTest 0.4",
+    "Round 3: b.levels 1→2 (sub-branches: 3 per primary, length*0.45); LEAF_TINT2 lightened to 0x4a6858; emissive multiplier 0.05→0.10; alphaTest 0.38; snow apex 0.70→0.78; sizeVariance 0.35→0.45; needle texture: stronger dark base rgba(42,62,52)",
+    "Round 4: SNOW_TINT 0xdce8f0 → 0xeef4ff (brighter ice white); sizeVariance 0.45; alphaTest 0.35; b.force.direction.z = -0.04 (branch droop); force.strength 0.025→0.03; needle gradient stronger dark-to-frost contrast"
+  ],
+  "beforeAfterPaths": [
+    "verification/loop2/fidelity/forest/round-1-close.png vs verification/loop2/fidelity/forest/final-treeline-close.png",
+    "verification/loop2/fidelity/forest/round-1-mid.png vs verification/loop2/fidelity/forest/final-treeline-mid.png",
+    "verification/loop2/fidelity/forest/round-1-skyline.png vs verification/loop2/fidelity/forest/final-treeline-skyline.png"
+  ],
+  "fpsFinal": 120.0,
+  "risks": [
+    "b.levels=2 increases geometry gen time — capped by 1800ms soft guard after 3 variants (5s world-boot budget).",
+    "5 runtime variants vs 3 increases instanced draw calls 5/3 = 1.67x more, but still 120fps on Apple Silicon GPU.",
+    "alphaTest 0.35 (was 0.5) may produce a faint halo on low-mip distant needles — acceptable trade for mid-distance crown mass.",
+    "CanvasTexture built at first generateTreeVariants() call — requires DOM; safe since vegetation.ts imports trees as async module."
+  ]
+}

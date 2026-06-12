@@ -1,0 +1,10 @@
+{
+  "round": 1,
+  "fps": 120,
+  "screenshots": [
+    "round-1-close.png",
+    "round-1-mid.png",
+    "round-1-skyline.png"
+  ],
+  "errors": []
+}
