@@ -211,6 +211,17 @@
   Evidence + full tunable list + remaining gaps (needle desat = asset-level;
   distant patchwork = structure; vegetation.ts yellow tufts = veg owner; FP arm
   blocky = avatar pipeline): verification/quality/QUALITY-REPORT.md
+- 2026-06-11 ~22:15 — quality-verifier LANDING PAGE REALIGNMENT (user directive) —
+  lobby had drifted from reality: species cards + WEAPON row + tribe footer showed
+  in EVOLUTION mode (canon: ladder dictates everything, FFA). lobby.ts renderTitle/
+  buildCustomize now mode-aware (evolution = ladder strip + FFA footer, no species/
+  weapon pickers); EVOLUTION tag → "FFA · BOTS FILL TO 12"; index.html meta/og now
+  cover both modes; #intro controls line adds C crouch/LMB attack/H help (keys
+  verified). Char-preview realistic avatar confirmed working (c47b113 fixed it).
+  Hunt mode unchanged; evolution boots clean from edited lobby @ 92 fps. tsc clean.
+  INTEGRATOR-3 NOTE: lobby.ts edits localized to MODES tag + renderTitle species
+  block/footer + buildCustomize weapon gate. Evidence: verification/quality/
+  after-landing-{hunt,evolution}.png + after-evolution-boot.png + QUALITY-REPORT.md
 
 ## Fleet round 5 (2026-06-11 ~22:30) — MAX FAN-OUT, no more serializing on gates
 7 agents launched simultaneously (ownership partitioned):

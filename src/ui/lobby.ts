@@ -25,7 +25,7 @@ const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
     blurb: 'Feed the tribe. Mammoths, wolves and the cold all want you dead.',
   },
   evolution: {
-    title: 'EVOLUTION', tag: 'FFA · SOLO VS 11 BOTS',
+    title: 'EVOLUTION', tag: 'FFA · BOTS FILL TO 12',
     blurb: 'Gun-game ladder: climb five species, two kills a rung. A bow ends it.',
   },
 };
@@ -218,17 +218,26 @@ export class Lobby {
     });
     panel.append(modeCards);
 
-    const cards = el('div', 'ph-cards');
-    (Object.keys(SPECIES) as Species[]).forEach((sp) => {
-      const c = el('button', `ph-card${this.species === sp ? ' is-picked' : ''}`);
-      c.append(el('div', 'ph-card-title', SPECIES[sp].title));
-      c.append(el('div', 'ph-card-tag', SPECIES[sp].tag));
-      c.append(el('div', 'ph-card-blurb', SPECIES[sp].blurb));
-      c.onclick = () => this.pick(() => { this.species = sp; });
-      parallax(c);
-      cards.append(c);
-    });
-    panel.append(cards, this.buildCustomize());
+    if (this.gameMode === 'hunt') {
+      // Species pick is hunt-only: Evolution starts everyone as afarensis (canon).
+      const cards = el('div', 'ph-cards');
+      (Object.keys(SPECIES) as Species[]).forEach((sp) => {
+        const c = el('button', `ph-card${this.species === sp ? ' is-picked' : ''}`);
+        c.append(el('div', 'ph-card-title', SPECIES[sp].title));
+        c.append(el('div', 'ph-card-tag', SPECIES[sp].tag));
+        c.append(el('div', 'ph-card-blurb', SPECIES[sp].blurb));
+        c.onclick = () => this.pick(() => { this.species = sp; });
+        parallax(c);
+        cards.append(c);
+      });
+      panel.append(cards);
+    } else {
+      const ladder = el('div', 'ph-card-blurb ph-center',
+        'THE LADDER — AFARENSIS · ERECTUS · HEIDELBERGENSIS · NEANDERTHAL · SAPIENS');
+      panel.append(ladder, el('div', 'ph-card-blurb ph-center',
+        'ROCK → CLUB → SPEAR → HEAVY SPEAR → BOW · MELEE DEATHS DEMOTE'));
+    }
+    panel.append(this.buildCustomize());
 
     const evoPicked = this.gameMode === 'evolution';
     const solo = el('button', 'ph-btn ph-btn-primary', evoPicked ? 'BEGIN EVOLUTION' : 'HUNT ALONE');
@@ -256,7 +265,9 @@ export class Lobby {
     actions.append(solo, create, joinRow);
     panel.append(actions);
     panel.append(el('div', 'ph-flash'));
-    panel.append(el('div', 'ph-foot', '2–8 HUNTERS · SAME SPECIES = ONE TRIBE · MIXED = RIVAL TRIBES'));
+    panel.append(el('div', 'ph-foot', this.gameMode === 'evolution'
+      ? 'FFA · UP TO 8 HUNTERS · BOTS FILL TO 12 · FIRST SAPIENS KILL WINS'
+      : '2–8 HUNTERS · SAME SPECIES = ONE TRIBE · MIXED = RIVAL TRIBES'));
     this.main.append(panel);
   }
 
@@ -301,14 +312,17 @@ export class Lobby {
       return b;
     })));
 
-    box.append(row('WEAPON', (Object.keys(WEAPONS) as WeaponKind[]).map((wk) => {
-      const b = el('button', `ph-wcard${this.loadout === wk ? ' is-picked' : ''}`);
-      b.append(icon(WEAPONS[wk].svg), el('span', 'ph-wcard-title', WEAPONS[wk].title),
-        el('span', 'ph-wcard-tag', WEAPONS[wk].tag));
-      b.onclick = () => this.pick(() => { this.loadout = wk; });
-      parallax(b);
-      return b;
-    }), 'ph-row-weapons'));
+    // Weapon loadout is hunt-only: in Evolution the ladder dictates your weapon.
+    if (this.gameMode === 'hunt') {
+      box.append(row('WEAPON', (Object.keys(WEAPONS) as WeaponKind[]).map((wk) => {
+        const b = el('button', `ph-wcard${this.loadout === wk ? ' is-picked' : ''}`);
+        b.append(icon(WEAPONS[wk].svg), el('span', 'ph-wcard-title', WEAPONS[wk].title),
+          el('span', 'ph-wcard-tag', WEAPONS[wk].tag));
+        b.onclick = () => this.pick(() => { this.loadout = wk; });
+        parallax(b);
+        return b;
+      }), 'ph-row-weapons'));
+    }
 
     return box;
   }

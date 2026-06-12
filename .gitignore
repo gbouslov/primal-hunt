@@ -1,3 +1,5 @@
 node_modules
 dist
 .vercel
+dist-e2e
+.feel-chrome-profile

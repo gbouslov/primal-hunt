@@ -84,7 +84,31 @@ volumetric soup), clouds.ts, water.ts (ice reads correctly cold), exposure
    can't be granted via MCP click, so camera couldn't be rotated toward azimuth
    205°. Values untouched; needs a human 10-second look-southwest check.
 
+## Landing page review + realignment (added on user directive, 2026-06-11 ~22:15)
+
+The lobby/landing had drifted from game reality. Found + fixed:
+
+| Misalignment | Fix | Evidence |
+|---|---|---|
+| Species cards + WEAPON row + tribe footer rendered in EVOLUTION mode (canon: everyone starts afarensis, ladder dictates weapons, FFA — no tribes) | `src/ui/lobby.ts` renderTitle/buildCustomize now mode-aware: evolution hides both, shows ladder strip (AFARENSIS→SAPIENS, ROCK→BOW, "MELEE DEATHS DEMOTE") + FFA footer "UP TO 8 HUNTERS · BOTS FILL TO 12 · FIRST SAPIENS KILL WINS" | after-landing-evolution.png |
+| EVOLUTION tag said "SOLO VS 11 BOTS" — undersold party play | tag → "FFA · BOTS FILL TO 12" (matches roster copy + canon 12 slots) | same |
+| index.html meta/og ignored Evolution mode entirely | description/og now cover both modes | index.html |
+| #intro controls line omitted crouch/attack/help | now "WASD · SHIFT · C crouch · SPACE · LMB attack · H help" (keys verified: controls.ts KeyC, guide.ts KeyH) | in-game text probe |
+| Char preview showed blocky figure in earlier session | already fixed upstream by c47b113 (RPM material-override outfits); verified realistic huntress renders on dais | before-landing.png |
+
+Hunt mode verified unchanged (after-landing-hunt.png). Evolution boots clean from
+the edited lobby: 92 fps, 5-rung ladder UI + rung-1 rock in hand
+(after-evolution-boot.png). tsc clean on src/ui. NOTE for integrator-3: lobby.ts
+edits are localized to MODES.evolution.tag, renderTitle (species block + footer),
+buildCustomize (weapon-row gate) — rebase-light.
+
+Landing grade: 6 → 8 (reality-aligned copy, mode-aware customization, realistic
+avatar confirmed). Remaining (not mine): preview avatar outfit reads more
+"leather RPG" than ice-age (avatar pipeline); lobby aurora bg could echo the new
+cold-steppe palette (cosmetic).
+
 ## fps evidence
 
 world2 views: 118-120 before, 120 after (all four). Main game: 120 fps after
-all changes (HUD "120 fps" in after-maingame-final.png). Budget 55+ — huge margin.
+all changes (HUD "120 fps" in after-maingame-final.png). Evolution boot from
+edited lobby: 92 fps. Budget 55+ — huge margin.
