@@ -61,7 +61,7 @@ const ALERT_RADIUS = 30;
 const FEAR_RADIUS = 55;
 
 /** One threat's position + how scary it is (0..1). Mirrors herd.ts Threat. */
-export interface ThreatLike { x: number; z: number; fear01?: number }
+export interface ThreatLike { x: number; z: number; fear01?: number; stealth01?: number }
 
 /**
  * STEERABLE FEAR (GAME-DESIGN §2). Fleeing animals run along a fear-weighted sum

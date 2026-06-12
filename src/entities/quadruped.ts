@@ -5,8 +5,10 @@ import { WORLD_SIZE, type Terrain } from '../world/terrain';
 
 /** Threat fed by the orchestrator. yaw/hp (player view dir + health) refine wolf
  *  lunges/courage. fear01 (0..1 scariness) steers the mammoth herd's flee lane
- *  (GAME-DESIGN §2 STEERABLE FEAR); fauna ignores it — absent = legacy behaviour. */
-export interface FaunaThreat { x: number; z: number; id: string; yaw?: number; hp?: number; fear01?: number }
+ *  (GAME-DESIGN §2 STEERABLE FEAR); stealth01 is consumed by herd alert logic. */
+export interface FaunaThreat {
+  x: number; z: number; id: string; yaw?: number; hp?: number; fear01?: number; stealth01?: number;
+}
 
 const HALF = WORLD_SIZE / 2;
 const BOUND = HALF - 70;

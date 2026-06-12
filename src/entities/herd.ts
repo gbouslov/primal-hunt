@@ -13,7 +13,7 @@ import { IceTrap, type IceTrapEvent, type IceZone } from './ice-trap';
 /** A threat the herd flees. `fear01` (0..1) is its scariness — torch-bearer ~1.0,
  *  sprinting player ~0.6, walking ~0.3, crouched ~0.1. ABSENT = legacy behaviour
  *  (nearest-only away-vector, unweighted) so existing callers are unchanged. */
-export interface Threat { x: number; z: number; id: string; fear01?: number }
+export interface Threat { x: number; z: number; id: string; fear01?: number; stealth01?: number }
 export interface HerdOpts {
   count?: number; spawnCenter?: { x: number; z: number }; seed?: number;
   /** Thick-ice zones (water.ts BASINS). Absent = no frozen-lake trap. */
@@ -136,10 +136,10 @@ export class MammothHerd {
     for (let i = 0; i < ms.length; i++) {
       const m = ms[i];
       if (m.mode === 'DEAD') { this.applyDead(m, dt); continue; }
-      let td = Infinity, tx = 0, tz = 0;
+      let td = Infinity, tx = 0, tz = 0, ts = 0;
       for (const t of threats) {
         const d = Math.hypot(t.x - m.x, t.z - m.z);
-        if (d < td) { td = d; tx = t.x; tz = t.z; }
+        if (d < td) { td = d; tx = t.x; tz = t.z; ts = t.stealth01 ?? 0; }
       }
       m.threatDist = td;
       if (td < Infinity) {
@@ -155,7 +155,7 @@ export class MammothHerd {
           m.fleeZ = (m.z - tz) * inv;
         }
       }
-      stepMode(m, dt, td, () => this.emit('alert', i));
+      stepMode(m, dt, td, () => this.emit('alert', i), ts);
     }
 
     // Herd-wide flee contagion: one runner panics every grazer/watcher.
