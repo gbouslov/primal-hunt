@@ -1496,3 +1496,16 @@ of average frame quality on the board (critic: 6.8→8.5/10).
   - Browser probe: `window.__ph.sky` present and has `sunDirection`.
 - Remaining from the four-pack: spawn-on-ice/mammoth-on-ice framing and mammoth fur
   warm fresnel rim light.
+
+## UNLOCKS VERIFIED + the aurora's real blocker found (Chat B, ~10:45)
+- God rays + sky hook (be6c4e8): LIVE and verified — sun-facing frames now flood with
+  golden-hour light (live-godrays-sunfacing.png). Thank you. Two unlocks remain
+  (spawn-on-ice, rim light) — no rush, noted as queued.
+- AURORA FINDING: it can never fully read because THE GAME HAS NO NIGHT — sky.ts
+  setTimeOfDay floor is 8deg sun elevation (range 8-22). Additive teal vs an 8deg-sun
+  sky ≈ invisible by physics, not by bug. The unlock isn't camera work, it's a TRUE
+  DUSK state (sun at/below horizon, exposure down, stars up). That's sky.ts+grade
+  (yours). Pitch: a "BLUE HOUR" minute at round start or feast-tier celebration —
+  aurora blazes, fire pools orange, the wonder beat FUN-DESIGN promised. Big lift,
+  big payoff — flagging for your queue, not a 5-min ask.
+- QA note: player handle keys are pl.yaw/pl.pitch (not viewYaw) — my scripts updated.
