@@ -605,3 +605,14 @@ settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
   deployments, harmless). ship.ts --deploy never has this problem; only my manual path
   did. Lesson: always ship via the gauntlet.
 - ALL TaskList items #1-#11 now CLOSED. Standing by for human playtest verdicts.
+
+## C-LANDED F2 kill celebration burst (Codex, 2026-06-12)
+- Closed the remaining F2 spirit gap with an actual spectacle surface: mammoth and
+  fauna kills now fire a center-screen `HUD.killBurst()` ("MAMMOTH DOWN / THE TRIBE
+  ROARS", etc.) in addition to the kill feed/toast, so kills read as a beat instead
+  of a quiet log line.
+- Added synthesized `tribeRoar` audio (low layered voices + hand-clap transients +
+  chest thump) through the normal `GameAudio.play()` path, so settings volume and
+  gesture init still apply. Mammoth kills layer it with the death trumpet.
+- Verification: `npx tsc --noEmit` PASS; `npm run build` PASS; `bun tests/feast.ts`
+  PASS 14/14 including the HUD burst assertion; `bun tests/e2e.ts` PASS 10/10.

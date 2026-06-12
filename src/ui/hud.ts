@@ -44,6 +44,10 @@ const CSS = `
 .ph-hud-toasts{position:absolute;top:84px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
 .ph-hud-toast{padding:7px 18px;background:rgba(15,18,22,.85);border:1px solid rgba(224,163,92,.4);font-size:13px;letter-spacing:.28em;color:#ece4d2;opacity:0;transition:opacity .25s}
 .ph-hud-toast.is-in{opacity:1}
+.ph-hud-burst{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.92);min-width:min(520px,calc(100vw - 42px));text-align:center;padding:16px 28px;background:linear-gradient(180deg,rgba(38,24,12,.82),rgba(12,14,17,.7));border-top:2px solid #e0a35c;border-bottom:2px solid #b8742f;box-shadow:0 18px 60px rgba(0,0,0,.55),0 0 26px rgba(224,163,92,.3);opacity:0;transition:opacity .16s,transform .16s}
+.ph-hud-burst.is-in{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.ph-hud-burst b{display:block;font-size:clamp(25px,4vw,44px);line-height:.95;letter-spacing:.18em;color:#f4e4be;text-shadow:0 2px 0 #1a1208,0 0 18px rgba(224,163,92,.35)}
+.ph-hud-burst span{display:block;margin-top:7px;font-size:12px;letter-spacing:.32em;color:#e0a35c}
 .ph-hud-feed{position:absolute;top:54px;left:22px;display:flex;flex-direction:column;gap:4px;max-width:300px}
 .ph-hud-kill{font-size:12px;letter-spacing:.16em;color:#c9bfa9;background:rgba(10,12,15,.55);border-left:2px solid #b8742f;padding:4px 10px;transition:opacity .6s}
 .ph-hud-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 42%,rgba(140,22,10,.6));opacity:0;transition:opacity .55s}
@@ -321,6 +325,18 @@ export class HUD implements WeaponHudSink {
     this.killFeed.prepend(k);
     while (this.killFeed.children.length > 5) this.killFeed.lastChild?.remove();
     window.setTimeout(() => { k.style.opacity = '0'; window.setTimeout(() => k.remove(), 700); }, 6000);
+  }
+
+  /** Center-screen kill celebration for spectacle beats; independent of the feed. */
+  killBurst(title: string, sub = 'THE TRIBE ROARS'): void {
+    const b = el('div', 'ph-hud-burst');
+    b.append(el('b', undefined, title), el('span', undefined, sub));
+    this.root.append(b);
+    requestAnimationFrame(() => b.classList.add('is-in'));
+    window.setTimeout(() => {
+      b.classList.remove('is-in');
+      window.setTimeout(() => b.remove(), 260);
+    }, 1250);
   }
 
   flashDamage(): void {

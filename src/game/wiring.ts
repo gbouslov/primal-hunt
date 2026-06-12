@@ -124,8 +124,10 @@ export class GameWiring {
       } else audio.play('stomp', { x, z }); // someone else got hit nearby
     } else if (type === 'kill') {
       hud.addKill(`MAMMOTH ${idx + 1} FELLED`);
+      hud.killBurst('MAMMOTH DOWN', 'THE TRIBE ROARS');
       hud.toast('A MAMMOTH FALLS — BUTCHER IT (E)', 3000);
       audio.play('trumpet', { x, z }); // death bellow
+      audio.play('tribeRoar');
       this.d.guide.notify('killAnimal');
       session.noteKill('mammoth'); // saga tally (solo = always local; coop may over-count a teammate's)
     } else {
@@ -164,8 +166,10 @@ export class GameWiring {
     } else if (e.type === 'faunakill') {
       const hare = e.kind === 'deer' && this.d.fauna.isHare(e.animalId);
       hud.addKill(hare ? 'SNOW HARE POOF' : `${e.kind.toUpperCase()} FELLED`);
+      hud.killBurst(hare ? 'HARE POOF' : `${e.kind.toUpperCase()} DOWN`, hare ? '+1 MEAT' : 'BUTCHER IT');
       hud.toast(hare ? '+1 MEAT ON THAT HARE — BUTCHER IT (E)' : `${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
       if (hare) audio.play('pickup');
+      else audio.play('tribeRoar');
       session.noteKill(e.kind); // saga tally (deer/wolf)
     } else if (e.type === 'deerkill') {
       hud.addKill('WOLVES BROUGHT DOWN A DEER');

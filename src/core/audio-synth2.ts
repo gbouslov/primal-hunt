@@ -197,3 +197,29 @@ export function evolveChoir(ctx: AudioContext, out: AudioNode, t: number): void 
   // air above the voices
   noiseBurst(ctx, formant, t, { type: 'bandpass', freq: 1500, q: 1.5, dur, gain: 0.05, attack: 0.4 });
 }
+
+/** Camp-side victory roar: layered low voices, hand claps, and a chesty drum hit. */
+export function tribeRoar(ctx: AudioContext, out: AudioNode, t: number): void {
+  const dur = 1.05;
+  const mix = envGain(ctx, t, [[0.05, 0.65], [0.45, 0.52], [dur, 0.0001]]);
+  const throat = ctx.createBiquadFilter();
+  throat.type = 'bandpass'; throat.frequency.value = 520; throat.Q.value = 0.8;
+  mix.connect(throat); throat.connect(out);
+  mix.connect(out);
+  for (let i = 0; i < 9; i++) {
+    const o = ctx.createOscillator();
+    o.type = i % 3 === 0 ? 'sawtooth' : 'triangle';
+    o.frequency.setValueAtTime(rnd(115, 190), t + i * 0.025);
+    o.frequency.exponentialRampToValueAtTime(rnd(75, 120), t + dur);
+    o.detune.value = rnd(-20, 20);
+    const g = ctx.createGain(); g.gain.value = rnd(0.07, 0.12);
+    o.connect(g); g.connect(mix);
+    o.start(t + i * 0.025); o.stop(t + dur + 0.08);
+  }
+  blip(ctx, out, t, { type: 'sine', f0: 92, f1: 44, dur: 0.28, gain: 0.72, attack: 0.002 });
+  for (let i = 0; i < 4; i++) {
+    noiseBurst(ctx, out, t + 0.14 + i * 0.13, {
+      type: 'bandpass', freq: rnd(900, 1350), q: 1.2, dur: 0.045, gain: 0.16, attack: 0.002,
+    });
+  }
+}

@@ -143,7 +143,20 @@ async function main(): Promise<number> {
       !!roundEnd && roundEnd.tier === 'GOOD FIRE' && roundEnd.mammoths === 1 && roundEnd.best === 42,
       roundEnd ? `tier=${roundEnd.tier} mammoths=${roundEnd.mammoths} best=${roundEnd.best}` : '—');
 
-    // ---- 6: mount the real SagaCard with mock stats + screenshot ----
+    // ---- 6: HUD kill burst is the F2 celebration surface ----
+    const burst = await page.evaluate(async (base) => {
+      const { HUD } = await import(`${base}src/ui/hud.ts`);
+      const hud = new HUD();
+      hud.killBurst('MAMMOTH DOWN', 'THE TRIBE ROARS');
+      await new Promise((r) => requestAnimationFrame(r));
+      const el = document.querySelector('.ph-hud-burst');
+      return { text: el?.textContent ?? '', shown: el?.classList.contains('is-in') ?? false };
+    }, URL_ROOT);
+    check('HUD renders kill celebration burst',
+      burst.shown && burst.text.includes('MAMMOTH DOWN') && burst.text.includes('THE TRIBE ROARS'),
+      `${burst.shown} "${burst.text}"`);
+
+    // ---- 7: mount the real SagaCard with mock stats + screenshot ----
     // The lobby (.ph-lobby, z-index:1000) is torn down before the saga card mounts
     // in real play; hide it here (display:none, no DOM removal → no navigation) so the
     // harness screenshots the card alone.

@@ -5,7 +5,7 @@ import {
 } from './audio-synth';
 import {
   arrowWhoosh, biteSnap, boneCrunch, bowDraw, bowLoose, clubThud, deerSnort,
-  evolveChoir, iceCrack, iceCreak, meleeWhoosh, punchSmack, wolfBark, wolfGrowl,
+  evolveChoir, iceCrack, iceCreak, meleeWhoosh, punchSmack, tribeRoar, wolfBark, wolfGrowl,
 } from './audio-synth2';
 import { PosLoop, buildGallop, buildMammothIdle } from './audio-loops';
 
@@ -24,7 +24,7 @@ export type SoundName =
   | 'squelch' | 'pickup' | 'uiClick' | 'win' | 'lose'
   | 'wolfGrowl' | 'wolfBark' | 'biteSnap' | 'deerSnort' | 'iceCreak' | 'iceCrack'
   | 'bowDraw' | 'bowLoose' | 'arrowWhoosh' | 'meleeWhoosh' | 'clubThud' | 'punch'
-  | 'boneCrunch';
+  | 'boneCrunch' | 'tribeRoar';
 
 interface SoundDef { make: Recipe; maxDist: number; minGap?: number /* s, rate limit */ }
 
@@ -54,6 +54,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   clubThud: { make: clubThud, maxDist: 60, minGap: 0.1 },
   punch: { make: punchSmack, maxDist: 50, minGap: 0.1 },
   boneCrunch: { make: boneCrunch, maxDist: 60, minGap: 0.25 },
+  tribeRoar: { make: tribeRoar, maxDist: Infinity, minGap: 0.9 },
 };
 
 export interface Pos2 { x: number; z: number }
