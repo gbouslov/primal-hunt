@@ -30,6 +30,7 @@ import { HUD } from './ui/hud';
 import { Guide } from './ui/guide';
 import { showLoading, hideLoading } from './ui/loading';
 import { GameWiring } from './game/wiring';
+import { TribeMates } from './game/tribe';
 import { SagaCard } from './ui/saga';
 import { GameAudio } from './core/audio';
 import { RemoteAvatar } from './entities/remote-avatar';
@@ -116,6 +117,11 @@ function bootGame(
     tribe: self.species,
     roundSeconds: isDaily ? DAILY_ROUND_SECONDS : undefined,
   });
+  // Solo-hunt companions: with real peers, friends fill this role. Daily stays
+  // solo-pure so leaderboard runs remain identical for everyone.
+  const tribe = !net && !isDaily
+    ? new TribeMates(engine.scene, terrain, self.species, { seed: activeSeed })
+    : null;
   // Per-species hunt perk (afarensis stalker … sapiens marksman). Declared here so
   // the throw-damage scale (heidelbergensis) is in scope inside the weapon onHit
   // callbacks below; the feel profile + remaining perks are applied once weapons
@@ -186,6 +192,7 @@ function bootGame(
   };
   let longThrowCelebrated = false;
   let kylieCelebrated = false;
+  let lastThrowWallT = -999;
   const noteLandedThrow = (point: THREE.Vector3, kind: ProjectileKind | NewProjKind | 'bolas'): void => {
     const distM = Math.hypot(point.x - player.position.x, point.z - player.position.z);
     session.noteHit(distM);
@@ -259,6 +266,7 @@ function bootGame(
     engine.renderer.domElement,
     {
       onThrow: (kind, remaining) => {
+        lastThrowWallT = performance.now() / 1000;
         if (kind === 'spear' || kind === 'dart') session.setSpears(remaining);
         session.noteThrow(); // saga: throws tally (spears-lost derives from recoveries)
         audio.play('whoosh');
@@ -361,7 +369,16 @@ function bootGame(
   // Solo: herd/fauna events flow straight to the wiring. With net, HostSync owns
   // herd.onEvent + fauna.onEvent and forwards GameEvents via sync.*.onEvent (set below).
   if (!net) {
-    herd.onEvent((e) => wiring.animalEvent(e.type, e.memberIndex, e.x, e.z));
+    herd.onEvent((e) => {
+      wiring.animalEvent(e.type, e.memberIndex, e.x, e.z);
+      if (e.type === 'trample' && tribe) {
+        const states = tribe.playerStates();
+        for (let i = 0; i < states.length; i++) {
+          const dx = states[i].x - e.x, dz = states[i].z - e.z;
+          if (dx * dx + dz * dz < 9) tribe.trample(i);
+        }
+      }
+    });
     fauna.onEvent((e) => wiring.faunaEvent(e));
   }
   // Footfall presence (INTEGRATION-presence §1): pre-culled to ~60m by setCamera.
@@ -400,9 +417,13 @@ function bootGame(
     audio.play(r.feastTier.tier >= 2 ? 'win' : 'lose');
     new SagaCard({ result: r, practice: practiceRun, onPlayAgain: () => location.reload() });
   });
+  session.on('feastTier', () => tribe?.cheer('FEAST!'));
+  tribe?.onEvent((e) => {
+    if (e.type === 'shout') hud.toast(`${e.name}: ${e.line}`, 1800);
+  });
 
   (window as unknown as Record<string, unknown>).__ph =
-    { engine, terrain, player, grass, herd, fauna, weapons, net, session,
+    { engine, terrain, player, grass, herd, fauna, weapons, net, session, tribe,
       noiseDrive: {
         add: (x: number, z: number): void => addNoiseDrive({ x, z }, 0.82, 4.5, true),
         clear: (): void => { noiseThreats.length = 0; },
@@ -463,8 +484,30 @@ function bootGame(
         threats.push({ x: n.x, z: n.z, id: n.id, fear01: n.strength * fade, stealth01: 0 });
       }
       for (const t of remoteThreats.values()) threats.push(t);
+      if (tribe) for (const tt of tribe.herdThreats()) threats.push(tt);
       herd.update(dt, time, threats);
       fauna.update(dt, time, threats, herd.state()); // a charging mammoth routs the pack
+      if (tribe) {
+        const recentlyThrew = performance.now() / 1000 - lastThrowWallT < 3;
+        tribe.update(dt, time, {
+          px: player.position.x,
+          pz: player.position.z,
+          pyaw: player.viewYaw,
+          playerCrouched: player.isCrouched,
+          herd: {
+            memberCount: () => herd.state().length,
+            memberPos: (i) => {
+              const w = herd.state()[i];
+              return w ? { x: w[2], z: w[3] } : null;
+            },
+            isDead: (i) => herd.isDead(i),
+            charger: (px, pz) => herd.charger(px, pz),
+            takeDamage: (i, amount, dir) => herd.takeDamage(i, amount, dir),
+          },
+          celebrating: false,
+          playerEngaged: input.down('KeyF') || recentlyThrew,
+        });
+      }
       sync.host?.update(dt); // 10Hz snapshot broadcast (no-op between ticks)
     } else {
       sync.guest?.update(dt, time); // drives herd/fauna applyWire per animal
