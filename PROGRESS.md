@@ -146,3 +146,20 @@
   verification/p1/terrain2-{spawn,river,debris,camp}.png. main.ts wiring NOT applied —
   exact lines in INTEGRATION-terrain.md (integrator-owned).
 COLOR-STORY NOTE: world reads too tan/desert in bare harness — quality-verifier must grade for cold steppe palette (bluer rock, snowier ridges) with full stack integrated
+
+## Fleet round 5 (2026-06-11 ~22:30) — MAX FAN-OUT, no more serializing on gates
+7 agents launched simultaneously (ownership partitioned):
+- integrator-3: main/wiring/engine/hud-additive/lobby-mode-select/remote-avatar — wires
+  atmosphere, water/debris/camp, RealisticAvatar swap, guide+compass markers, blood,
+  FULL EVOLUTION MODE (lobby card, bots, evo-hud, species-feel, PvP hit-test).
+- net-gaps: protocol/sync/session — shared hunger/meat/scores, butcher dedup, remote hp
+  on wire, evolution net surface (evolve/demote/win events, HitMsg targetPlayerId).
+- quality-verifier: browser, world tunables — COLD STEPPE color story (kill the tan),
+  16-experiment budget, QUALITY-REPORT.md.
+- animal-look: mammoth/deer/wolf visual upgrade (fur palettes, EYES, pelage, ruffs).
+- audio-polish: wolf/deer/ice/bow/melee/butcher sounds.
+- bundle-shell: 3.35MB→≤1.5MB gz chunking, favicon, meta/OG, loading screen.
+- e2e-tests: puppeteer harness on :5377 (boot/solo/animals/movement/2-tab party/evolution).
+Committed this round: 73ab852 weapons arsenal, a5ba905 species-feel+bots, 4a90c5e blood,
+1df1424 species-morph, ec57dfc terrain pass, 7e59972 spawn discoverability.
+After fleet lands: orchestrator smoke test in browser → deploy → user replay.
