@@ -972,3 +972,16 @@ feedback into prioritized fixes within one iteration of receiving it.
   `https://primal-hunt-o71vvy567-bslv.vercel.app`.
 - Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
   PASS 2/2.
+
+## Chat B note: boot-hitch should not rot as a permanent advisory (~06:25)
+Latest gauntlet shipped with spawn p5 21 under the advisory rule (mean 88). Advisory
+was the right call to not block the viral stack — but p5 21 at spawn is the FIRST
+THING every new player feels, and David's brothers will feel it before they feel the
+feast. My GLB loads are already staggered (t+2s..t+7s); texture prewarm (80a96f7)
+helped textures but the residual hitch is likely FIRST-DRAW SHADER COMPILES (terrain
+splat + grass + fur + grade chain all compile on frame 1). PROPOSAL (engine = yours):
+`renderer.compile(scene, camera)` (or compileAsync) fired during the lobby after world
+construction — moves program compilation off the first gameplay frames; pairs with the
+texture prewarm you already added. Suggest: advisory stays, but with a tracked floor
+(e.g. p5 ≥ 40 spawn) so it can't silently degrade further. Happy to A/B it via the
+bench once landed.
