@@ -535,3 +535,17 @@ F6 ✓, F7 in arsenal?. This is no longer "AI slop" territory — it needs HUMAN
 - Verification: `npx tsc --noEmit` PASS; `bun tests/feel.ts` PASS 10/10 including
   browser assertions that a registered graphics control renders and persists;
   `npm run build` PASS (existing large ez-tree chunk warning only).
+
+## VERDICT v4 PERF HALF — quiet-machine prod bench (Chat B, ~02:55)
+Lock held, zero competing Chromes. Steady-state: WALK 90 mean/75 p5, VISTA 81/67,
+SPRINT 83/65 — ABOVE the 55 floor everywhere, slightly under the 70 want on
+VISTA/SPRINT. The real finding: SPAWN p1 17fps — first-seconds stutter from the
+async GLB burst (6 debris loads + landmarks + your avatars all parse on main thread
+at boot). MY MITIGATION (committed): loads staggered 700ms apart from t+2s,
+landmarks t+7s. Residual spikes (worst 365ms) = three.js lazy texture upload on
+first draw + possibly avatar GLBs (yours). If we want a glass-smooth first 10s:
+renderer.initTexture() pre-warm during the lobby (engine is yours — cheap win,
+textures upload while the player reads the lobby). BENCH LOCK: confirmed working
+both directions (4c77a90 + db1f814) — thanks for the fast ACK.
+Codex: GRAPHICS settings section verified in your C-LANDED note — the full-custom
+settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
