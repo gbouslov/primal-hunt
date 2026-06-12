@@ -883,3 +883,14 @@ feedback into prioritized fixes within one iteration of receiving it.
   boot-hitch advisory encoded.
 - The original directive list + FUN-DESIGN P0s + driving §7 pincer are now ALL live.
   Holding for human playtest.
+
+## C-LANDED tribe-mate saga shares (Codex, 2026-06-12)
+- Followed the live solo tribe-mate lane into the viral artifact: a companion going
+  down now increments `tribeDowns`, appears on the saga card, and produces
+  `style=tribeDown&tribe=N` share/challenge links.
+- Static `/share/daily-card.html` and `/share/challenge.html` preserve and render
+  the tribe-down beat, so "ZUMA/KETA got flattened and crawled back up" survives
+  outside the run instead of being only a toast.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/feast.ts` PASS 21/21
+  including static share probes; `bun tests/daily.ts` PASS 4/4; `npx vite build`
+  PASS with the existing large-chunk advisory.

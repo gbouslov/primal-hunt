@@ -114,6 +114,7 @@
     const stampedes = intParam('stampedes', 0);
     const wolves = intParam('wolves', 0);
     const routs = intParam('routs', 0);
+    const tribe = intParam('tribe', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
     const styleLabels = {
@@ -125,6 +126,7 @@
       bolas: 'BOLAS',
       wolfSteal: 'WOLVES',
       wolfRout: 'PACK',
+      tribeDown: 'TRIBE',
       harePoof: 'HARE',
     };
     let dailyHash = 0x811c9dc5;
@@ -141,6 +143,7 @@
       : style === 'stampede' ? 'I OUTRAN THE RED DEER STAMPEDE. YOUR TURN.'
       : style === 'wolfSteal' ? 'WOLVES STOLE MY MEAT. AVENGE THE FIRE.'
       : style === 'wolfRout' ? 'I MADE THE WOLF PACK BREAK. YOUR TURN.'
+      : style === 'tribeDown' ? `${tribe || 1} TRIBE-MATE${(tribe || 1) === 1 ? '' : 'S'} GOT FLATTENED. YOUR TURN.`
       : style === 'kylieKill' ? 'I BENT A THROW AROUND FATE. YOUR TURN.'
       : style === 'harePoof' ? `${hares || 1} HARE POOF${(hares || 1) === 1 ? '' : 'S'}. YOUR TURN.`
       : style === 'multiKill' ? 'I HIT TWO BEFORE THE ECHO FADED. YOUR TURN.'
@@ -165,6 +168,7 @@
     shareUrl.searchParams.set('stampedes', String(stampedes));
     shareUrl.searchParams.set('wolves', String(wolves));
     shareUrl.searchParams.set('routs', String(routs));
+    shareUrl.searchParams.set('tribe', String(tribe));
     shareUrl.searchParams.set('date', date);
     if (style) shareUrl.searchParams.set('style', style);
     const shareText = `PRIMAL HUNT DAILY - ${displayDate}

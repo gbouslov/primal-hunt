@@ -420,6 +420,7 @@ function bootGame(
   session.on('feastTier', () => tribe?.cheer('FEAST!'));
   tribe?.onEvent((e) => {
     if (e.type === 'shout') hud.toast(`${e.name}: ${e.line}`, 1800);
+    else if (e.type === 'down') session.noteTribeDown();
   });
 
   (window as unknown as Record<string, unknown>).__ph =
