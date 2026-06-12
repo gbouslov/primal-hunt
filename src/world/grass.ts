@@ -6,8 +6,8 @@ import { createGrassMaterial } from './grass-shader';
 // --- Tunables -------------------------------------------------------------
 export const GRASS_TILE = 24; // meters per tile
 export const GRASS_RING = 2; // tiles each side of the player tile -> 5x5 grid
-export const GRASS_BLADES_PER_TILE = 9000; // inner-ring density (~15.6 blades/m^2; finer blades need more)
-export const GRASS_RING_DENSITY = [1, 1, 0.6]; // multiplier by Chebyshev ring index
+export const GRASS_BLADES_PER_TILE = 4200; // inner-ring density; perf floor beats carpet density
+export const GRASS_RING_DENSITY = [1, 0.72, 0.28]; // multiplier by Chebyshev ring index
 export const GRASS_FADE_START = 44; // m — blades start shrinking (tighter = no spiky horizon)
 export const GRASS_FADE_END = 60;  // m — fully gone; vegetation tufts take over
 export const GRASS_H_MIN = 1; // terrain band (matches tuft rules)
@@ -17,8 +17,8 @@ export const GRASS_BLADE_H_MIN = 0.32; // blade height range, meters (steppe —
 export const GRASS_BLADE_H_MAX = 0.72;
 export const GRASS_WIND_STRENGTH = 1.0; // tip deflection scale — strong for visible wind waves
 export const GRASS_WIND_DIR = new THREE.Vector2(0.78, 0.62).normalize();
-const ATTEMPTS_PER_FRAME = 1600; // placement attempts/frame while rebuilding (~1.5ms)
-const PRIME_ATTEMPTS = 60000; // first-frame burst so the near field is full at spawn
+const ATTEMPTS_PER_FRAME = 520; // placement attempts/frame while rebuilding
+const PRIME_ATTEMPTS = 18000; // first-frame burst so the near field is full at spawn
 const SEGMENTS = 4; // blade strip segments (9 verts, 7 tris)
 
 interface Slot {

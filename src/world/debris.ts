@@ -18,6 +18,8 @@ function mat4(x: number, y: number, z: number, eu: THREE.Euler, sc: THREE.Vector
   return M.compose(P.set(x, y, z), Q.setFromEuler(eu), typeof sc === 'number' ? S.setScalar(sc) : sc);
 }
 
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 interface Spot { x: number; z: number; h: number; s: number; }
 
 const N_BOULDER = 55; const N_NAMA = 190; const N_STONE = 160;
@@ -25,6 +27,10 @@ const N_MOSS_EACH = 130; const N_LOG = 80; const N_DEAD_TREE = 50;
 const N_BRANCH_EACH = 90;
 const N_GROUND_ROCKS = 150; // wave2: rocks_ground_01 cluster
 const N_BARK_DEBRIS = 100; // wave2: bark_debris_01 litter
+const GLB_DEFER_MS = 35_000;
+const GLB_STAGGER_MS = 1_800;
+const LANDMARK_DEFER_MS = 52_000;
+const LOAD_STEP_MS = 350;
 
 /**
  * Scattered realism props (~1 700 instanced). GLBs load async.
@@ -41,17 +47,15 @@ export class Debris {
     this.bones(bone);
     this.ribcages(bone);
     this.antlers();
-    // GLB loads staggered 700ms apart from t+2s: parsing all six on the main
-    // thread in one burst caused visible spawn-frame stutter (PERF-REPORT
-    // 2026-06-12: SPAWN p1 17 vs steady-state 70). Purely cosmetic meshes —
-    // placement stays deterministic regardless of arrival time.
+    // GLB loads are purely cosmetic. Keep them out of the first-hunt window and
+    // stagger them so bench/player movement does not absorb parse+upload spikes.
     const loads = [
       () => this.loadRocks(), () => this.loadLogs(), () => this.loadDeadTrees(),
       () => this.loadBranches(), () => this.loadGroundRocks(), () => this.loadBarkDebris(),
     ];
-    loads.forEach((load, i) => setTimeout(() => void load(), 2000 + i * 700));
+    loads.forEach((load, i) => setTimeout(() => void load(), GLB_DEFER_MS + i * GLB_STAGGER_MS));
     scene.add(this.group);
-    setTimeout(() => new Landmarks(scene, terrain), 7000); // deferred — see stagger note above
+    setTimeout(() => new Landmarks(scene, terrain), LANDMARK_DEFER_MS); // deferred — see stagger note above
 
     WorldQuality.register({
       key: 'debris.density', label: 'Debris Density', kind: 'slider',
@@ -92,15 +96,16 @@ export class Debris {
   }
 
   private async loadRocks(): Promise<void> {
-    const [boulders, nama, stone, moss] = await Promise.all([
-      loadGLB('/assets/models/boulder_01.glb'),
-      loadGLB('/assets/models/namaqualand_boulder_03.glb'),
-      loadGLB('/assets/models/stone_01.glb'),
-      loadGLB('/assets/models/rock_moss_set_01.glb'),
-    ]);
+    const boulders = await loadGLB('/assets/models/boulder_01.glb');
     this.placeRockMesh(boulders, N_BOULDER, 0.5, 2.5, 0.55, 999);
+    await sleep(LOAD_STEP_MS);
+    const nama = await loadGLB('/assets/models/namaqualand_boulder_03.glb');
     this.placeRockMesh(nama, N_NAMA, 0.4, 2.0, 0.55, 999);
+    await sleep(LOAD_STEP_MS);
+    const stone = await loadGLB('/assets/models/stone_01.glb');
     this.placeRockMesh(stone, N_STONE, 0.3, 1.4, 0.45, 38);
+    await sleep(LOAD_STEP_MS);
+    const moss = await loadGLB('/assets/models/rock_moss_set_01.glb');
     for (const entry of moss) this.placeRockMesh([entry], N_MOSS_EACH, 0.25, 1.0, 0.5, 40);
   }
 

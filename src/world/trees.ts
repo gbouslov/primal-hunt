@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Tree } from '@dgreenheck/ez-tree';
 
 /** Leaf instances cast shadows. Orchestrator: flip to false if fps drops below budget. */
-export const LEAVES_CAST_SHADOW = true;
+export const LEAVES_CAST_SHADOW = false;
 
 export interface TreeVariant {
   name: string;
@@ -39,6 +39,7 @@ const SPECS: VariantSpec[] = [
   // Wind-bent pine: strong directional lean, one-sided crown — reads clearly from side angles
   { name: 'pine-windswept', seed: 7392, height: 10, branches: 20, branchLen: 2.2, leafCount: 8,  leafSize: 1.55, lean: 0.22, gnarl: 0.15 },
 ];
+const MAX_RUNTIME_VARIANTS = 3;
 
 /**
  * Frosted blue-green: desaturated cool hue, neither lush nor olive.
@@ -184,12 +185,13 @@ function extractMaterials(tree: Tree): { branchMat: THREE.MeshStandardMaterial; 
   return { branchMat, leafMat };
 }
 
-/** Generate all tree variants once at startup. Budget-guarded: keeps >=4 variants under 2 s. */
+/** Generate runtime tree variants once at startup. Keep the visual family, cap draw calls. */
 export function generateTreeVariants(): TreeVariant[] {
   const t0 = performance.now();
   const out: TreeVariant[] = [];
   for (const spec of SPECS) {
-    if (out.length >= 4 && performance.now() - t0 > 1500) break;
+    if (out.length >= MAX_RUNTIME_VARIANTS) break;
+    if (out.length >= 2 && performance.now() - t0 > 1200) break;
     const tree = new Tree();
     applySpec(tree, spec);
     tree.generate();

@@ -45,11 +45,11 @@ import { dailySeed, WORLD_SEED } from './core/rng';
 
 setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
 new Lobby(({ net, self, mode, startWeapon }) =>
-  showLoading().then(() => { bootGame(net, self, mode, startWeapon); hideLoading(); }));
+  void showLoading().then(async () => { await bootGame(net, self, mode, startWeapon); hideLoading(); }));
 
-function bootGame(
+async function bootGame(
   net: NetRoom | null, self: Session['self'], mode: GameMode, startWeapon: Session['startWeapon'],
-): void {
+): Promise<void> {
   const isDaily = mode === 'daily';
   const roundDateStr = todayUTC();
   const activeSeed = isDaily ? dailySeed(roundDateStr) : WORLD_SEED;
@@ -60,7 +60,7 @@ function bootGame(
   engine.scene.add(terrain.mesh);
   // Renderer enables the PMREM sky environment (IBL) — INTEGRATION-atmosphere.
   const sky = new SkySystem(engine.scene, engine.renderer);
-  void buildVegetation(engine.scene, terrain); // async: trees pop in once the lazy ez-tree chunk lands
+  const vegetationReady = buildVegetation(engine.scene, terrain);
   const grass = new GrassSystem(engine.scene, terrain);
   const clouds = new CloudSystem(engine.scene, sky.sunDirection);
   const weather = new WeatherSystem(engine.scene, undefined, isDaily ? activeSeed : undefined); // after sky/fog
@@ -69,6 +69,7 @@ function bootGame(
   const camp = new Camp(engine.scene, terrain);
   const blood = new BloodVFX(engine.scene, terrain);
   const player = new PlayerControls(engine.camera, input, terrain);
+  await vegetationReady;
   // Shared per-frame world systems — both modes call this from their loops.
   const worldFrame = (dt: number, time: number): void => {
     grass.update(dt, time, player.position);

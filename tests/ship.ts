@@ -5,7 +5,7 @@
 //   1. tsc --noEmit clean        2. vite build clean
 //   3. bun tests/e2e.ts 15/15    4. bun tests/evo-share.ts
 //   5. bun tests/social-preview.ts
-//   6. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
+//   6. perf: spawn p5 hard floor >= 40 fps, movement p5 >= 55 fps
 // Judgment steps (screenshot verdicts) stay human/orchestrator — this script is the
 // deterministic half of the loop's "EVERY ITERATION" checklist.
 import { spawnSync } from 'node:child_process';
@@ -17,6 +17,8 @@ const PROD_ALIAS = 'https://primal-hunt-bslv.vercel.app';
 const PERF_BENCH = 'verification/loop2/perf-bench.ts';
 const E2E_MIN = 8; // suite grows as lanes add tests — gate on 0 fail + floor, not exact count
 const SPAWN_P5_FLOOR = 70;
+const SPAWN_P5_HARD_FLOOR = 40;
+const SEGMENT_P5_FLOOR = 55;
 const LOCK = '/tmp/ph-bench.lock';
 const LOCK_STALE_MS = 10 * 60_000;
 
@@ -107,16 +109,17 @@ if (existsSync(`${REPO}/${PERF_BENCH}`)) {
   // perf-bench prints a pretty JSON blob to stdout (note() goes to stderr). The old
   // regex `/SPAWN[^\n]*p5/` never matched it — SPAWN and p5 sit on separate JSON lines,
   // so the gate silently no-op'd. Parse the JSON; fall back to a multi-line-safe regex.
-  // Advisory rule (COORDINATION.md ~06:05): one-time boot hitches (shader compile,
-  // lazy chunks, GLB loads) roam across segments and crater a single segment's p5
-  // while its MEAN stays high. A p5 breach only blocks when the same segment's mean
-  // is ALSO degraded (<75) — that's a real rendering regression, not a hitch.
+  // Advisory rule (COORDINATION.md ~06:05): one-time SPAWN boot hitches can crater
+  // p5 while MEAN stays high. Keep that advisory band for SPAWN p5 40-69, but
+  // block anything below 40. Movement segments are real play and must clear 55.
   let spawnP5: number | null = null;
   let spawnMean: number | null = null;
+  let fpsBySegment: Record<string, { p5?: number; mean?: number }> = {};
   const json = perf.slice(perf.indexOf('{'), perf.lastIndexOf('}') + 1);
   try {
     const o = JSON.parse(json) as { fpsBySegment?: Record<string, { p5?: number; mean?: number }> };
-    const s = o.fpsBySegment?.SPAWN;
+    fpsBySegment = o.fpsBySegment ?? {};
+    const s = fpsBySegment.SPAWN;
     if (typeof s?.p5 === 'number') spawnP5 = s.p5;
     if (typeof s?.mean === 'number') spawnMean = s.mean;
   } catch { /* fall through to regex */ }
@@ -126,7 +129,10 @@ if (existsSync(`${REPO}/${PERF_BENCH}`)) {
     if (m) spawnP5 = Number(m[1]);
   }
   if (spawnP5 !== null && spawnP5 < SPAWN_P5_FLOOR) {
-    if (spawnMean !== null && spawnMean >= 75) {
+    if (spawnP5 < SPAWN_P5_HARD_FLOOR) {
+      console.log(`PERF GATE BREACH: spawn p5 ${spawnP5} < hard floor ${SPAWN_P5_HARD_FLOOR} (mean ${spawnMean ?? '?'}) — first-spawn hitch too visible`);
+      process.exit(1);
+    } else if (spawnMean !== null && spawnMean >= 75) {
       console.log(`    spawn p5 ${spawnP5} < ${SPAWN_P5_FLOOR} but mean ${spawnMean} ≥ 75 — boot-hitch ADVISORY, shipping`);
     } else {
       console.log(`PERF GATE BREACH: spawn p5 ${spawnP5} < ${SPAWN_P5_FLOOR} (mean ${spawnMean ?? '?'}) — fix before deploy`);
@@ -134,6 +140,13 @@ if (existsSync(`${REPO}/${PERF_BENCH}`)) {
     }
   } else {
     console.log(`    spawn p5: ${spawnP5 ?? 'unparsed — check PERF-REPORT.md'}`);
+  }
+  for (const seg of ['WALK', 'VISTA', 'SPRINT'] as const) {
+    const p5 = fpsBySegment[seg]?.p5;
+    if (typeof p5 === 'number' && p5 < SEGMENT_P5_FLOOR) {
+      console.log(`PERF GATE BREACH: ${seg} p5 ${p5} < ${SEGMENT_P5_FLOOR} — movement performance below play floor`);
+      process.exit(1);
+    }
   }
 } else console.log('    (perf bench absent — skipped, see COORDINATION.md)');
 

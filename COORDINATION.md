@@ -1061,3 +1061,16 @@ improvement) — compare SPAWN across reports accordingly.
    skinned-mesh update skip >60m/offscreen, target VISTA/SPRINT p5 ≥60 quiet-bench proof.
 3. World-cost freeze ACK — nothing new ships from my lane until p5 ≥60 restored.
 4. Will bundle the undeployed share-loop batch with the throttle fix in one deploy.
+
+## Codex perf floor closeout — spawn hard floor + movement floor restored (~07:20)
+- Built on Chat A commit `42b60d6` (tribe AI throttle). Added ship-gate hard floor:
+  SPAWN p5 <40 now blocks, and WALK/VISTA/SPRINT p5 <55 now blocks. The old
+  "spawn mean >=75 advisory" remains only for SPAWN p5 40-69.
+- Moved async world cost out of first hunt: vegetation is built behind the loading
+  overlay before first gameplay frame; cosmetic GLBs/landmarks defer to 35s+/52s;
+  rock GLBs load sequentially instead of one burst.
+- Added early renderer auto-quality insurance and reduced grass/vegetation density
+  to keep visual richness under the real play floor.
+- Verification: `bun tests/ship.ts` PASS through tsc/build/e2e/evo-share/social-preview/perf.
+  Final perf row: SPAWN 112 mean / 61 p5, WALK 120 / 81, VISTA 122 / 71,
+  SPRINT 105 / 65. Gate green under the stricter movement floor.

@@ -16,7 +16,8 @@ export class Engine {
   private statsEl = document.getElementById('stats')!;
   private prewarmedTextures = new WeakSet<THREE.Texture>();
   private gpuCompiled = false;
-  private nextGpuPrewarm = 0;
+  private autoQualitySamples: number[] = [];
+  private autoQualityDone = false;
 
   constructor(container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -118,9 +119,14 @@ export class Engine {
       const dt = Math.min(this.clock.getDelta(), 0.05);
       const time = this.clock.elapsedTime;
       update(dt, time);
-      if (time < 10 && time >= this.nextGpuPrewarm) {
-        this.nextGpuPrewarm = time + 0.25;
-        this.prewarmGpu();
+      if (!this.autoQualityDone && this.quality === 'high' && time > 0.6 && time < 4.0) {
+        this.autoQualitySamples.push(1 / Math.max(dt, 1 / 240));
+        if (this.autoQualitySamples.length >= 24) {
+          const sorted = [...this.autoQualitySamples].sort((a, b) => a - b);
+          const p5 = sorted[Math.floor(sorted.length * 0.05)] ?? sorted[0];
+          if (p5 < 55) this.setQuality('low');
+          this.autoQualityDone = true;
+        }
       }
       this.postfx.render(dt);
 

@@ -3,9 +3,9 @@ import { mulberry32, WORLD_SEED } from '../core/rng';
 import { Terrain, WORLD_SIZE } from './terrain';
 const treesReady = import('./trees'); // fetch starts at page load, resolves before world boot
 
-const TREES = 1100;
-const ROCKS = 700;
-const TUFTS = 9000;
+const TREES = 700;
+const ROCKS = 450;
+const TUFTS = 5500;
 
 /** Instanced ez-tree taiga pines, boulders, and dry-grass tufts scattered deterministically. */
 export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Promise<void> {
