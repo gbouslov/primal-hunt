@@ -3,6 +3,7 @@ import { mulberry32, WORLD_SEED } from '../core/rng';
 import type { Terrain } from '../world/terrain';
 import { encodeAnimal, type AnimalKind, type AnimalWire } from '../net/protocol';
 import { Deer, enterDeerFlee, stepDeer } from './deer';
+import { SnowHare } from './hare';
 import { Wolf, stepWolfPack, makeMeatChunk, type CarcassInfo, type PackCtx, type WolfSim } from './wolf';
 import { Scavengers } from './scavengers';
 import {
@@ -14,7 +15,7 @@ export type { FaunaThreat } from './quadruped';
 
 export type FaunaEvent =
   | { type: 'bite'; wolfId: number; targetId: string; dmg: number; x: number; z: number }
-  | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number }
+  | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number; small?: 'hare' }
   | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number }
   /** A wolf tore a chunk off an undefended carcass. carcass = session butcher key
    *  (mammoth member index | FAUNA_ID_OFFSET + fauna id); the orchestrator decrements
@@ -30,13 +31,17 @@ export interface FaunaSphere {
   zone: 'head' | 'body';
 }
 
-interface DeerMember extends Critter { deer: Deer }
+interface DeerMember extends Critter { deer: Deer | SnowHare; isHare?: boolean }
 interface WolfMember extends WolfSim { wolf: Wolf; meatChunk: THREE.Mesh }
 
 const WOLF_ID = 100; // global ids: deer 0..n-1, wolves 100..103
 const DEER_SPAWN = { x: -160, z: 110 }; // within a short walk of camp (discoverability)
+const HARE_SPAWNS = [
+  { x: 24, z: -12 }, { x: 36, z: -26 }, { x: 50, z: -42 }, { x: 58, z: -14 }, { x: 72, z: -36 },
+] as const;
 const DEN = { x: 80, z: 380 };
 const DEER_MS = 9; // flee speed, m/s at speed01 = 1
+const HARE_MS = 7.4; // fast enough to be funny, slow enough to hit
 const WOLF_MS = 9.8; // slightly faster — zigzag is the deer's equalizer
 const BITE_DMG = 12;
 const STEAL_RANGE = 120; // a carcass within this draws the pack to scavenge
@@ -71,6 +76,15 @@ export class Fauna {
       const deer = new Deer(i === 0 || rng() < 0.3); // at least one big-antlered male
       this.place(deer.group, x, z, yaw, scene);
       this.deerM.push({ ...makeCritter(x, z, yaw, 30, rng() * Math.PI * 2, 'GRAZE'), deer });
+    }
+    for (let i = 0; i < HARE_SPAWNS.length; i++) {
+      const p = HARE_SPAWNS[i];
+      const x = p.x + (rng() - 0.5) * 7;
+      const z = p.z + (rng() - 0.5) * 7;
+      const yaw = rng() * Math.PI * 2;
+      const deer = new SnowHare();
+      this.place(deer.group, x, z, yaw, scene);
+      this.deerM.push({ ...makeCritter(x, z, yaw, 1, rng() * Math.PI * 2, 'GRAZE'), deer, isHare: true });
     }
     for (let i = 0; i < 4; i++) {
       const a = rng() * Math.PI * 2;
@@ -121,7 +135,8 @@ export class Fauna {
     for (const m of this.deerM) {
       if (m.mode === 'DEAD') { carcassStep(m, m.deer.group, dt); continue; }
       sense(m, deerThreats);
-      stepDeer(m, dt, time, cx, cz, () => {});
+      if (m.isHare) stepHare(m, dt, time);
+      else stepDeer(m, dt, time, cx, cz, () => {});
     }
     for (const m of this.deerM) { // panic contagion: a runner spooks calm neighbours
       if (m.mode !== 'FLEE') continue;
@@ -134,10 +149,10 @@ export class Fauna {
     }
     for (const m of this.deerM) {
       if (m.mode === 'DEAD') continue;
-      separate(m, this.deerM, 5, 1.8);
+      separate(m, this.deerM, m.isHare ? 2.2 : 5, m.isHare ? 1.2 : 1.8);
       pushBounds(m);
       applySteer(m, dt);
-      moveCritter(m, m.deer.group, dt, this.terrain, DEER_MS);
+      moveCritter(m, m.deer.group, dt, this.terrain, m.isHare ? HARE_MS : DEER_MS, m.isHare ? 5 : 3);
       m.deer.update(dt, time, m.speed01, m.mode === 'ALERT' ? 1 : 0);
     }
 
@@ -271,7 +286,8 @@ export class Fauna {
       m.mode = 'DEAD';
       m.deadT = 0;
       m.speed01 = 0;
-      this.emit({ type: 'kill', id, kind: isDeer ? 'deer' : 'wolf', x: m.x, z: m.z });
+      this.emit({ type: 'kill', id, kind: isDeer ? 'deer' : 'wolf', x: m.x, z: m.z,
+        small: isDeer && this.deerM[id]?.isHare ? 'hare' : undefined });
     } else if (isDeer) enterDeerFlee(m);
     else { m.mode = 'FLEE'; m.modeT = 0; m.cd = 6; } // wounded wolf breaks off
     return m.hp;
@@ -279,6 +295,10 @@ export class Fauna {
 
   isDead(id: number): boolean {
     return this.byId(id)?.mode === 'DEAD';
+  }
+
+  isHare(id: number): boolean {
+    return !!this.deerM[id]?.isHare;
   }
 
   carcassPosition(id: number): THREE.Vector3 | null {
@@ -334,6 +354,14 @@ export class Fauna {
       const m = this.deerM[i];
       if (m.mode === 'DEAD') continue;
       const h = this.terrain.height(m.x, m.z);
+      if (m.isHare) {
+        out.push({ id: i, kind: 1, cx: m.x, cy: h + 0.34, cz: m.z, r: 0.32, zone: 'body' });
+        out.push({
+          id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 0.32, cy: h + 0.52,
+          cz: m.z + Math.cos(m.yaw) * 0.32, r: 0.18, zone: 'head',
+        });
+        continue;
+      }
       out.push({ id: i, kind: 1, cx: m.x, cy: h + 1.45, cz: m.z, r: 0.85, zone: 'body' });
       out.push({
         id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 2.2,
@@ -360,4 +388,25 @@ export class Fauna {
   private emit(e: FaunaEvent): void {
     this.cb?.(e);
   }
+}
+
+function stepHare(c: Critter, dt: number, time: number): void {
+  if (c.mode === 'DEAD') return;
+  c.modeT += dt;
+  c.dirX = 0; c.dirZ = 0; c.target01 = 0.08; c.turn = 5.5;
+  if (c.tdist < 58 || c.mode === 'FLEE') {
+    c.mode = 'FLEE';
+    const zig = 0.85 * Math.sin(time * 5.2 + c.phase * 8);
+    const a = Math.atan2(c.fleeX, c.fleeZ) + zig;
+    c.dirX = Math.sin(a);
+    c.dirZ = Math.cos(a);
+    c.target01 = 1;
+    c.cd = Math.max(c.cd - dt, c.tdist < 70 ? 2 : 0);
+    if (c.tdist > 85 && c.cd <= 0) c.mode = 'GRAZE';
+    return;
+  }
+  const w = c.yaw + 1.3 * Math.sin(time * 0.9 + c.phase);
+  c.dirX = Math.sin(w);
+  c.dirZ = Math.cos(w);
+  c.target01 = 0.12 + 0.08 * Math.sin(time * 0.7 + c.phase);
 }

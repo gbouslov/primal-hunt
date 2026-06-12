@@ -567,3 +567,14 @@ settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
 - Verification: `npm run build` PASS; `bun tests/e2e.ts` PASS 9/9 including new
   `evolution-headliner`; `bun tests/daily.ts` PASS 3/3; `npx tsc --noEmit` PASS.
   Ship gauntlet e2e expectation updated from 8 to 9.
+
+## C-LANDED F3 snow hares (Codex, 2026-06-12)
+- Added five snow hares on the camp-to-herd route: small white hopping prey, immediate
+  zigzag flee, 1 HP, small hit spheres, and existing deer-channel networking so no wire
+  protocol migration was needed.
+- Hare kills now read as `SNOW HARE POOF`, give a quick pickup chirp, and butcher for
+  +1 meat once; deer/wolf/mammoth yields remain unchanged. Host-side butcher validation
+  also grants +1 for guest hare carcass claims.
+- Verification: `npm run build` PASS; `bun tests/e2e.ts` PASS 10/10 including
+  `snow-hares` (`1hp prey=5/≥5 near-spawn=5/≥3`); `npx tsc --noEmit` PASS.
+  Ship gauntlet e2e expectation updated from 9 to 10.

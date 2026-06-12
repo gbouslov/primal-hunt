@@ -179,6 +179,7 @@ export class HostSync {
     }
     const id = carcass - FAUNA_ID_OFFSET;
     if (!this.fauna || !this.fauna.isDead(id)) return null;
+    if (this.fauna.isHare(id)) return { meat: 1, max: 1 };
     const w = this.fauna.state().find((a) => a[0] === id);
     return w ? CARCASS_YIELD[ANIMAL_KINDS[w[1]] ?? 'deer'] : null;
   }

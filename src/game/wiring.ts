@@ -32,6 +32,7 @@ const SNOWLINE_Y = 62; // terrain splat snow ramps 52-78m — cheap surface heur
 const STEP_RATE = 2.1; // step cadence per metre of ground speed
 // Fauna butcher yields (mammoth keeps session defaults: +6 meat, 3 butchers).
 const FAUNA_YIELD = {
+  hare: { meat: 1, max: 1 },
   deer: { meat: 3, max: 2 },
   wolf: { meat: 1, max: 1 },
 } as const;
@@ -161,8 +162,10 @@ export class GameWiring {
         this.d.guide.notify('damaged');
       }
     } else if (e.type === 'faunakill') {
-      hud.addKill(`${e.kind.toUpperCase()} FELLED`);
-      hud.toast(`${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
+      const hare = e.kind === 'deer' && this.d.fauna.isHare(e.animalId);
+      hud.addKill(hare ? 'SNOW HARE POOF' : `${e.kind.toUpperCase()} FELLED`);
+      hud.toast(hare ? '+1 MEAT ON THAT HARE — BUTCHER IT (E)' : `${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
+      if (hare) audio.play('pickup');
       session.noteKill(e.kind); // saga tally (deer/wolf)
     } else if (e.type === 'deerkill') {
       hud.addKill('WOLVES BROUGHT DOWN A DEER');
@@ -180,6 +183,7 @@ export class GameWiring {
   private carcassMax(key: number): number {
     if (key < FAUNA_ID_OFFSET) return 3; // mammoth
     const id = key - FAUNA_ID_OFFSET;
+    if (this.d.fauna.isHare(id)) return FAUNA_YIELD.hare.max;
     for (const w of this.d.fauna.state()) {
       if (w[0] === id) return w[1] === 1 ? FAUNA_YIELD.deer.max : FAUNA_YIELD.wolf.max;
     }
@@ -361,7 +365,7 @@ export class GameWiring {
       }
     }
     for (const w of fauna.state()) { // [id, kind, ...] — kind 1 = deer, 2 = wolf
-      const id = w[0], y = w[1] === 1 ? FAUNA_YIELD.deer : FAUNA_YIELD.wolf;
+      const id = w[0], y = fauna.isHare(id) ? FAUNA_YIELD.hare : w[1] === 1 ? FAUNA_YIELD.deer : FAUNA_YIELD.wolf;
       if (!fauna.isDead(id) || !session.canButcher(FAUNA_ID_OFFSET + id, y.max)) continue;
       const c = fauna.carcassPosition(id);
       if (c && inRange(c)) return { key: FAUNA_ID_OFFSET + id, meat: y.meat, max: y.max, pos: c };

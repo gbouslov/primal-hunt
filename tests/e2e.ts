@@ -19,11 +19,12 @@ async function main(): Promise<number> {
     const solo = await testBootAndSolo(browser); // tests 1–2 (returns world page or null)
     if (solo) {
       await testAnimals(solo); // 3
-      await testMovement(solo); // 4
-      await testThrow(solo); // 5
+      await testSnowHares(solo); // 4
+      await testMovement(solo); // 5
+      await testThrow(solo); // 6
       await solo.close();
     } else {
-      for (const n of ['animals', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
     await testEvolutionMode(browser); // 7 (cheap, before MP relay traffic)
     await testMultiplayer(browser); // 6 — FLAKY-tolerant, 2 retries
@@ -101,6 +102,14 @@ async function testAnimals(page: Page): Promise<void> {
   const ok = aliveM.length >= 6 && deer.length >= 8 && wolves.length >= 4 && campDist <= 400;
   record('animals', ok ? 'PASS' : 'FAIL',
     `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥8 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+}
+
+async function testSnowHares(page: Page): Promise<void> {
+  const fauna = await faunaState(page);
+  const oneHit = fauna.filter((a) => a.kind === 1 && a.hp > 0 && a.hp <= 1);
+  const near = oneHit.filter((a) => dist2d(a, CAMP) < 150);
+  record('snow-hares', oneHit.length >= 5 && near.length >= 3 ? 'PASS' : 'FAIL',
+    `1hp prey=${oneHit.length}/≥5 near-spawn=${near.length}/≥3`);
 }
 
 // ---- 4: movement + jump ----
