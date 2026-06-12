@@ -7,8 +7,66 @@ import { hairTint, skinTint } from './avatar-loader';
 // deformation for hide wraps). All construction happens in clone space, before
 // the rig is parented into the game — Object3D.attach() keeps transforms right.
 
-const HIDE = /Outfit_Top|Outfit_Bottom|Glasses/;
+// RPM bodies are HOLLOW under clothes — the Wolf3D_Body skin mesh has ZERO
+// geometry across the thigh/shin band (Y 0.3-0.7) and stops below the neck, so
+// the outfit meshes ARE the legs/torso surface. Hiding them punches holes
+// (floating boots, hollow thighs, neck gap). So we never hide clothing; we
+// re-skin Outfit_Top/Bottom as buckskin hide and Footwear as a leather wrap.
+const OUTFIT = /Outfit_Top|Outfit_Bottom/;
+const FOOTWEAR = /Outfit_Footwear/;
+const HIDE = /Glasses/; // only true accessories get culled
 const SKIN = /Wolf3D_Body|Wolf3D_Skin|Wolf3D_Head/;
+
+// Per-species hide palette: [base albedo, seam/stitch line]. Neanderthal hides
+// read darker + heavier (thicker pelts, more soot).
+const HIDE_TONE: Record<string, { base: string; seam: string; foot: string }> = {
+  sapiens: { base: '#8a6843', seam: '#523c25', foot: '#46341f' },
+  neanderthal: { base: '#6b4f33', seam: '#3a2917', foot: '#322516' },
+};
+
+const buckskinCache = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Mottled tan-brown buckskin: blotchy hide albedo with darker stitch seam lines.
+ * Cached per base+seam so both species share one canvas each. roughness 0.95.
+ */
+const buckskinTexture = (base: string, seam: string): THREE.CanvasTexture => {
+  const cacheKey = `${base}|${seam}`;
+  const hit = buckskinCache.get(cacheKey);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+  // mottling: soft overlapping blotches lighter + darker than base
+  const bc = new THREE.Color(base);
+  for (let i = 0; i < 260; i++) {
+    const lighten = Math.random() < 0.5;
+    const k = 0.78 + Math.random() * 0.34;
+    const col = bc.clone().multiplyScalar(lighten ? Math.min(1.3, k + 0.15) : k);
+    ctx.fillStyle = `rgba(${(col.r * 255) | 0},${(col.g * 255) | 0},${(col.b * 255) | 0},0.22)`;
+    const r = 6 + Math.random() * 26;
+    ctx.beginPath();
+    ctx.arc(Math.random() * 256, Math.random() * 256, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // stitch seams: a few dashed darker lines (hide panels sewn together)
+  ctx.strokeStyle = seam;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 6]);
+  for (const seg of [[40, 0, 64, 256], [200, 0, 176, 256], [0, 96, 256, 120]]) {
+    ctx.beginPath();
+    ctx.moveTo(seg[0], seg[1]);
+    ctx.lineTo(seg[2], seg[3]);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  buckskinCache.set(cacheKey, tex);
+  return tex;
+};
 
 let furTex: THREE.CanvasTexture | null = null;
 
@@ -105,17 +163,52 @@ const warpaintTexture = (kind: 'ochre' | 'ash'): THREE.CanvasTexture => {
   return new THREE.CanvasTexture(c);
 };
 
-/** Hide modern clothes, retint skin/hair/footwear. Clones materials per rig. */
+/**
+ * Caveman-ize the RPM rig by RE-SKINNING (never hiding) clothing meshes:
+ *  - Outfit_Top/Bottom -> buckskin hide (the body is hollow underneath them)
+ *  - Outfit_Footwear   -> dark leather wrap + subtle inward scale (kills the
+ *    modern-sneaker silhouette) so feet read as bound hide, not trainers
+ *  - skin/hair/eyes retinted as before
+ * Clones materials per rig so caching across instances stays safe.
+ */
 const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => {
   const skin = skinTint(a);
   const hair = hairTint(a);
+  const tone = HIDE_TONE[a.species] ?? HIDE_TONE.sapiens;
+  const buckskin = buckskinTexture(tone.base, tone.seam);
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const mat = mesh.material as THREE.MeshStandardMaterial;
     const name = `${mesh.name}|${mat?.name ?? ''}`;
     if (HIDE.test(name)) { mesh.visible = false; return; }
-    if (SKIN.test(name)) {
+    if (OUTFIT.test(name)) {
+      const m = mat.clone(); // hide garment — keeps the geometry, swaps the look
+      m.map = buckskin;
+      m.color.set('#ffffff'); // let the texture carry the tone, no double-tint
+      m.normalMap = null;
+      m.roughnessMap = null;
+      m.metalnessMap = null;
+      m.metalness = 0;
+      m.roughness = 0.95;
+      // sit behind the fur overlays so the procedural pelts win z-fights
+      m.polygonOffset = true;
+      m.polygonOffsetFactor = 1;
+      m.polygonOffsetUnits = 1;
+      mesh.material = m;
+    } else if (FOOTWEAR.test(name)) {
+      const m = mat.clone();
+      m.map = buckskin;
+      m.color.set(tone.foot);
+      m.normalMap = null;
+      m.roughnessMap = null;
+      m.metalnessMap = null;
+      m.metalness = 0;
+      m.roughness = 1;
+      mesh.material = m;
+      // shrink the shoe toward the foot center to soften the chunky sneaker form
+      mesh.scale.multiplyScalar(0.9);
+    } else if (SKIN.test(name)) {
       const m = mat.clone();
       m.color.multiply(skin);
       m.roughness = Math.min(1, m.roughness + 0.15);
@@ -127,12 +220,6 @@ const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => 
     } else if (/EyeLeft|EyeRight|Wolf3D_Eye/.test(name)) {
       const m = mat.clone(); // damp the bright sclera so eyes don't glow at night
       m.color.set('#b9b2a6');
-      mesh.material = m;
-    } else if (/Outfit_Footwear/.test(name)) {
-      const m = mat.clone(); // keep shoes (feet may be culled under them), as leather wraps
-      m.color.set('#4a3826');
-      m.map = null;
-      m.roughness = 1;
       mesh.material = m;
     }
   });
