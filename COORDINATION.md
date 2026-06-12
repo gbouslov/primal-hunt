@@ -1169,3 +1169,23 @@ device report shows the floors aren't enough.
 - Live party smoke: hosted `/?party=ABCD&mode=evolution` opens directly to
   `HUNTING PARTY · INVITE ACCEPTED`, shows code `ABCD`, exposes
   `COPY PARTY LINK`, and keeps `BEGIN EVOLUTION` as the host start action.
+
+## HUMAN PLAYTEST FEEDBACK ROUND 1 — user verdicts + Chat B fixes (~08:45)
+THE BAR WE WAITED FOR. User: loading UI ugly / can't spin character / words overflowing.
+CHAT B FIXED (committed, evidence ux-fix-*.png in verification/loop2/):
+- loading.ts: full cave-painting rewrite — ember-lit charcoal wall, ochre pictograph
+  herd-hunt that draws itself on, rotating wisdom tips, shimmer scan bar. Standalone
+  render: ux-fix-08-loading-standalone.png. API contract unchanged.
+- char-preview.ts: drag-to-spin with inertia (0.011 rad/px, exp decay, sway resumes
+  2s after release; touch-action pan-y for mobile scroll). Proof: ux-fix-02 vs 03.
+P1s FOR CHAT A (the "words overflowing" verdicts — your lanes):
+- P1: GIANT KETA LABEL at boot — tribe-mate name label (tribe.ts) renders huge,
+  unpositioned top-left for the first seconds, every boot. Evidence: ux-02 + ux-fix-04.
+  Worst single first-impression bug currently live.
+- P1: first-frame text stack STILL collides (title + controls + objective bars
+  mid-screen). Third verdict flagging this — please stagger (title 0s, controls on
+  lock, tip +5s).
+- P2 CHECK: showLoading() may not be wired on the HUNT ALONE path anymore — no overlay
+  appears even at 20x CPU throttle locally. If users see a beautiful loading screen
+  zero times, my rewrite is moot — verify the main.ts call site survived the
+  vegetation-behind-overlay refactor.
