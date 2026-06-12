@@ -10,6 +10,7 @@ import {
   applySteer, carcassStep, makeCritter, moveCritter, pushBounds, sense, separate,
   type Critter, type FaunaThreat,
 } from './quadruped';
+import { makeSnareVfx } from './snare-vfx';
 
 export type { FaunaThreat } from './quadruped';
 
@@ -31,8 +32,8 @@ export interface FaunaSphere {
   zone: 'head' | 'body';
 }
 
-interface DeerMember extends Critter { deer: Deer | SnowHare; isHare?: boolean }
-interface WolfMember extends WolfSim { wolf: Wolf; meatChunk: THREE.Mesh }
+interface DeerMember extends Critter { deer: Deer | SnowHare; snare: THREE.Group; isHare?: boolean }
+interface WolfMember extends WolfSim { wolf: Wolf; meatChunk: THREE.Mesh; snare: THREE.Group }
 
 const WOLF_ID = 100; // global ids: deer 0..n-1, wolves 100..103
 const DEER_SPAWN = { x: -160, z: 110 }; // within a short walk of camp (discoverability)
@@ -75,7 +76,9 @@ export class Fauna {
       const yaw = rng() * Math.PI * 2;
       const deer = new Deer(i === 0 || rng() < 0.3); // at least one big-antlered male
       this.place(deer.group, x, z, yaw, scene);
-      this.deerM.push({ ...makeCritter(x, z, yaw, 30, rng() * Math.PI * 2, 'GRAZE'), deer });
+      const snare = makeSnareVfx('deer');
+      deer.group.add(snare);
+      this.deerM.push({ ...makeCritter(x, z, yaw, 30, rng() * Math.PI * 2, 'GRAZE'), deer, snare });
     }
     for (let i = 0; i < HARE_SPAWNS.length; i++) {
       const p = HARE_SPAWNS[i];
@@ -84,7 +87,9 @@ export class Fauna {
       const yaw = rng() * Math.PI * 2;
       const deer = new SnowHare();
       this.place(deer.group, x, z, yaw, scene);
-      this.deerM.push({ ...makeCritter(x, z, yaw, 1, rng() * Math.PI * 2, 'GRAZE'), deer, isHare: true });
+      const snare = makeSnareVfx('hare');
+      deer.group.add(snare);
+      this.deerM.push({ ...makeCritter(x, z, yaw, 1, rng() * Math.PI * 2, 'GRAZE'), deer, snare, isHare: true });
     }
     for (let i = 0; i < 4; i++) {
       const a = rng() * Math.PI * 2;
@@ -95,10 +100,12 @@ export class Fauna {
       const meatChunk = makeMeatChunk();
       meatChunk.position.set(0, 0.62, 0.55); // gripped at the muzzle (+Z forward)
       wolf.group.add(meatChunk);
+      const snare = makeSnareVfx('wolf');
+      wolf.group.add(snare);
       this.wolfM.push({
         ...makeCritter(x, z, yaw, 25, rng() * Math.PI * 2, 'ROAM'),
         wolf, flank: (i % 2 === 0 ? 1 : -1) * (0.7 + rng() * 0.6), lungeCd: 2 + i, creep01: 0,
-        hasMeat: false, meatChunk,
+        hasMeat: false, meatChunk, snare,
       });
     }
   }
@@ -153,6 +160,7 @@ export class Fauna {
       pushBounds(m);
       applySteer(m, dt);
       moveCritter(m, m.deer.group, dt, this.terrain, m.isHare ? HARE_MS : DEER_MS, m.isHare ? 5 : 3);
+      this.updateSnare(m, time);
       m.deer.update(dt, time, m.speed01, m.mode === 'ALERT' ? 1 : 0);
     }
 
@@ -216,6 +224,7 @@ export class Fauna {
       pushBounds(m);
       applySteer(m, dt);
       moveCritter(m, m.wolf.group, dt, this.terrain, WOLF_MS, 3.5);
+      this.updateSnare(m, time);
       m.wolf.update(dt, time, m.speed01, m.creep01);
     }
   }
@@ -336,8 +345,9 @@ export class Fauna {
     const g = isDeer ? this.deerM[id].deer.group : this.wolfM[id - WOLF_ID].wolf.group;
     m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
     if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
+    m.entangleT = Math.max(0, m.entangleT - dt);
     g.position.set(x, this.terrain.height(x, z), z);
-    if (m.mode === 'DEAD') { carcassStep(m, g, dt); return; }
+    if (m.mode === 'DEAD') { carcassStep(m, g, dt); this.updateSnare(m, time); return; }
     const fx = Math.sin(yaw) * 1.4, fz = Math.cos(yaw) * 1.4;
     const rise = this.terrain.height(x + fx, z + fz) - this.terrain.height(x - fx, z - fz);
     const tp = THREE.MathUtils.clamp(-Math.atan2(rise, 2.8) * 0.6, -0.35, 0.35);
@@ -345,6 +355,7 @@ export class Fauna {
     g.rotation.set(m.pitch, yaw, 0);
     if (isDeer) this.deerM[id].deer.update(dt, time, m.speed01, 0);
     else this.wolfM[id - WOLF_ID].wolf.update(dt, time, m.speed01, 0);
+    this.updateSnare(m, time);
   }
 
   /** AnimalWire tuples — kind index 1 = deer, 2 = wolf (mammoth herd owns 0). */
@@ -397,6 +408,13 @@ export class Fauna {
 
   private byId(id: number): Critter | undefined {
     return id < WOLF_ID ? this.deerM[id] : this.wolfM[id - WOLF_ID];
+  }
+
+  private updateSnare(m: DeerMember | WolfMember | Critter, time: number): void {
+    const snare = (m as Partial<DeerMember & WolfMember>).snare;
+    if (!snare) return;
+    snare.visible = m.mode !== 'DEAD' && m.entangleT > 0;
+    if (snare.visible) snare.rotation.y = Math.sin(time * 10 + m.phase) * 0.1;
   }
 
   private emit(e: FaunaEvent): void {

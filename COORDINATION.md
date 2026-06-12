@@ -692,3 +692,12 @@ feedback into prioritized fixes within one iteration of receiving it.
   tests/e2e.ts` PASS 14/14 (`bolas-entangle` speed 0.26 <= 0.36); `bun
   tests/verify-hunt-arsenal.ts` PASS 47/47; regenerated
   `verification/hunt-arsenal/CONTACT-SHEET.png` plus bolas screenshots.
+
+## C-LANDED Bolas snare readability (Codex, 2026-06-12)
+- Added a lightweight shared snare VFX (`src/entities/snare-vfx.ts`) that parents
+  rope loops/cords under mammoths, deer, hares, and wolves, then toggles/wobbles
+  while `entangleT > 0`.
+- Guest throwers now locally predict the entangle visual immediately while still
+  reporting `effect:'bolas'` to the host for authoritative movement.
+- Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
+  tests/e2e.ts` PASS 14/14 after the VFX attachment path loaded in solo and party.

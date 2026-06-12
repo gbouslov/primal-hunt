@@ -9,6 +9,7 @@ import {
   createMember, enterCharge, enterFlee, fearVector, stepMode, type HerdEvent, type Member,
 } from './animal-state';
 import { IceTrap, type IceTrapEvent, type IceZone } from './ice-trap';
+import { makeSnareVfx } from './snare-vfx';
 
 /** A threat the herd flees. `fear01` (0..1) is its scariness — torch-bearer ~1.0,
  *  sprinting player ~0.6, walking ~0.3, crouched ~0.1. ABSENT = legacy behaviour
@@ -48,6 +49,7 @@ export class MammothHerd {
   private fur: FurMaterialSet;
   private puffs: FootfallPuffs;
   private vapor: BreathVapor;
+  private snares: THREE.Group[] = [];
   private camPos = new THREE.Vector3(0, 1.7, 8); // updated each frame via setCamera
   private breathTimers: number[] = [];
   private readonly _v = new THREE.Vector3();
@@ -73,6 +75,9 @@ export class MammothHerd {
       g.rotation.y = yaw;
       if (i > 0) g.scale.setScalar(0.9 + rng() * 0.12); // matriarch stays full-size
       scene.add(g);
+      const snare = makeSnareVfx('mammoth');
+      g.add(snare);
+      this.snares.push(snare);
       const idx = i;
       mammoth.onFootfall((f) => this.onFootfall(idx, f));
       this.members.push(createMember(mammoth, x, z, yaw, rng() * Math.PI * 2));
@@ -178,6 +183,7 @@ export class MammothHerd {
     for (let i = 0; i < ms.length; i++) {
       if (ms[i].mode !== 'DEAD') this.steerAndMove(ms[i], i, dt, time, cx, cz);
       else if (ms[i].mired) this.sinkDead(ms[i], i); // mired-killed carcass stays sunk
+      this.updateSnare(ms[i], i, time);
       this.breathe(ms[i], i, dt);
     }
     this.puffs.update(dt);
@@ -278,14 +284,15 @@ export class MammothHerd {
     if (!m) return;
     m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
     if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
+    m.entangleT = Math.max(0, m.entangleT - dt);
     const g = m.mammoth.group;
     g.position.set(x, this.terrain.height(x, z), z);
     // Guest-side MIRED derivation: a stopped mammoth sitting on a thick-ice zone is
     // (almost certainly) mired on the host. Re-derive the sunk+thrash visual with
     // zero new wire traffic — the wire stays the frozen 7-tuple.
     m.mired = m.mode !== 'DEAD' && speed01 < 0.05 && this.onThickIce(x, z);
-    if (m.mode === 'DEAD') { this.applyDead(m, dt); return; }
-    if (m.mired) { this.thrashMired(m, dt, time); this.breathe(m, i, dt); return; }
+    if (m.mode === 'DEAD') { this.applyDead(m, dt); this.updateSnare(m, i, time); return; }
+    if (m.mired) { this.thrashMired(m, dt, time); this.updateSnare(m, i, time); this.breathe(m, i, dt); return; }
     const fx = Math.sin(yaw) * 2.5, fz = Math.cos(yaw) * 2.5;
     const rise = this.terrain.height(x + fx, z + fz) - this.terrain.height(x - fx, z - fz);
     const tp = clamp(-Math.atan2(rise, 5) * 0.6, -0.3, 0.3);
@@ -293,8 +300,16 @@ export class MammothHerd {
     g.rotation.set(m.pitch, yaw, 0);
     this.applyPose(m);
     m.mammoth.update(dt, time, m.speed01);
+    this.updateSnare(m, i, time);
     this.breathe(m, i, dt);
     if (i === 0) { this.puffs.update(dt); this.vapor.update(dt); } // guest VFX tick (once/frame)
+  }
+
+  private updateSnare(m: Member, i: number, time: number): void {
+    const s = this.snares[i];
+    if (!s) return;
+    s.visible = m.mode !== 'DEAD' && m.entangleT > 0;
+    if (s.visible) s.rotation.y = Math.sin(time * 9 + m.wanderPhase) * 0.08;
   }
 
   private emit(type: HerdEvent['type'], i: number): void {

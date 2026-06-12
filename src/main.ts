@@ -234,6 +234,8 @@ function bootGame(
   const applyBolasHit = (animal: AnimalKind, idx: number, point: THREE.Vector3): void => {
     const dir = engine.camera.getWorldDirection(new THREE.Vector3());
     if (sync.guest) {
+      if (animal === 'mammoth') herd.entangle(idx, 3, { x: dir.x, z: dir.z });
+      else fauna.entangle(idx, 3, { x: dir.x, z: dir.z });
       sync.guest.reportHit(idx, 'body', { x: dir.x, z: dir.z }, 0, animal, 'bolas');
     } else if (animal === 'mammoth') {
       herd.entangle(idx, 3, { x: dir.x, z: dir.z });
