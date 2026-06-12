@@ -6,8 +6,10 @@ const SUN_AZIMUTH_DEG = 205; // fixed heading; full day-night arc comes later
 const SUN_ELEV_MIN_DEG = 8; // setTimeOfDay(0) — sun grazing the horizon
 const SUN_ELEV_MAX_DEG = 22; // setTimeOfDay(1) — high winter sun
 const SUN_ELEV_DEFAULT_DEG = 12; // low golden-hour sun → long shadows + amber key
+const BLUE_HOUR_ELEV_DEG = -3.5; // true dusk: sun below horizon so aurora/stars read
 const SUN_COLOR_HORIZON = new THREE.Color(0xffcf94); // 8°: deep warm amber (#ffd9a0 family)
 const SUN_COLOR_HIGH = new THREE.Color(0xfff3df); // 22°: warm near-white
+const BLUE_HOUR_SUN = new THREE.Color(0x86a8d8);
 // (lerp passes through the #ffd9a0 amber family at the 12° default — the canon key)
 const SUN_INTENSITY_HORIZON = 2.55;
 const SUN_INTENSITY_HIGH = 2.7; // brighter key so snow is luminous under ACES+1.08 exposure
@@ -18,6 +20,8 @@ const HEMI_SKY = 0xacc4e6; // cool steel-blue skylight (shadow fill is blue, per
 const HEMI_GROUND = 0x4a4636; // warm muted ground bounce
 const FOG_COLOR = 0x8fa6c4; // steel-blue haze — far band flattens to this silhouette tone
 const FOG_DENSITY = 0.00072; // far mountains read as a distinct blue-grey depth band
+const BLUE_HOUR_FOG = new THREE.Color(0x172844);
+const BLUE_HOUR_FOG_DENSITY = 0.00086;
 // rim light: a low DirectionalLight from BEHIND-LEFT of the sun, cool-tinted, so
 // living things + ridgelines catch a back/edge highlight that pops them off the bg.
 const RIM_COLOR = new THREE.Color(0xbcd2f2); // cool steel-blue rim (complements amber key)
@@ -38,6 +42,7 @@ export class SkySystem {
   private renderer?: THREE.WebGLRenderer;
   private envRT: THREE.WebGLRenderTarget | null = null;
   private aurora: Aurora | null = null;
+  private blueHour = false;
 
   constructor(scene: THREE.Scene, renderer?: THREE.WebGLRenderer) {
     this.scene = scene;
@@ -92,7 +97,18 @@ export class SkySystem {
    *  setSunDirection-style plumbing before this drives a full cycle. */
   setTimeOfDay(t01: number): void {
     const t = THREE.MathUtils.clamp(t01, 0, 1);
+    this.blueHour = false;
     this.applySun(THREE.MathUtils.lerp(SUN_ELEV_MIN_DEG, SUN_ELEV_MAX_DEG, t));
+    this.applyAtmosphereMood();
+    if (this.renderer) this.buildEnvironment();
+  }
+
+  /** Timed hunt spectacle: true dusk for aurora/stars, then restore golden hour. */
+  setBlueHour(on: boolean): void {
+    if (this.blueHour === on) return;
+    this.blueHour = on;
+    this.applySun(on ? BLUE_HOUR_ELEV_DEG : SUN_ELEV_DEFAULT_DEG);
+    this.applyAtmosphereMood();
     if (this.renderer) this.buildEnvironment();
   }
 
@@ -116,6 +132,40 @@ export class SkySystem {
       Math.PI / 2 - THREE.MathUtils.degToRad(elevDeg + 6),
       THREE.MathUtils.degToRad(SUN_AZIMUTH_DEG + 150),
     );
+  }
+
+  private applyAtmosphereMood(): void {
+    const u = this.sky.material.uniforms;
+    if (this.blueHour) {
+      u.turbidity.value = 2.1;
+      u.rayleigh.value = 3.6;
+      u.mieCoefficient.value = 0.0015;
+      this.sun.color.copy(BLUE_HOUR_SUN);
+      this.sun.intensity = 0.28;
+      this.rim.color.set(0x6f91c8);
+      this.rim.intensity = 0.36;
+      this.hemi.color.set(0x6887b8);
+      this.hemi.groundColor.set(0x141b25);
+      this.hemi.intensity = this.renderer ? 0.46 : 0.74;
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.copy(BLUE_HOUR_FOG);
+        this.scene.fog.density = BLUE_HOUR_FOG_DENSITY;
+      }
+      return;
+    }
+
+    u.turbidity.value = 4.0;
+    u.rayleigh.value = 2.1;
+    u.mieCoefficient.value = 0.004;
+    this.rim.color.copy(RIM_COLOR);
+    this.rim.intensity = RIM_INTENSITY;
+    this.hemi.color.set(HEMI_SKY);
+    this.hemi.groundColor.set(HEMI_GROUND);
+    this.hemi.intensity = this.renderer ? HEMI_WITH_ENV : HEMI_NO_ENV;
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.set(FOG_COLOR);
+      this.scene.fog.density = FOG_DENSITY;
+    }
   }
 
   /** PMREM-bake the Sky dome into scene.environment. The dome is reparented into a

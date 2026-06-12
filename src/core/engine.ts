@@ -68,6 +68,14 @@ export class Engine {
     this.postfx.setEvoMode(on);
   }
 
+  setSunDirection(dir: THREE.Vector3): void {
+    this.postfx.setSunDirection(dir);
+  }
+
+  setBlueHour(on: boolean): void {
+    this.postfx.setGodRaysEnabled(on ? false : this.quality === 'high');
+  }
+
   /**
    * Upload scene textures and compile shaders before the first visible frame.
    * Three.js otherwise lazily uploads maps on first draw, which shows up as

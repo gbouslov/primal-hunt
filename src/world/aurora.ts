@@ -338,6 +338,12 @@ export class AuroraSystem {
     this.uniforms.uTime.value += dt;
   }
 
+  setWonderMode(on: boolean): void {
+    this.uniforms.uIntensity.value = on ? Math.min(1, this.intensityVal * 1.65) : this.intensityVal;
+    this.starPoints.visible = this.enabled;
+    for (const r of this.ribbons) r.visible = this.enabled;
+  }
+
   dispose(): void {
     for (const r of this.ribbons) {
       r.geometry.dispose();

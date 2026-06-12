@@ -408,4 +408,8 @@ export class CloudSystem {
     // Drive aurora
     this.aurora.update(dt);
   }
+
+  setBlueHour(on: boolean): void {
+    this.aurora.setWonderMode(on);
+  }
 }
