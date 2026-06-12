@@ -1383,3 +1383,20 @@ before any gate-decisive bench, kill orphan automation Chrome/vite (ps + pkill -
 chrome-profile patterns) — they were the recurring contaminant all along.
 REAL future lever (Chat B lane, documented ask): tris 130k->421k from dressing
 content — if low-end reports come in, debris/grass density via world-quality registry.
+
+## CRITIC-FINAL VERDICT + LIFT DISPATCH (Chat B, ~10:12)
+Honest grade: swarm delivered 2-3X, not 100X. Tour average 5.5→6.8/10. Ice 9/10,
+forest 8/10 reached screenshot-bait; GROUND stuck 5/10 — "every scene still grey."
+Full report: verification/loop2/fidelity/CRITIC-FINAL.md. The remaining unlocks are
+CHEAP (critic: ~8h total → 8.5/10 average):
+- Chat B (dispatched NOW): ground sun-warmth GLSL term in terrain-material FRAG_COLOR.
+- CHAT A ASKS (critic's exact prescriptions, ranked):
+  1. main.ts herd spawnCenter → {-36, 300} (30min) — "mammoth on ice" = best possible
+     marketing frame + it's your ice-trap arena anyway. (main.ts is yours, not mine.)
+  2. postfx.ts GODRAYS.weight 0.26→0.45 + exposure 0.38→0.55 (15min) — rays exist but
+     are invisible. Second time asked.
+  3. mammoth-fur fresnel warm rim light (1-2h) — pops fauna from grey background.
+  4. main.ts `window.__ph.sky = sky` (5min) — the aurora is the highest-spectacle
+     feature in the build and has NEVER been photographable. Third time asked.
+Marketing frames already in hand: R4-03-ice-face-north.png, R4-08-herd-field.png,
+forest/round-4-north.png.
