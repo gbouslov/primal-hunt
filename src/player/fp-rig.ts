@@ -4,8 +4,11 @@ import { buildHeldVm, type WeaponKind } from './weapon-meshes';
 // Back-compat: spear.ts (legacy SpearSystem) + any stuck-in-animal visual import these here.
 export { buildSpearMesh, SPEAR_TIP_OFFSET } from './weapon-meshes';
 
-/** Pose states the weapon system drives; the rig only animates between them. */
-export type RigState = 'carry' | 'aim' | 'windup' | 'release' | 'empty' | 'recover' | 'switch' | 'reload';
+/** Pose states the weapon system drives; the rig only animates between them.
+ *  'swing'/'jab' are melee strike poses (club arc / spear thrust). */
+export type RigState =
+  | 'carry' | 'aim' | 'windup' | 'release' | 'empty' | 'recover' | 'switch' | 'reload'
+  | 'swing' | 'jab';
 
 const SWAY_MAX = 0.045; // m of hand drift from fast look turns
 const BOB_X = 0.012;
@@ -13,14 +16,22 @@ const BOB_Y = 0.014;
 const SPIN_RADIUS = 0.02; // m of circular hand motion while the sling whirls
 const OFFHAND_RATE = 8; // blend speed for the left arm sliding in/out of frame
 const OFFHAND_OUT = new THREE.Vector3(-0.55, -0.75, -0.45); // parked below the frame edge
+const NOCK_DRAW = 0.3; // bow-local +Z arrow slide at full draw (drawPhase 1)
+const FUR_BANDS = 4; // pelt bands per forearm — species look (hidden in hunt mode)
 
 /** Viewmodel scale per weapon — keeps every part < ~0.9m from the camera. */
-const VM_SCALE: Record<WeaponKind, number> = { spear: 0.38, atlatl: 0.42, sling: 0.55, rock: 0.85 };
+const VM_SCALE: Record<WeaponKind, number> = {
+  spear: 0.38, atlatl: 0.42, sling: 0.55, rock: 0.85,
+  sharpStone: 0.8, club: 0.5, throwingStick: 0.5, woodenSpear: 0.4,
+  heavySpear: 0.32, bow: 0.5, bareHands: 1,
+};
 
-/** Where the left hand settles for two-handed poses (atlatl nock, sling spin). */
+/** Where the left hand settles for two-handed poses (atlatl nock, sling spin, bow grip). */
 const OFFHAND_IN: Partial<Record<WeaponKind, THREE.Vector3>> = {
   atlatl: new THREE.Vector3(-0.26, -0.3, -0.44),
   sling: new THREE.Vector3(-0.3, -0.34, -0.46),
+  bow: new THREE.Vector3(-0.04, -0.26, -0.5),
+  heavySpear: new THREE.Vector3(-0.22, -0.32, -0.52),
 };
 
 // ---------- pose table (hand-group transform in camera space; -Z = forward) ----------
@@ -63,6 +74,8 @@ const BASE: Record<RigState, Pose> = {
   recover: pose([0.31, -0.3, -0.46], [0.85, -0.12, 0.1], true, 6, true),
   switch: pose([0.3, -0.72, -0.34], [1.35, -0.1, 0.2], true, 11, false), // lowered off-screen
   reload: pose([0.36, -0.58, -0.3], [1.1, -0.25, 0.25], true, 7, true), // crouch-pick a pebble
+  swing: pose([-0.04, -0.16, -0.52], [-0.5, -0.45, -0.5], true, 20, false), // whipped across the frame
+  jab: pose([0.24, -0.2, -0.68], [0.12, 0.02, 0], true, 24, false), // thrust out, snap back
 };
 
 /** Per-weapon pose overrides; anything missing falls back to BASE. */
@@ -85,7 +98,33 @@ const OVERRIDES: Partial<Record<WeaponKind, Partial<Record<RigState, Pose>>>> = 
     windup: pose([0.36, 0.05, -0.14], [0.5, 0.12, 0], true, 14, false),
     release: pose([0.16, -0.16, -0.62], [-0.2, -0.05, 0], false, 26, false),
   },
+  club: {
+    carry: pose([0.34, -0.24, -0.46], [1.05, -0.2, 0.15], true, 8, true), // rested on the shoulder
+    swing: pose([-0.08, -0.14, -0.5], [-0.55, -0.5, -0.55], true, 18, false),
+  },
+  throwingStick: {
+    windup: pose([0.38, -0.02, -0.2], [0.45, 0.35, 0.3], true, 12, false), // cocked across the body
+  },
+  heavySpear: {
+    aim: pose([0.3, -0.14, -0.44], [0.08, 0.05, 0], true, 10, false, true), // two-handed heft
+    windup: pose([0.36, 0.08, -0.12], [0.6, 0.15, 0], true, 7, false, true), // slow 0.7s shoulder
+  },
+  bow: {
+    carry: pose([0.18, -0.3, -0.5], [0.5, -0.3, 0.35], true, 8, true), // canted at the hip
+    aim: pose([0.02, -0.14, -0.5], [0.05, -0.14, 0.12], true, 12, false, true), // raised, off-hand on grip
+    windup: pose([0.03, -0.12, -0.48], [0.05, -0.12, 0.1], true, 10, false, true), // drawing
+    release: pose([0.04, -0.1, -0.5], [0, -0.1, 0.08], true, 22, false, true), // bow STAYS in hand
+    recover: pose([0.1, -0.2, -0.5], [0.25, -0.2, 0.2], true, 6, true, true),
+    empty: pose([0.18, -0.3, -0.5], [0.5, -0.3, 0.35], true, 8, true), // quiver dry, bow still held
+  },
 };
+
+/** Species-feel hook (EVOLUTION-MODE.md): pelt recedes + arms rescale as you climb rungs. */
+export interface SpeciesLook {
+  furCoverage: number; // 0..1 — forearm pelt bands shown (1 = full pelt, 0 = bare; hunt default 0)
+  armScale: number; // early rungs ~0.9, sapiens 1
+  skinTone: THREE.Color | number;
+}
 
 /**
  * First-person viewmodel: muscular tanned arms gripping the active weapon.
@@ -99,6 +138,9 @@ export class FPRig {
   private vms = new Map<WeaponKind, THREE.Group>();
   private skin = new THREE.MeshStandardMaterial({ color: 0xb08a64, roughness: 0.85 });
   private fur = new THREE.MeshStandardMaterial({ color: 0x5a4530, roughness: 1 });
+  private furBands: THREE.Mesh[] = [];
+  private armR: THREE.Group;
+  private armL: THREE.Group;
   private prevYaw = 0;
   private prevPitch = 0;
   private swayX = 0;
@@ -113,10 +155,11 @@ export class FPRig {
   ) {
     if (!camera.parent) scene.add(camera); // camera-children only render if the camera is in the graph
     camera.add(this.group);
-    this.hand.add(this.buildArm());
-    const leftArm = this.buildArm();
-    leftArm.scale.x = -1; // three flips frontFace on negative determinants — safe mirror
-    this.offHand.add(leftArm);
+    this.armR = this.buildArm();
+    this.hand.add(this.armR);
+    this.armL = this.buildArm();
+    this.armL.scale.x = -1; // three flips frontFace on negative determinants — safe mirror
+    this.offHand.add(this.armL);
     this.offHand.position.copy(OFFHAND_OUT);
     this.offHand.rotation.set(0.5, 0.25, -0.15);
     this.group.add(this.hand, this.offHand);
@@ -132,6 +175,16 @@ export class FPRig {
     this.skin.color.set(color);
   }
 
+  /** Evolution hook: pelt bands recede elbow-ward as furCoverage drops; arms rescale + re-tint. */
+  setSpeciesLook(look: SpeciesLook): void {
+    this.skin.color.set(look.skinTone);
+    const s = look.armScale;
+    this.armR.scale.set(s, s, s);
+    this.armL.scale.set(-s, s, s); // keep the mirror
+    const n = Math.round(THREE.MathUtils.clamp(look.furCoverage, 0, 1) * FUR_BANDS);
+    for (const b of this.furBands) b.visible = (b.userData.band as number) < n;
+  }
+
   /** Big readable arm: thick forearm, fur wrist-wrap, wide palm, two bent finger rows, thumb.
    *  No bicep mass — anything past z rel +0.3 crosses the 0.1m near plane in aim poses. */
   private buildArm(): THREE.Group {
@@ -139,6 +192,16 @@ export class FPRig {
     const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.068, 0.4, 10), this.skin);
     forearm.position.set(0.03, -0.12, 0.14);
     forearm.rotation.set(-0.95, 0, -0.2); // runs down-back toward an off-screen elbow
+    // Pelt bands ride the forearm (local +Y = wrist). band 0 = elbow-most = last to recede.
+    for (let i = 0; i < FUR_BANDS; i++) {
+      const r = 0.072 - i * 0.005;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(r - 0.008, r, 0.105, 9), this.fur);
+      band.position.y = -0.17 + i * 0.105;
+      band.visible = false; // hunt mode: bare arms + wrist wrap only
+      band.userData.band = i;
+      forearm.add(band);
+      this.furBands.push(band);
+    }
     const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.064, 0.1, 9), this.fur);
     wrap.position.set(0.012, -0.07, 0.07);
     wrap.rotation.set(-0.95, 0, -0.2); // fur band hugging the wrist
@@ -173,7 +236,7 @@ export class FPRig {
     g.scale.setScalar(VM_SCALE[weapon]);
     if (weapon === 'spear') g.position.set(0, 0.01, 0.02); // grip slightly behind shaft centre
     if (weapon === 'sling') g.position.set(0, 0.02, -0.01); // cord ends pinched in the fist
-    if (weapon === 'rock') g.position.set(0, 0.025, -0.015); // cupped in the palm
+    if (weapon === 'rock' || weapon === 'sharpStone') g.position.set(0, 0.025, -0.015); // cupped
     this.hand.add(g);
     this.setupVm(g);
     this.vms.set(weapon, g);
@@ -184,13 +247,20 @@ export class FPRig {
    * @param state  drive from WeaponSystem.rigState (or legacy SpearSystem.rigState)
    * @param bobPhase  walk-cycle phase (radians) advanced by the caller from groundSpeed
    * @param weapon  drive from WeaponSystem.currentWeapon (defaults to spear for legacy callers)
-   * @param spinPhase  drive from WeaponSystem.spinPhase — whirls the sling while winding up
+   * @param spinPhase  drive from WeaponSystem.spinPhase — sling whirl (radians) OR bow draw 0..1
    */
   update(dt: number, state: RigState, bobPhase: number, weapon: WeaponKind = 'spear', spinPhase = 0): void {
     const p = OVERRIDES[weapon]?.[state] ?? BASE[state];
     const held = this.vm(weapon);
     for (const [w, g] of this.vms) g.visible = w === weapon && p.held;
     held.rotation.x = weapon === 'sling' && spinPhase > 0 ? spinPhase : 0;
+    if (weapon === 'bow') {
+      const nock = held.getObjectByName('nock');
+      if (nock) {
+        nock.visible = state !== 'release' && state !== 'recover' && state !== 'empty';
+        nock.position.z = state === 'windup' ? spinPhase * NOCK_DRAW : 0; // arrow slides to the cheek
+      }
+    }
 
     // look-velocity sway: derive yaw/pitch rates from the camera quaternion
     this.euler.setFromQuaternion(this.camera.quaternion);
@@ -207,7 +277,7 @@ export class FPRig {
     this.target.copy(p.pos);
     this.target.x += this.swayX + (p.bob ? Math.sin(bobPhase) * BOB_X : 0);
     this.target.y += this.swayY - (p.bob ? (1 - Math.abs(Math.cos(bobPhase))) * BOB_Y : 0);
-    if (spinPhase > 0) {
+    if (weapon === 'sling' && spinPhase > 0) {
       // small circular hand motion synced to the whirl
       this.target.x += Math.sin(spinPhase) * SPIN_RADIUS;
       this.target.y += Math.cos(spinPhase) * SPIN_RADIUS;
@@ -222,7 +292,6 @@ export class FPRig {
     this.offHand.position.lerp(this.offTarget, 1 - Math.exp(-OFFHAND_RATE * dt));
   }
 }
-
 function wrapPi(a: number): number {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;

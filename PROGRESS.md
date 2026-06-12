@@ -77,6 +77,19 @@
    deer+wolf, P7 audio+polish, P8 verifier fleet + Vercel BSLV deploy.
 
 ## Evidence log
+- 2026-06-11 — evo-weapons DONE (uncommitted) — full evolution arsenal in WeaponSystem:
+  sharpStone/club/throwingStick(curving kylie)/woodenSpear+jab/heavySpear+jab/
+  BOW(LMB draw 0.3-1.1s → 18-46 m/s, drawPhase, arrows stick)/bareHands. Ballistics
+  extracted to src/player/projectiles.ts (gravity/curve/spin/power), melee arc strikes
+  src/player/melee.ts (injected meleeIntersect, strike at 45% of swing).
+  configure({allowed,current,ammoOverrides,accuracyErrorRad,throwSpeedMul}) +
+  FPRig.setSpeciesLook({furCoverage,armScale,skinTone}) (4 receding pelt bands/forearm).
+  Playtest fixes: LMB always acts (bash/punch/jab matrix — INTEGRATION-weapons.md
+  §evolution), craftsmanship pass (knapped flint via position-hash jitter, sinew
+  wraps, worn leather grips, knotted-pine grain maps on wood). Hunt main.ts surface
+  byte-identical; rigState adds 'swing'|'jab'; spinPhase doubles as bow draw for the
+  existing fpRig.update call. tsc + vite build clean, all player files <300 lines.
+  NOT browser-verified (needs verifier: FP poses, bash feel, draw arc, mesh look).
 - 2026-06-11 — env-atmosphere DONE (uncommitted) — clouds (src/world/clouds.ts: 8 fbm
   sprites 600-900m + cirrus veil), snow + gust haze (src/world/weather.ts: 4k GPU
   points, 60-120s fog-density pulse), god rays (postfx.ts: HDR sun disc +

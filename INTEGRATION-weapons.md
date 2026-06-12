@@ -123,6 +123,54 @@ the herd owns any stuck-in-animal visual and may return spear/dart ammo later vi
 - **`fpRig.setSkinTone(color: THREE.Color | number)`** — re-tints both arms (one shared
   skin material); the customization system calls this. Default `0xb08a64`.
 
+## §evolution — gun-game arsenal (EVOLUTION-MODE.md ladder)
+
+Seven additional weapons share the same core. All stats in `DEFS` (weapon-meshes.ts);
+`EVOLUTION_TIERS` maps rung 1..11 → WeaponKind (rung 11 = rock-only full circle).
+
+| Weapon | Attack | Numbers |
+| --- | --- | --- |
+| sharpStone | thrown rock variant, tumbles | 16 m/s, lob 0.25, 1s cd, unlimited |
+| club | LMB melee swing (no aim needed) | 0.45s swing, 2.2m, 70° arc |
+| throwingStick | thrown, curves left (kylie) | 22 m/s, lateral 5 m/s², spins |
+| woodenSpear | throw + aimed-LMB-tap jab | 24 m/s / jab 1.8m 0.35s, 3 carried |
+| heavySpear | slow heavy throw + jab | 20 m/s, 0.7s windup / jab 2.0m, 2 carried |
+| bow | hold LMB to draw (no RMB needed) | 0.3–1.1s draw → 18–46 m/s, arrows stick, 10 carried |
+| bareHands | LMB strike | 1.2m, 0.3s — rung-11 finisher |
+
+**Input matrix (LMB always does something — playtest directive):**
+
+| Held weapon | LMB unaimed | aim+LMB hold ≥ windup, release | aim+LMB tap < windup |
+| --- | --- | --- | --- |
+| club / bareHands | swing | swing | swing |
+| woodenSpear / heavySpear (ammo>0) | jab | THROW | jab |
+| spear/atlatl/sling/rock/sharpStone/throwingStick (ammo>0) | quick bash (1.5m, 0.3s) | THROW | cancel (unchanged) |
+| bow (arrows>0) | draws — release ≥0.3s fires | same (RMB optional) | cancel |
+| ANY weapon, ammo 0 | bare-hand punch | — | punch |
+
+Hunt main.ts is untouched: bash/punch animate via rigState `'swing' | 'jab'` and only
+deal damage once the mode wiring registers `setMeleeIntersect` (null in hunt = whiff).
+
+**New public surface (additive — hunt surface above is byte-identical):**
+
+- `weapons.configure({ allowed?, current?, ammoOverrides?, accuracyErrorRad?, throwSpeedMul? })`
+  — evolution rung swap: `configure({ allowed: ['bow'], current: 'bow', accuracyErrorRad: 0.02, throwSpeedMul: 0.95 })`.
+  Error cone + speed mul apply at launch (species feel). `ammoOverrides: { woodenSpear: Infinity }` also
+  disables walk-over pickup for that weapon (pool reads as full).
+- `weapons.setMeleeIntersect((origin, dir, range, arcRad) => MeleeHit | null)` — PvP/bot owner
+  implements an arc test (3-ray fan vs hit spheres recommended, melee.ts doc). Strikes land at
+  45% of swing; `onMeleeSwing(weapon)` fires at start, `onMeleeHit(targetId, point, weapon)` on contact.
+- `weapons.drawPhase` 0..1 (bow), `weapons.meleePhase` 0..1, `weapons.rigState` may now be `'swing' | 'jab'`.
+- `weapons.spinPhase` doubles as bow drawPhase while drawing — the unchanged
+  `fpRig.update(dt, rigState, bob, weapon, spinPhase)` call animates the nocked-arrow slide for free.
+- `onHitAny(targetId, zone, point, kind, power)` fires for EVERY projectile (evolution damage
+  path; `power` = bow draw 0..1, 1 otherwise). Legacy `onHit` still fires only for the 4 hunt kinds.
+- `fpRig.setSpeciesLook({ furCoverage, armScale, skinTone })` — 4 pelt bands per forearm recede
+  elbow-ward as furCoverage drops 1→0 (hunt default 0 = bare + wrist wrap), arms rescale, skin re-tints.
+- Craftsmanship pass (playtest directive): knapped-flint vertex jitter (`knap`), criss-cross sinew
+  lashings (`sinewWrap`), worn leather grips, knotted-pine grain diff+rough maps on wood
+  (public/assets/textures/knotted_pine_bark, tinted twice for tone variation).
+
 ## Tunables
 
 | Const | Where | Value | Meaning |

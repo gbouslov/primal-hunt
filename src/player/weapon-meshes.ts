@@ -1,36 +1,63 @@
 import * as THREE from 'three';
+import {
+  buildArrowMesh, buildBareHandsVm, buildBowVm, buildClubVm, buildHeavySpearMesh,
+  buildSharpStoneMesh, buildStickMesh, buildWoodenSpearMesh, knap, sinewWrap,
+} from './weapon-meshes-evo';
 
 // Shared weapon data (kinds, defs, contracts) + procedural meshes. WeaponSystem re-exports the API parts.
 
-/** Weapons the player can equip (Digit1..Digit4). */
-export type WeaponKind = 'spear' | 'atlatl' | 'sling' | 'rock';
-/** What actually flies. Damage tables in main.ts key off this + zone. */
+/** Weapons the player can equip. Hunt mode: Digit1..4 = SLOTS. Evolution mode adds 7 more. */
+export type WeaponKind =
+  | 'spear' | 'atlatl' | 'sling' | 'rock'
+  | 'sharpStone' | 'club' | 'throwingStick' | 'woodenSpear' | 'heavySpear' | 'bow' | 'bareHands';
+
+/** Legacy hunt projectiles. main.ts's DAMAGE table is exhaustive over this union — DO NOT widen. */
 export type ProjectileKind = 'spear' | 'dart' | 'stone' | 'rock';
+/** Evolution-mode projectiles. `onHitAny` delivers the full AnyProjectileKind union. */
+export type EvoProjectileKind = 'sharpStone' | 'stick' | 'woodenSpear' | 'heavySpear' | 'arrow';
+export type AnyProjectileKind = ProjectileKind | EvoProjectileKind;
 
 /** Metres from a projectile group's origin to its tip along local -Z. */
 export const SPEAR_TIP_OFFSET = 1.3;
 export const DART_TIP_OFFSET = 0.82;
-export const TIP_OFFSET: Record<ProjectileKind, number> = {
-  spear: SPEAR_TIP_OFFSET,
-  dart: DART_TIP_OFFSET,
-  stone: 0.035,
-  rock: 0.09,
+export const TIP_OFFSET: Record<AnyProjectileKind, number> = {
+  spear: SPEAR_TIP_OFFSET, dart: DART_TIP_OFFSET, stone: 0.035, rock: 0.09,
+  sharpStone: 0.1, stick: 0.05, woodenSpear: 1.12, heavySpear: 1.55, arrow: 0.43,
 };
 
-/** Digit1..Digit4 slot order. */
+/** Digit1..Digit4 slot order (hunt mode default; evolution overrides via configure()). */
 export const SLOTS: WeaponKind[] = ['spear', 'atlatl', 'sling', 'rock'];
 /** Projectiles that stick into terrain + are retrievable (vs despawn-on-impact). */
-export const PROJ_STICKS: Record<ProjectileKind, boolean> = { spear: true, dart: true, stone: false, rock: false };
+export const PROJ_STICKS: Record<AnyProjectileKind, boolean> = {
+  spear: true, dart: true, stone: false, rock: false,
+  sharpStone: false, stick: false, woodenSpear: true, heavySpear: true, arrow: true,
+};
 /** Which weapon's ammo pool a retrievable projectile returns to. */
-export const AMMO_WEAPON: Partial<Record<ProjectileKind, WeaponKind>> = { spear: 'spear', dart: 'atlatl' };
+export const AMMO_WEAPON: Partial<Record<AnyProjectileKind, WeaponKind>> = {
+  spear: 'spear', dart: 'atlatl', woodenSpear: 'woodenSpear', heavySpear: 'heavySpear', arrow: 'bow',
+};
+
+/** Short-range arc strike (club swing / spear jab / bare fist). Tested via MeleeIntersectFn. */
+export interface MeleeDef {
+  range: number; // m from the eye along the view dir
+  arcRad: number; // full horizontal arc centred on the view dir, radians
+  swingS: number; // total swing time; the strike lands at STRIKE_FRAC (melee.ts)
+  pose: 'swing' | 'jab'; // rig anim family
+}
 
 export interface WeaponDef {
-  projectile: ProjectileKind;
-  speed: number; // m/s
-  windupS: number; // min LMB hold (while aiming) before release fires; shorter hold = cancel
-  cooldownS: number; // post-throw lockout (sling = pebble reload, rock = re-grab)
-  maxCarry: number; // Infinity = unlimited ammo
+  projectile: AnyProjectileKind | null; // null = pure melee (club, bare hands)
+  speed: number; // m/s (bow ignores this — see draw)
+  windupS: number; // min LMB hold (while aiming) before release fires; shorter hold = cancel/jab
+  cooldownS: number; // post-attack lockout
+  maxCarry: number; // Infinity = unlimited ammo (also the spawn ammo when finite)
   lobUp: number; // added to dir.y before normalize — rock gets a lob
+  gravity?: number; // m/s² override (arrow flies flatter at 10; default GRAVITY 16)
+  spinRad?: number; // visual spin rad/s while airborne (sharp stone tumble, kylie rotor)
+  curveAccel?: number; // lateral m/s² — throwing stick curves left in flight
+  draw?: { minS: number; maxS: number; minSpeed: number; maxSpeed: number }; // bow draw ramp
+  melee?: MeleeDef; // LMB strike, no aim needed (club, bare hands)
+  jab?: MeleeDef; // RMB-hold + LMB tap released before windupS (wooden/heavy spear)
 }
 
 export const DEFS: Record<WeaponKind, WeaponDef> = {
@@ -38,7 +65,36 @@ export const DEFS: Record<WeaponKind, WeaponDef> = {
   atlatl: { projectile: 'dart', speed: 38, windupS: 0.5, cooldownS: 0, maxCarry: 4, lobUp: 0 },
   sling: { projectile: 'stone', speed: 30, windupS: 0.8, cooldownS: 2.2, maxCarry: Infinity, lobUp: 0 },
   rock: { projectile: 'rock', speed: 14, windupS: 0, cooldownS: 1, maxCarry: Infinity, lobUp: 0.35 },
+  sharpStone: { projectile: 'sharpStone', speed: 16, windupS: 0, cooldownS: 1, maxCarry: Infinity, lobUp: 0.25, spinRad: 9 },
+  club: {
+    projectile: null, speed: 0, windupS: 0, cooldownS: 0.25, maxCarry: Infinity, lobUp: 0,
+    melee: { range: 2.2, arcRad: (70 * Math.PI) / 180, swingS: 0.45, pose: 'swing' },
+  },
+  throwingStick: { projectile: 'stick', speed: 22, windupS: 0.2, cooldownS: 0.9, maxCarry: Infinity, lobUp: 0.1, spinRad: 14, curveAccel: 5 },
+  woodenSpear: {
+    projectile: 'woodenSpear', speed: 24, windupS: 0.3, cooldownS: 0.3, maxCarry: 3, lobUp: 0,
+    jab: { range: 1.8, arcRad: 0.5, swingS: 0.35, pose: 'jab' },
+  },
+  heavySpear: {
+    projectile: 'heavySpear', speed: 20, windupS: 0.7, cooldownS: 0.6, maxCarry: 2, lobUp: 0,
+    jab: { range: 2.0, arcRad: 0.5, swingS: 0.4, pose: 'jab' },
+  },
+  bow: {
+    projectile: 'arrow', speed: 46, windupS: 0.3, cooldownS: 0.4, maxCarry: 10, lobUp: 0,
+    gravity: 10, draw: { minS: 0.3, maxS: 1.1, minSpeed: 18, maxSpeed: 46 },
+  },
+  bareHands: {
+    projectile: null, speed: 0, windupS: 0, cooldownS: 0.15, maxCarry: Infinity, lobUp: 0,
+    melee: { range: 1.2, arcRad: 0.9, swingS: 0.3, pose: 'swing' },
+  },
 };
+
+/** Rung 1..11 → WeaponKind (EVOLUTION-MODE.md ladder). Rung 11 is rock-only full circle —
+ *  evolution wiring should configure({ allowed: ['rock', 'bareHands'] }) on the final rung. */
+export const EVOLUTION_TIERS: WeaponKind[] = [
+  'rock', 'sharpStone', 'club', 'sling', 'throwingStick', 'woodenSpear',
+  'spear', 'heavySpear', 'atlatl', 'bow', 'rock',
+];
 
 /** Result the herd/orchestrator returns from an intersect query (same shape as SpearHit). */
 export interface WeaponHit {
@@ -52,57 +108,63 @@ export interface WeaponHit {
 export type IntersectFn = (from: THREE.Vector3, to: THREE.Vector3) => WeaponHit | null;
 
 export interface WeaponCallbacks {
-  onThrow?(kind: ProjectileKind, remaining: number): void;
-  onStick?(point: THREE.Vector3, kind: ProjectileKind, remaining: number): void;
-  /** Damage VALUES live in main.ts, keyed by kind + zone. Stones always report zone 'body' (blunt). */
+  onThrow?(kind: AnyProjectileKind, remaining: number): void;
+  onStick?(point: THREE.Vector3, kind: AnyProjectileKind, remaining: number): void;
+  /** Hunt path — fires ONLY for the four legacy kinds (main.ts DAMAGE indexes by this).
+   *  Damage VALUES live in main.ts, keyed by kind + zone. Stones report zone 'body' (blunt). */
   onHit?(targetId: string, zone: 'head' | 'body', point: THREE.Vector3, kind: ProjectileKind): void;
-  onPickup?(kind: ProjectileKind, carried: number): void;
+  /** Fires for EVERY projectile hit incl. evolution kinds. power = bow draw01 (1 otherwise). */
+  onHitAny?(targetId: string, zone: 'head' | 'body', point: THREE.Vector3, kind: AnyProjectileKind, power: number): void;
+  onPickup?(kind: AnyProjectileKind, carried: number): void;
   onSwitch?(kind: WeaponKind): void;
-  /** Stones/rocks despawn on impact — small dust puff hook. */
-  onDust?(point: THREE.Vector3, kind: 'stone' | 'rock'): void;
+  /** Non-sticking projectiles despawn on terrain — small dust puff hook. */
+  onDust?(point: THREE.Vector3, kind: AnyProjectileKind): void;
   /** Rock landed — loud event for future aggro/distraction mechanics. */
   onDistract?(point: THREE.Vector3): void;
+  /** Melee swing started (whoosh cue — club/jab/fist). */
+  onMeleeSwing?(weapon: WeaponKind): void;
+  /** Melee strike connected (meleeIntersect returned a target). Damage in mode wiring. */
+  onMeleeHit?(targetId: string, point: THREE.Vector3, weapon: WeaponKind): void;
 }
 
 export interface WeaponOptions {
   isAimKeyDown?: () => boolean; // e.g. () => input.down('KeyF')
   isActive?: () => boolean; // e.g. () => input.locked — gates mouse input
-  isKeyDown?: (code: string) => boolean; // polled with 'Digit1'..'Digit4' for weapon switch
+  isKeyDown?: (code: string) => boolean; // polled with 'Digit1'.. for weapon switch
 }
 
 // ---------- shared assets (viewmodels + every projectile reuse these; never disposed) ----------
 
+type Geo = THREE.BufferGeometry;
+type Mat = THREE.MeshStandardMaterial;
 interface Assets {
-  spearShaft: THREE.BufferGeometry;
-  spearHead: THREE.BufferGeometry;
-  lash: THREE.BufferGeometry;
-  dartShaft: THREE.BufferGeometry;
-  dartHead: THREE.BufferGeometry;
-  fletch: THREE.BufferGeometry;
-  board: THREE.BufferGeometry;
-  spur: THREE.BufferGeometry;
-  cord: THREE.BufferGeometry;
-  pouch: THREE.BufferGeometry;
-  stone: THREE.BufferGeometry;
-  rock: THREE.BufferGeometry;
-  wood: THREE.MeshStandardMaterial;
-  pale: THREE.MeshStandardMaterial;
-  flint: THREE.MeshStandardMaterial;
-  leather: THREE.MeshStandardMaterial;
-  granite: THREE.MeshStandardMaterial;
+  spearShaft: Geo; spearHead: Geo; lash: Geo; dartShaft: Geo; dartHead: Geo; fletch: Geo;
+  board: Geo; spur: Geo; cord: Geo; pouch: Geo; stone: Geo; rock: Geo;
+  wood: Mat; pale: Mat; flint: Mat; leather: Mat; granite: Mat;
 }
 
 let assets: Assets | null = null;
 
+/** Wood grain: knotted-pine diff+rough maps (CC0, public/assets) tinted per material. */
+function grainTex(file: string, srgb: boolean): THREE.Texture {
+  const t = new THREE.TextureLoader().load(`/assets/textures/knotted_pine_bark/${file}`);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(0.35, 0.7); // stretched along the shaft = grain, not bark chips
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 function a(): Assets {
   if (assets) return assets;
+  const map = grainTex('knotted_pine_bark_diff_2k.jpg', true);
+  const roughnessMap = grainTex('knotted_pine_bark_rough_2k.jpg', false);
   const spearShaft = new THREE.CylinderGeometry(0.016, 0.022, 2.1, 7);
   spearShaft.rotateX(-Math.PI / 2); // +Y (thin end) -> -Z, toward the tip
-  const spearHead = new THREE.OctahedronGeometry(0.09);
+  const spearHead = knap(new THREE.OctahedronGeometry(0.09, 1), 0.014);
   spearHead.scale(0.55, 0.2, 1.7); // knapped blade: wide-ish, flat, long
   const dartShaft = new THREE.CylinderGeometry(0.009, 0.012, 1.5, 6);
   dartShaft.rotateX(-Math.PI / 2);
-  const dartHead = new THREE.OctahedronGeometry(0.055);
+  const dartHead = knap(new THREE.OctahedronGeometry(0.055, 1), 0.008);
   dartHead.scale(0.5, 0.18, 1.6);
   assets = {
     spearShaft,
@@ -115,21 +177,26 @@ function a(): Assets {
     spur: new THREE.BoxGeometry(0.018, 0.034, 0.045),
     cord: new THREE.CylinderGeometry(0.0045, 0.0045, 0.5, 4),
     pouch: new THREE.SphereGeometry(0.05, 7, 5).scale(1, 0.45, 1.4),
-    stone: new THREE.IcosahedronGeometry(0.035, 0),
-    rock: new THREE.DodecahedronGeometry(0.09, 0),
-    wood: new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.9 }),
-    pale: new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 0.85 }),
-    flint: new THREE.MeshStandardMaterial({ color: 0x8d8a82, roughness: 0.7, flatShading: true }),
+    stone: knap(new THREE.IcosahedronGeometry(0.035, 1), 0.006), // river-worn, not gem-cut
+    rock: knap(new THREE.DodecahedronGeometry(0.09, 1), 0.016),
+    // grain map tinted two ways = tone variation between shafts; flint roughness tightened
+    wood: new THREE.MeshStandardMaterial({ color: 0x9b7a52, roughness: 1, map, roughnessMap }),
+    pale: new THREE.MeshStandardMaterial({ color: 0xc4a36e, roughness: 0.9, map, roughnessMap }),
+    flint: new THREE.MeshStandardMaterial({ color: 0x8d8a82, roughness: 0.55, flatShading: true }),
     leather: new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 1 }),
     granite: new THREE.MeshStandardMaterial({ color: 0x7d776c, roughness: 0.95, flatShading: true }),
   };
   return assets;
 }
 
-function shadowed(g: THREE.Group): THREE.Group {
-  g.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = true;
-  });
+/** Shared material singletons for weapon-meshes-evo.ts — never disposed. */
+export function weaponMats(): Pick<Assets, 'wood' | 'pale' | 'flint' | 'leather' | 'granite'> {
+  const x = a();
+  return { wood: x.wood, pale: x.pale, flint: x.flint, leather: x.leather, granite: x.granite };
+}
+
+export function shadowed(g: THREE.Group): THREE.Group {
+  g.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
   return g;
 }
 
@@ -141,11 +208,10 @@ export function buildSpearMesh(): THREE.Group {
   const shaft = new THREE.Mesh(a().spearShaft, a().wood);
   const head = new THREE.Mesh(a().spearHead, a().flint);
   head.position.z = -1.15; // blade half-length 0.153 -> tip lands at -1.30
-  const lashA = new THREE.Mesh(a().lash, a().leather);
-  lashA.position.z = -1.02;
-  const lashB = new THREE.Mesh(a().lash, a().leather);
-  lashB.position.z = -0.95;
-  g.add(shaft, head, lashA, lashB);
+  const grip = new THREE.Mesh(a().lash, a().leather); // worn leather wrap at the balance point
+  grip.position.z = 0.05;
+  grip.scale.setScalar(1.15);
+  g.add(shaft, head, grip, sinewWrap(-0.96, 4)); // sinew binds blade to shaft
   return shadowed(g);
 }
 
@@ -155,6 +221,7 @@ export function buildDartMesh(): THREE.Group {
   const shaft = new THREE.Mesh(a().dartShaft, a().pale);
   const head = new THREE.Mesh(a().dartHead, a().flint);
   head.position.z = -0.73; // half-length 0.088 -> tip ~ -0.82
+  g.add(sinewWrap(-0.64, 2, 0.55)); // point binding
   const vaneA = new THREE.Mesh(a().fletch, a().leather);
   vaneA.position.set(0, 0, 0.66);
   vaneA.rotation.z = 0.7;
@@ -179,12 +246,13 @@ export function buildRockMesh(): THREE.Group {
   return shadowed(g);
 }
 
-export function buildProjectileMesh(kind: ProjectileKind): THREE.Group {
-  if (kind === 'spear') return buildSpearMesh();
-  if (kind === 'dart') return buildDartMesh();
-  if (kind === 'stone') return buildStoneMesh();
-  return buildRockMesh();
-}
+const PROJ_BUILD: Record<AnyProjectileKind, () => THREE.Group> = {
+  spear: buildSpearMesh, dart: buildDartMesh, stone: buildStoneMesh, rock: buildRockMesh,
+  sharpStone: buildSharpStoneMesh, stick: buildStickMesh, woodenSpear: buildWoodenSpearMesh,
+  heavySpear: buildHeavySpearMesh, arrow: buildArrowMesh,
+};
+
+export function buildProjectileMesh(kind: AnyProjectileKind): THREE.Group { return PROJ_BUILD[kind](); }
 
 // ---------- held viewmodels (camera-space; FPRig scales + poses them) ----------
 
@@ -219,10 +287,12 @@ function buildSlingVm(): THREE.Group {
   return g;
 }
 
+const HELD_BUILD: Record<WeaponKind, () => THREE.Group> = {
+  spear: buildSpearMesh, atlatl: buildAtlatlVm, sling: buildSlingVm, rock: buildRockMesh,
+  sharpStone: buildSharpStoneMesh, club: buildClubVm, throwingStick: buildStickMesh,
+  woodenSpear: buildWoodenSpearMesh, heavySpear: buildHeavySpearMesh,
+  bow: buildBowVm, bareHands: buildBareHandsVm,
+};
+
 /** Held mesh for a weapon slot (built once per FPRig, kept and toggled). */
-export function buildHeldVm(weapon: WeaponKind): THREE.Group {
-  if (weapon === 'spear') return buildSpearMesh();
-  if (weapon === 'atlatl') return buildAtlatlVm();
-  if (weapon === 'sling') return buildSlingVm();
-  return buildRockMesh();
-}
+export function buildHeldVm(weapon: WeaponKind): THREE.Group { return HELD_BUILD[weapon](); }
