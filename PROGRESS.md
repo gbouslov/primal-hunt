@@ -105,6 +105,14 @@
 
 ## Human flags
 (none)
+- 2026-06-11 — species feel DONE — PlayerControls.applySpeciesProfile (0.8s eased
+  eye/speed/jump/lope-bob+sway/stoop/FOV — the ease IS the visible evolve growth;
+  hunt mode untouched via identity default), buildProfileFromRung (species-profile.ts),
+  EvolveFX edge-glow pulses (evolve-fx.ts, z 880), GameAudio.grunt(formant01 ape→human)
+  + evolveSting/demoteSting (audio-synth recipes). tsc clean for owned files (remaining
+  errors = weapons agent's fp-rig/weapons WIP). Wiring recipe: INTEGRATION-feel.md
+  (evo 'evolve'/'demote' → profile+fx+sting; grunt hooks on jump/throw/hurt —
+  onJump now fires from controls; throw/hurt grunt call sites are integrator-owned).
 - 2026-06-11 — realistic avatars DONE — RealisticAvatar (src/entities/realistic-avatar.ts
   + avatar-loader.ts + garments.ts), API-identical to Caveman (drop-in; extra .ready
   promise). 3 salvaged authentic RPM bodies + 6 anim-library clips (9.6 MB,
@@ -116,3 +124,11 @@
   verification/avatar/lineup-idle.png + lineup-run.png. Swap instructions:
   INTEGRATION-avatar.md (char-preview auto-probes in dev; prod needs setAvatarCtor;
   remote-avatar.ts swap is integrator-owned).
+- 2026-06-11 — terrain realism pass DONE — height-based splat blending + dual-tint
+  macro variation (terrain-material.ts), 2 frozen lakes w/ crack/snow/depth ice shader
+  + sky envMap (water.ts), ~790 instanced props: logs/branches/boulders/outcrops/
+  bones/ribcages/antlers (debris.ts), home camp at spawn: fire ring + flicker light,
+  2 hide tents, meat rack (camp.ts). Preview /world2.html?view=… (src/dev/world2-demo.ts,
+  keys 1-4). 120 fps @1280x800, zero console errors, tsc clean (own files). Evidence:
+  verification/p1/terrain2-{spawn,river,debris,camp}.png. main.ts wiring NOT applied —
+  exact lines in INTEGRATION-terrain.md (integrator-owned).

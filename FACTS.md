@@ -40,6 +40,10 @@
   2026-01-31; all *.readyplayer.me domains NXDOMAIN). Avatar GLBs must be salvaged from
   GitHub; ONLY unprocessed CDN exports animate correctly (authenticity tell: Hips rest
   rotation non-identity). Re-posed GLBs (infosia Tpose, animation-library *_TPose) fold up.
+- 2026-06-11: water.ts hardcoded ice-sheet basins verified in-browser against the
+  FROZEN Terrain.height(): floor at {-36,322} = -0.35 (< level 0.43), floor at
+  {294,46} = 4.26 (< level 4.68). Safe only because height() is deterministic and
+  frozen — re-verify if WORLD_SEED or height() ever changes.
 - 2026-06-11: RPM animation-library clips (github.com/readyplayerme/animation-library)
   bind to RPM bodies by bone name, no retarget; Hips position track carries root motion —
   strip .position tracks for in-place play. License: free commercial use WITH RPM avatars

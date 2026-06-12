@@ -10,6 +10,8 @@ const MACRO_NORM = 1.8; // vertex-color normalizer (palette mid-gray ≈ 0.5)
 const NORMAL_SCALE = 1.35; // normal map strength — tuned up for 14° sun
 const ANISOTROPY = 8;
 const DUAL_SCALE_NORMALS = true; // false → 16 samples/fragment instead of 20
+const MACRO_VAR_FREQ = 0.013; // 1/m — per-layer two-tint variation (~75 m patches)
+const BLEND_DELTA = 0.2; // height-blend transition width (lower = sharper edges)
 
 const ROOT = '/assets/textures';
 const loader = new THREE.TextureLoader();
@@ -125,14 +127,32 @@ vec3 phDualN( sampler2D t, vec2 uv, float k ) {
 `;
 
 // phW / phK / phAo are main()-scope locals shared with later chunk replacements.
+// Height-based splat blending: albedo luminance acts as a height proxy, so rock
+// detail juts raggedly through grass at band edges and snow pools into dark
+// crevices instead of linearly cross-fading. phW is sharpened HERE and the
+// later roughness/normal/AO chunks consume the sharpened weights for free.
 const FRAG_MAP = /* glsl */ `
 vec4 phW = vSplat / max( vSplat.x + vSplat.y + vSplat.z + vSplat.w, 1e-4 );
 float phK = smoothstep( 0.25, 0.75, phNoise( vWorldPos.xz * ${f(SCALE_MIX_FREQ)} ) );
-diffuseColor.rgb *=
-	  phDual( map,      vMapUv, phK ) * phW.x
-	+ phDual( rockDiff, vMapUv, phK ) * phW.y
-	+ phDual( snowDiff, vMapUv, phK ) * phW.z
-	+ phDual( mudDiff,  vMapUv, phK ) * phW.w;
+vec3 phA0 = phDual( map,      vMapUv, phK );
+vec3 phA1 = phDual( rockDiff, vMapUv, phK );
+vec3 phA2 = phDual( snowDiff, vMapUv, phK );
+vec3 phA3 = phDual( mudDiff,  vMapUv, phK );
+float phM = phNoise( vWorldPos.xz * ${f(MACRO_VAR_FREQ)} + vec2( 7.31, 2.17 ) );
+phA0 *= mix( vec3( 1.05, 1.02, 0.88 ), vec3( 0.80, 0.86, 0.72 ), phM ); // straw <-> olive
+phA1 *= mix( vec3( 1.06, 1.04, 1.00 ), vec3( 0.76, 0.78, 0.83 ), phM ); // pale <-> wet slate
+phA2 *= mix( vec3( 1.03, 1.02, 1.00 ), vec3( 0.88, 0.92, 1.00 ), phM ); // sunlit <-> shadowed blue
+phA3 *= mix( vec3( 1.10, 1.02, 0.90 ), vec3( 0.72, 0.70, 0.68 ), phM ); // dry <-> soaked
+vec4 phH = vec4(
+	dot( phA0, vec3( 0.3333 ) ),
+	dot( phA1, vec3( 0.3333 ) ) * 1.3 + 0.1,
+	0.5 + 0.3 * phNoise( vWorldPos.xz * 0.31 ),
+	dot( phA3, vec3( 0.3333 ) ) );
+vec4 phB = phW * ( phH + 0.3 );
+float phTop = max( max( phB.x, phB.y ), max( phB.z, phB.w ) );
+phW = max( phB - phTop + ${f(BLEND_DELTA)}, 0.0 );
+phW /= dot( phW, vec4( 1.0 ) );
+diffuseColor.rgb *= phA0 * phW.x + phA1 * phW.y + phA2 * phW.z + phA3 * phW.w;
 `;
 
 const FRAG_COLOR = /* glsl */ `

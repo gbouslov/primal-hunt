@@ -1,8 +1,46 @@
-# INTEGRATION — terrain PBR splat material
+# INTEGRATION — terrain PBR splat material + water / debris / camp
 
-Owner files: `src/world/terrain.ts`, `src/world/terrain-material.ts`.
+Owner files: `src/world/terrain.ts`, `src/world/terrain-material.ts`,
+`src/world/water.ts`, `src/world/debris.ts`, `src/world/camp.ts`.
 Public API unchanged: `new Terrain()`, `terrain.mesh`, `terrain.height(x,z)`,
 `terrain.slope(x,z)`, `WORLD_SIZE`.
+
+## main.ts integration (integrator-owned — NOT yet applied)
+
+```ts
+import { IceWater } from './world/water';
+import { Debris } from './world/debris';
+import { Camp } from './world/camp';
+
+// after `engine.scene.add(terrain.mesh)` (main.ts ~line 33):
+new IceWater(engine.scene, terrain, engine.renderer); // static, no update()
+new Debris(engine.scene, terrain);                    // static, no update()
+const camp = new Camp(engine.scene, terrain);
+
+// inside the `world` frame callback (main.ts ~line 128):
+camp.update(dt); // ember flicker (PointLight + emissive), ~free
+```
+
+Notes for the integrator:
+- `IceWater` needs the renderer (bakes a small sky PMREM for ice gloss). Its sun
+  params mirror SkySystem's defaults — if the atmosphere agent retunes the sky,
+  update `skyEnv()` in water.ts to match.
+- The two ice sheets sit at y 0.43 ({-36,322}, 126×66 m) and y 4.68 ({294,46},
+  74×138 m). Collision stays terrain-based: max wade depth ~1.2 m (visual wading
+  through shallow ice is accepted v1 behavior, documented in water.ts).
+- `Debris` keeps a 16 m clearing around the camp at {0,8}; bones + 2 ribcages
+  cluster at the wolf den {80,380}, antler sheds at the deer grounds {-260,140}.
+  All placement is `mulberry32(WORLD_SEED+7)`-deterministic — identical on every
+  peer, no net sync needed.
+- `Camp` fire is at {3,8} (never on the {0,8} respawn point). The PointLight
+  (intensity ~14, range 18) is the only dynamic light — budget-checked.
+
+## Standalone preview (verification)
+
+`/world2.html?view=spawn|river|debris|camp` (src/dev/world2-demo.ts) — terrain +
+SkySystem + IceWater + Debris + Camp from static FP-height cameras, keys 1-4
+switch views, fps in the corner and via `window.__world2.fps()`. Screenshots:
+`verification/p1/terrain2-{spawn,river,debris,camp}.png` — all 120 fps @1280×800.
 
 ## What changed
 
