@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WorldQuality } from './world-quality';
 
 // ---- Tunables (documented in INTEGRATION-terrain.md) ----------------------
 const UV_METERS = 6; // world meters per texture tile (primary scale)
@@ -105,6 +106,7 @@ uniform sampler2D rockDiff; uniform sampler2D rockNor; uniform sampler2D rockRA;
 uniform sampler2D snowDiff; uniform sampler2D snowNor; uniform sampler2D snowRA;
 uniform sampler2D mudDiff;  uniform sampler2D mudNor;  uniform sampler2D mudRA;
 uniform sampler2D microNorTex;
+uniform float uMicroDetail;
 float phHash( vec2 p ) {
 	vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
 	p3 += dot( p3, p3.yzx + 33.33 );
@@ -201,7 +203,7 @@ float phMicroFade = 1.0 - smoothstep( ${f(MICRO_FADE_NEAR)}, ${f(MICRO_FADE_FAR)
 vec2 phMicroUv = vWorldPos.xz * ${f(MICRO_REPEAT / UV_METERS)};
 vec3 phMicroN = texture2D( microNorTex, phMicroUv ).rgb * 2.0 - 1.0;
 phMicroN.xy *= 0.55; // soften — detail, not rock-face aggression
-phMapN = normalize( phMapN + phMicroN * 0.40 * phMicroFade );
+phMapN = normalize( phMapN + phMicroN * 0.40 * phMicroFade * uMicroDetail );
 phMapN.xy *= normalScale;
 normal = normalize( tbn * phMapN );
 `;
@@ -256,6 +258,12 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
       mudNor: { value: mud.nor },
       mudRA: { value: mud.ra },
       microNorTex: { value: microNor },
+      uMicroDetail: { value: 1 },
+    });
+    WorldQuality.register({
+      key: 'terrain.detail', label: 'Terrain Detail', kind: 'toggle', def: 1,
+      get: () => shader.uniforms.uMicroDetail.value,
+      set: (v) => { shader.uniforms.uMicroDetail.value = v; },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', VERT_DECL)
