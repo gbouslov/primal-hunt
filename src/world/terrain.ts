@@ -82,7 +82,7 @@ export class Terrain {
 
     out.copy(grass);
     out.lerp(rock, smoothstep(0.35, 0.75, s)); // steep = rock
-    const snowAmt = smoothstep(52 + vary * 14, 78 + vary * 14, h) * (1 - smoothstep(0.5, 0.9, s));
+    const snowAmt = smoothstep(52 + vary * 14, 78 + vary * 14, h) * (1 - smoothstep(0.65, 1.05, s));
     out.lerp(snow, snowAmt);
     const patch = smoothstep(0.7, 0.86, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5);
     out.lerp(snow, patch * 0.35 * (1 - smoothstep(0.3, 0.6, s))); // lowland snow patches
@@ -109,7 +109,7 @@ export class Terrain {
     mud = mudW;
 
     // High-altitude snow + lowland snow patches (same thresholds as groundColor).
-    const snowHi = smoothstep(52 + vary * 14, 78 + vary * 14, h) * (1 - smoothstep(0.5, 0.9, s));
+    const snowHi = smoothstep(52 + vary * 14, 78 + vary * 14, h) * (1 - smoothstep(0.65, 1.05, s));
     const patch =
       smoothstep(0.7, 0.86, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5) *
       0.35 * (1 - smoothstep(0.3, 0.6, s));

@@ -5,7 +5,7 @@ const UV_METERS = 6; // world meters per texture tile (primary scale)
 const SCALE2 = 0.23; // secondary anti-tiling UV scale multiplier (~26 m tile)
 const SCALE2_OFFSET = 0.37; // UV offset for the secondary scale (decorrelates)
 const SCALE_MIX_FREQ = 0.021; // 1/m — noise frequency driving the 2-scale mix
-const MACRO_TINT = 0.55; // vertex-color macro tint influence (0..1) — darkens/greens the pale withered_grass albedo
+const MACRO_TINT = 0.45; // vertex-color macro tint influence (0..1) — darkens/greens the pale withered_grass albedo
 const MACRO_NORM = 1.8; // vertex-color normalizer (palette mid-gray ≈ 0.5)
 const NORMAL_SCALE = 1.35; // normal map strength — tuned up for 14° sun
 const ANISOTROPY = 8;
@@ -136,7 +136,7 @@ diffuseColor.rgb *=
 `;
 
 const FRAG_COLOR = /* glsl */ `
-diffuseColor.rgb *= mix( vec3( 1.0 ), vColor * ${f(MACRO_NORM)}, ${f(MACRO_TINT)} );
+diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * ${f(MACRO_NORM)}, ${f(MACRO_TINT)} ); // vColor is vec4 in r184
 `;
 
 const FRAG_ROUGH = /* glsl */ `

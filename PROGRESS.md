@@ -15,6 +15,15 @@
   max 10 experiments); (b) bundle 3.3MB gzip vs 1.5MB rubric — ez-tree data-URI textures
   suspected, P7 task; (c) favicon 404.
 
+## Scope additions round 2 (user, 2026-06-11 late evening)
+- Character customization: gender, skin tone (5/species), hair, warpaint, weapon-of-choice
+  → CavemanAppearance schema; caveman agent messaged mid-flight to add params.
+- Lobby v2 "sick as fuck": live 3D character preview on stone dais w/ firelight, party
+  lineup of joined members, customization panel, appearance over the wire → lobby-v2 agent.
+- FP arms MUST be clearly visible (user: "I just see the spear — lame") → weapons agent
+  messaged: meaty arms 15-25% frame height, two-handed poses, setSkinTone API.
+- Committed 5488da2: movement physics, net-sync, session+HUD, audio (wiring pending).
+
 ## Scope additions (user, 2026-06-11 evening)
 - Weapon variety: atlatl+darts, sling+stones, thrown rocks (+ existing spear) — weapons agent
 - Movement physics: crouch, coyote-time jump, stamina, slope rules, fall damage — movement agent

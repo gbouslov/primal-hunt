@@ -18,3 +18,10 @@
   (PCF used automatically). Dev page has one 404 (favicon) — harmless, fix in P7.
 - 2026-06-11: chrome-devtools MCP: if "browser already running" error →
   `pkill -f chrome-devtools-mcp/chrome-profile` then retry.
+- 2026-06-11: three r184 declares `varying vec4 vColor` (NOT vec3) — onBeforeCompile
+  chunks must use `vColor.rgb`. A vec3/vec4 mix() mismatch made the terrain shader fail
+  VALIDATE_STATUS silently (GL_INVALID_OPERATION per draw, mesh invisible, sky dome
+  showed through as "white ground"). Check console WITHOUT type filters for shader errors.
+- 2026-06-11: visual tuning pass done (terrain fix + grass/tree/sky/exposure tunables),
+  120 fps @1280x800. Screenshots: verification/p1/tuned-spawn.png, tuned-vista.png.
+  Details in INTEGRATION-postfx.md "Visual tuning results".

@@ -34,7 +34,7 @@ const SPECS: VariantSpec[] = [
 ];
 
 const BARK_TINT = 0x8a7a66; // greyer dead-winter bark
-const LEAF_TINT = new THREE.Color(0x77976a); // dark blue-green taiga (multiplied with needle map; sRGB→linear darkens it)
+const LEAF_TINT = new THREE.Color(0x93b285); // taiga green (multiplied with needle map; sRGB→linear darkens it ~3x)
 const SNOW_TINT = new THREE.Color(0xdce6ec); // light snow dusting on upper canopy
 
 function applySpec(tree: Tree, s: VariantSpec): void {
