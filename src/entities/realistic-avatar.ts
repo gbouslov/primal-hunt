@@ -28,6 +28,10 @@ export class RealisticAvatar {
   readonly height: number;
   /** Resolves when the GLB body + clips are loaded and bound. */
   readonly ready: Promise<void>;
+  /** species-morph hook — runs at the END of update(), after every bone overlay
+   *  (post mixer + look + throw) so SpeciesMorph can layer additive stoop/scale
+   *  on top of the clip pose each frame. Null = no morph attached. */
+  onAfterUpdate: ((dt: number) => void) | null = null;
 
   private mixer: THREE.AnimationMixer | null = null;
   private actions!: Record<LocoAnim, THREE.AnimationAction>;
@@ -127,6 +131,7 @@ export class RealisticAvatar {
     this.group.updateWorldMatrix(true, true);
     this.poseLook();
     if (this.throwT >= 0) this.poseThrow(dt);
+    this.onAfterUpdate?.(dt); // species-morph hook
   }
 
   /** World-axis additive rotation — robust to the rig's joint orientations. */
