@@ -424,6 +424,14 @@ export function startEvolution(c: EvoBootCtx): void {
     engine, terrain, player, evo, net, mode: 'evolution',
     bots: { state: () => bots.states(), profiles: () => bots.profiles() },
     localStanding: () => evo.standings().find((st) => st.id === self.id),
+    evoDebug: {
+      localKill: () => {
+        const victim = evo.standings().find((st) => st.id !== self.id && st.alive)?.id;
+        if (!victim) return null;
+        registerKill(self.id, victim, false);
+        return evo.standings().find((st) => st.id === self.id) ?? null;
+      },
+    },
     myRung: () => myRung,
     locked: () => input.locked,
   };

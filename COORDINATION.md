@@ -894,3 +894,14 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; `bun tests/feast.ts` PASS 21/21
   including static share probes; `bun tests/daily.ts` PASS 4/4; `npx vite build`
   PASS with the existing large-chunk advisory.
+
+## C-LANDED Evolution kill-progress gate (Codex, 2026-06-12)
+- Current HEAD already had local Evolution progress feedback (`RUNG KILL 1/2`) and
+  the `EVOLVED` banner guard; Codex added a narrow `__ph.evoDebug.localKill()`
+  wrapper so e2e exercises the real `registerKill` UI path instead of bypassing
+  it through `EvolutionMode.registerKill()`.
+- `tests/e2e.ts` now asserts the first local kill shows `RUNG KILL 1/2`, while the
+  second kill advances to `EVOLVED -> HOMO ERECTUS`, preventing regressions where
+  progress feedback hides the evolution moment.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 18/18; `npx
+  vite build` PASS with the existing large-chunk advisory.

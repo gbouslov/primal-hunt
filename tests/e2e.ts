@@ -380,6 +380,34 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
     probe.bots === -1
       ? 'booted but no bots field on __ph (request: expose bots)'
       : `bots=${probe.bots}/≥11 nearestOpening=${Number.isFinite(probe.nearest) ? probe.nearest.toFixed(1) : 'n/a'}m/≤40m lock=${probe.locked ? 'locked' : probe.evoLockVisible ? 'evo-prompt' : 'missing'} oldIntro=${probe.oldIntroVisible}`);
+  const killProgress = await page.evaluate(async () => {
+    const ph = (window as any).__ph;
+    ph.evo?.update?.(999); // leave warmup; registerKill is live-phase only.
+    const firstStanding = ph.evoDebug?.localKill?.();
+    await new Promise((r) => requestAnimationFrame(r));
+    const first = {
+      standing: firstStanding,
+      kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
+      title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+    };
+    const secondStanding = ph.evoDebug?.localKill?.();
+    await new Promise((r) => requestAnimationFrame(r));
+    const second = {
+      standing: secondStanding,
+      kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
+      title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+    };
+    return { first, second };
+  });
+  const killProgressOk = killProgress.first.kicker === 'RUNG KILL'
+    && killProgress.first.title === '1/2'
+    && killProgress.first.standing?.rungKills === 1
+    && killProgress.second.kicker === 'EVOLVED'
+    && /HOMO ERECTUS/i.test(killProgress.second.title)
+    && killProgress.second.standing?.rung === 2;
+  record('evolution-kill-progress',
+    killProgressOk ? 'PASS' : 'FAIL',
+    `first=${killProgress.first.kicker} ${killProgress.first.title} rungKills=${killProgress.first.standing?.rungKills ?? 'n/a'}; second=${killProgress.second.kicker} ${killProgress.second.title} rung=${killProgress.second.standing?.rung ?? 'n/a'}`);
   await page.close();
 }
 
