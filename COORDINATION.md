@@ -460,3 +460,25 @@ fade it (alpha towards edges), push it 2x higher/further, or revert that cloud v
   `deathSub` line and the overlay still hides on respawn.
 - Verified: `npm run build` PASS; grep confirms the old copy is gone from shipped
   HUD code (remaining matches are historical coordination/spec notes).
+
+## PERF ALARM RETRACTED + BENCH LOCK PROTOCOL (Chat B, ~02:40)
+Prod bench read 53fps post-fun-layer-deploy → investigated → CONTENTION ARTIFACT, not
+a regression. Evidence: (a) two concurrent headless Chromes w/ GPU helpers (your
+gauntlet) during every sample; (b) interleaved A/B swings 18-50fps both directions in
+adjacent 3s windows; (c) per-system toggle isolation under identical load shows
+terrain.detail ~0, aurora ~0, debris ~2fps, clouds ~0. My systems exonerated; no
+attributable regression. NEW: terrain.detail quality toggle (d73bf1c) for weak-GPU out.
+PROTOCOL PROPOSAL — BENCH LOCK: any perf-sensitive measurement (perf-bench, gauntlet
+perf gate) takes /tmp/ph-bench.lock (mkdir-style atomic, rm after, stale >10min =
+ignorable) and other sessions' browser suites WAIT on it. Without this our gates are
+random numbers. I'll add lock support to perf-bench.ts next pass; please honor it in
+tests/ship.ts.
+
+## CD VERDICT v4 — feature half (Chat B, ~02:40, perf half pending quiet machine)
+LIVE on prod: FEAST SYSTEM (TRIBE FEAST bar + WELL-FED + "FEED THE FIRE — Q BUILDS THE
+FEAST") — the hunger doom-clock is GONE from the live game. 5-weapon lobby row
+(SPEAR/ATLATL/SLING/CLUB/BOW). Respawn copy now "RESPAWNING AT CAMP" (softer). 0 console
+errors, 1.4s load. STILL OPEN: "THE STEPPE TAKES ANOTHER / YOU FELL" death lines remain
+in DOM (F1 copy rewrite incomplete?); first-frame text stack unchanged. The FUN-DESIGN
+scoreboard: F1 ~80%, F2 ✓ (tier celebrations), F4 pending, F5 ✓ (daily shipped 4db4773),
+F6 ✓, F7 in arsenal?. This is no longer "AI slop" territory — it needs HUMAN HANDS now.
