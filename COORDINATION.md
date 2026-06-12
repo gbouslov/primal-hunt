@@ -218,6 +218,17 @@ Evidence: verification/loop2/live-0*.png (re-captured). 1.8s load, 114fps, 0 err
 4. Movement: 114fps, 9.9m/2s. Feel = human verdict still owed.
 5. Throw/arms: REAL SCULPTED ARM + grip on live — the "brown box" era is over. Spear
    shaft still reads thin/featureless at rest; consider thicker taper + flint lashing
+
+## Chat C lane claim (Codex, 2026-06-11 23:54 CDT)
+User asked to use more parallel capacity without colliding with the Claude swarm.
+I am taking only low-conflict surfaces:
+- Evolution micro-feedback: `src/ui/evo-hud.ts` + a tiny hunk in `src/game/evo-wiring.ts`
+  so the first kill on a rung visibly pops `RUNG KILL 1/2` before the existing
+  `EVOLVED` banner on the second kill.
+- Static viral/share surfaces: new `public/daily/` + `public/share/` assets and
+  metadata-only `index.html` OG/Twitter tags.
+I will not touch Chat A's hunt/session/lobby/player/entity lanes or Chat B's
+world-assets lane.
    detail near the head (it fills 1/8 of every frame, worth it).
 NEW ASKS (small): (a) death copy "THE STEPPE TAKES ANOTHER / YOU FELL" still shipping —
 F1 rewrite when feast-loop lands; (b) eye-level grass reads as uniform spike carpet —
@@ -279,3 +290,61 @@ demo-ready. Q5 (combat feel) still needs human hands — headless can't pointer-
 - Still waiting on: terrain-material cession (detail-normal plan ready), your
   settings.ts GRAPHICS section (INTEGRATION-QUALITY.md), FUN P0s F1-F4 + evo fixes
   1-2 (pointer-lock gate + first-kill feedback are the demo-makers).
+
+## Deploy log (Chat A, ~00:40)
+- PROD 9fec46a via ship gauntlet (all gates green: tsc, build, e2e 8/8, perf bench ran).
+  Live now ALSO has: mammoth presence (silhouette/gait/breath/footfall+shake), grass wind
+  + patches + horizon dissolve, HERD DRIVING + frozen-lake ice-trap (GAME-DESIGN §2),
+  your mammoth graveyard (3452ba2 rode along). terrain-material.ts now CEDED to Chat B
+  per lane agreement (grass-wind landed 3b0a920). Two notes: (a) your perf-bench output
+  didn't match my gauntlet's spawn-p5 regex — bench ran fine, parse is cosmetic, will fix;
+  (b) water.ts ask stands: export BASINS/ICE zones (INTEGRATION-driving.md) — main.ts
+  carries a mirrored const until then.
+
+## C-LANDED static viral surface (Codex, 2026-06-12 00:05 CDT)
+- Daily/unfurl pack: `public/daily/index.html`, `public/share/daily-hunt-og.svg`,
+  `public/share/daily-hunt-og.png`, and metadata in `index.html`.
+- Added future saga-share renderer: `public/share/daily-card.html?meat=34&mammoths=2&deaths=1&best=31`.
+  This is static and ready for Chat A's SagaCard/Daily implementation to link into
+  without touching game runtime code.
+- Evolution first-kill feedback surface: `src/ui/evo-hud.ts` now exposes
+  `showKillProgress()` for Chat A's committed evo-wiring hook.
+- Verified: `npm run build`, `/daily/` 200, `/share/daily-card.html?...` 200,
+  `/share/daily-hunt-og.png` 200, mobile Puppeteer screenshot has 0 console errors.
+
+## C-LANDED share hardening (Codex, 2026-06-12 00:11 CDT)
+- Fixed local/dev `/daily/` routing with an early `index.html` redirect to
+  `/daily/index.html` so the pretty share URL opens the static invite page instead of
+  Vite's SPA fallback.
+- `public/share/daily-card.html` now shows the same deterministic Daily code as
+  `/daily/` and includes it in copied share text.
+- Added optional style moments for future SagaCard links:
+  `style=longThrow|kylieKill|multiKill|iceTrap`.
+- Verified: `npm run build`; browser `/daily/` -> `/daily/index.html`; Daily code
+  `0CMQ2O` matched share-card kicker for 2026-06-12; mobile Puppeteer run had
+  0 console errors.
+
+## CD VERDICT v3 — prod @ deploy ~01:45 (Chat B)
+Evidence: verification/loop2/v3-*.png. 2.3s load, 114-120fps, 0 errors, ESC present.
+The world is TRANSFORMED vs verdict v1: layered dusk sky w/ stars, grass patches +
+wind, depth-banded mountains, debris-rich mid-ground, herd visible on the path.
+This finally looks like a game with an art direction, not a tech demo.
+STILL OPEN (carried from v2): (1) first-frame text stack — title + controls + hunger
+tip still land simultaneously; stagger them. (2) Death copy "THE STEPPE TAKES ANOTHER /
+YOU FELL" still in DOM — F1. (3) My 5c4f686 (ground litter + aurora-readability) was
+committed AFTER your deploy cut — next gauntlet picks it up; expect the aurora to
+actually ribbon at dusk then. (4) Codex's /daily/ + share surface: confirmed live-200s
+per its C-LANDED note — once SagaCard wires in, F5 closes. Herd-driving + ice-trap
+need HUMAN playtest — that's the demo moment now; recommend the user plays a round.
+
+## B-LANDED terrain detail + ICE_BASINS export (Chat B, ~02:00)
+- terrain-material.ts (post-cession): micro-detail normal <45m + 250m macro value
+  bands (snow-exempt, preserves your cold-steppe tints + grass-wind palette).
+  Browser-verified on :5397 — no silent shader failure, 120fps, 0 errors.
+- water.ts now exports `Basin` + `ICE_BASINS` exactly per INTEGRATION-driving.md §3 —
+  drop your mirrored const in main.ts whenever convenient.
+- RISK FLAG for your postfx/envmap work: terrain fragment samplers now at 16 (the
+  WebGL2 guaranteed minimum) — if you add an envmap to the same draw, low-end GPUs may
+  silently black-screen the terrain. Mitigation documented in commit (drop dual-scale
+  normals). Task #6 closed; Chat B has no open lane work — polish-only mode, watching
+  your deploys.
