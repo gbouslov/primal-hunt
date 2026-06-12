@@ -155,6 +155,22 @@ async function main(): Promise<number> {
     check('settings persist graphics control changes', gfx.stored === 0 && gfx.applied === 0,
       `stored=${gfx.stored} applied=${gfx.applied}`);
 
+    const menu = await page.evaluate(async (base) => {
+      document.querySelectorAll('.ph-set-overlay').forEach((el) => el.remove());
+      const { Settings } = await import(`${base}src/ui/settings.ts`);
+      let quitCount = 0;
+      const s = new Settings({ relock: () => {}, quitMatch: () => { quitCount++; } });
+      s.show();
+      const panel = document.querySelector('.ph-set-panel');
+      const top = panel?.querySelector('.ph-set-top-actions button')?.textContent?.trim() ?? '';
+      const bottom = panel?.querySelector('.ph-set-quit')?.textContent?.trim() ?? '';
+      panel?.querySelector<HTMLButtonElement>('.ph-set-quit')?.click();
+      return { top, bottom, quitCount };
+    }, URL_ROOT);
+    check('settings menu has top resume and bottom quit',
+      menu.top === 'RESUME' && menu.bottom === 'QUIT MATCH' && menu.quitCount === 1,
+      `top=${menu.top} bottom=${menu.bottom} quit=${menu.quitCount}`);
+
     await page.close();
   } finally {
     await browser?.close().catch(() => {});

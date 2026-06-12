@@ -152,6 +152,7 @@ function bootGame(
     setSfxVolume: (v) => audio.setSfxVolume(v),
     setReduceBlood: (on) => blood.setReduceBlood?.(on),
     setFov: () => {}, // base FOV applied in the loop via wiring (§1f/§3)
+    quitMatch: () => location.reload(),
   });
   settings.attach();
   // Hitmarker flare + heartbeat pulse → HUD (additive HUD methods).

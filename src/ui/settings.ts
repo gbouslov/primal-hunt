@@ -39,6 +39,7 @@ export interface SettingsHooks {
   setSfxVolume?: (v: number) => void;
   setFov?: (deg: number) => void;
   setReduceBlood?: (on: boolean) => void;
+  quitMatch?: () => void;
 }
 
 /**
@@ -99,6 +100,10 @@ export class Settings {
     this.hooks.relock();
   }
 
+  private quitMatch(): void {
+    this.hooks.quitMatch?.() ?? location.reload();
+  }
+
   private persist(): void { localStorage.setItem(KEY, JSON.stringify(this.s)); }
 
   // ---- DOM ----
@@ -107,6 +112,9 @@ export class Settings {
     root.style.display = 'none';
     const panel = div('ph-set-panel');
     panel.append(h('SETTINGS'));
+    const topActions = div('ph-set-top-actions');
+    topActions.append(btn('RESUME', () => this.hide(), 'ph-set-resume is-top'));
+    panel.append(topActions);
     panel.append(this.slider('Mouse Sensitivity', this.s.sens, 0.3, 3, 0.05,
       (v) => { this.s.sens = v; }, (v) => `${v.toFixed(2)}x`));
     panel.append(this.slider('Field of View', this.s.fov, 60, 100, 1,
@@ -121,8 +129,7 @@ export class Settings {
     panel.append(this.toggleRow('Reduce Blood', this.s.reduceBlood,
       (v) => { this.s.reduceBlood = v; this.hooks.setReduceBlood?.(v); }));
     panel.append(this.buildGraphicsSection());
-    const resume = btn('RESUME', () => this.hide());
-    panel.append(resume);
+    panel.append(btn('QUIT MATCH', () => this.quitMatch(), 'ph-set-quit'));
     root.append(panel);
     return root;
   }
@@ -202,8 +209,8 @@ export class Settings {
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 function div(cls: string): HTMLElement { const d = document.createElement('div'); d.className = cls; return d; }
 function h(text: string): HTMLElement { const e = div('ph-set-title'); e.textContent = text; return e; }
-function btn(text: string, on: () => void): HTMLElement {
-  const b = document.createElement('button'); b.className = 'ph-set-resume'; b.textContent = text;
+function btn(text: string, on: () => void, cls = 'ph-set-resume'): HTMLElement {
+  const b = document.createElement('button'); b.className = cls; b.textContent = text;
   b.addEventListener('click', on); return b;
 }
 
@@ -221,6 +228,7 @@ function injectStyle(): void {
   box-shadow:0 30px 80px rgba(0,0,0,.7);}
 .ph-set-title{font-size:24px;letter-spacing:.18em;font-weight:700;text-align:center;margin-bottom:20px;
   text-shadow:0 2px 0 #14171a,0 0 34px rgba(201,111,46,.28);}
+.ph-set-top-actions{margin:-6px 0 18px;}
 .ph-set-row{margin-bottom:16px;}
 .ph-set-rowtop{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;}
 .ph-set-label{font-size:13px;letter-spacing:.1em;text-transform:uppercase;opacity:.9;}
@@ -234,6 +242,10 @@ function injectStyle(): void {
 .ph-set-section-title{font-size:11px;letter-spacing:.18em;text-transform:uppercase;opacity:.5;margin-bottom:10px;}
 .ph-set-resume{width:100%;margin-top:10px;padding:11px;font-size:15px;letter-spacing:.14em;font-weight:700;cursor:pointer;
   color:#14171a;background:#c96f2e;border:none;border-radius:5px;text-transform:uppercase;}
-.ph-set-resume:hover{background:#e0a35a;}`;
+.ph-set-resume.is-top{margin-top:0;}
+.ph-set-resume:hover{background:#e0a35a;}
+.ph-set-quit{width:100%;margin-top:14px;padding:10px;font-size:13px;letter-spacing:.16em;font-weight:700;cursor:pointer;
+  color:#e8e2d4;background:rgba(10,12,15,.62);border:1px solid rgba(232,226,212,.24);border-radius:5px;text-transform:uppercase;}
+.ph-set-quit:hover{color:#fff;background:rgba(93,32,25,.72);border-color:rgba(217,119,79,.7);}`;
   document.head.append(s);
 }

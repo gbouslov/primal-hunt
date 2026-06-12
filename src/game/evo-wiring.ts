@@ -105,6 +105,7 @@ export function startEvolution(c: EvoBootCtx): void {
     setMasterVolume: (v) => audio.setMasterVolume(v),
     setSfxVolume: (v) => audio.setSfxVolume(v),
     setReduceBlood: (on) => blood.setReduceBlood?.(on),
+    quitMatch: () => location.reload(),
   });
   settings.attach();
   const skin = new THREE.Color(

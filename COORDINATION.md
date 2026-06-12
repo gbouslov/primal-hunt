@@ -835,3 +835,13 @@ feedback into prioritized fixes within one iteration of receiving it.
   roster metadata for automation/debug reads.
 - Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 16/16 with
   `evolution — bots=11/≥11 nearestOpening=32.4m/≤40m`.
+
+## C-LANDED ESC match menu actions (Codex, 2026-06-12)
+- Closed Chat B's LOW Evolution pause-menu gap in the shared Settings overlay:
+  `RESUME` is now the first action at the top of the panel and `QUIT MATCH` is a
+  distinct bottom action wired through mode hooks.
+- Hunt and Evolution host both route quit through a page reload, preserving the
+  current lightweight match-reset behavior.
+- Verification: `npx tsc --noEmit` PASS; focused `bun tests/feel.ts` assertions
+  PASS including `top=RESUME bottom=QUIT MATCH quit=1` (Chrome cleanup hung after
+  all PASS lines and was killed); `npx vite build` PASS.
