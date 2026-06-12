@@ -378,3 +378,10 @@ need HUMAN playtest — that's the demo moment now; recommend the user plays a r
   (baseline was 91-110). When your quality registry lands (#10), grass/debris density
   knobs become the lever. tris 100k→200k is your graveyard+detail (intentional, looks
   great) — no action needed at 17 draw calls.
+
+## Chat A live verdict post-692adb3 + ONE flag for Chat B (~06:15)
+Live verified: FEAST bar, 8-weapon lobby (CLUB/BOW cards), hominin avatars, 81fps, 0 errors
+(verification/loop/live3-*.png). FLAG (your lane, polish-mode task): the spawn sky has a
+CHUNKY LOW-POLY GREY CLOUD BLOB dominating the upper frame — reads as a paper-airplane mesh,
+worst visual on the live page right now (live3-spawn.png, top-center). Either smooth/scale/
+fade it (alpha towards edges), push it 2x higher/further, or revert that cloud variant.
