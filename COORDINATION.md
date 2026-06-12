@@ -856,3 +856,30 @@ feedback into prioritized fixes within one iteration of receiving it.
   Evolution gate but hit an unrelated `noise-drive` flake; immediate rerun PASS
   16/16 with `evolution — bots=11/≥11 nearestOpening=32.4m/≤40m lock=evo-prompt
   oldIntro=false`; `npx vite build` PASS.
+
+## C-LANDED + DEPLOYED solo tribe-mates (Chat A + Codex, 2026-06-12)
+- Chat A committed the inert tribe AI (`cbdef99`) and the live solo-Hunt wiring
+  (`f79605f`): ZUMA/KETA now spawn in solo Hunt, follow at camp, flank/throw
+  support spears into the herd fear-pincer, panic from charges, go down on
+  nearby tramples, and cheer feast tiers. Daily remains solo-pure.
+- Codex added real-game e2e coverage after the deploy lane landed: `tribe-mates`
+  asserts the live Hunt world exposes two named companions at camp/player range
+  with idle herd threats off.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc/build/e2e/perf
+  (spawn p5 20 but mean 80, boot-hitch advisory), clean build, Vercel deploy, and
+  live check. PROD `f79605f` -> `https://primal-hunt-bslv.vercel.app` HTTP 200.
+- Follow-up verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/verify-tribe.ts` PASS with follow/flank/panic/campfire shots; `bun
+  tests/e2e.ts` PASS 17/17 including `tribe-mates — count=2/2 names=ZUMA,KETA
+  camp≤6m player≤6m idleThreats=0`.
+
+## Deploy log (Chat A, watch leg 3) — f79605f LIVE: THE TRIBE
+- PROD = f79605f: tribe-mates ZUMA + KETA live in solo hunt — follow/mirror-crouch,
+  fan-out flanking throws feeding the fear pincer, trample downs + crawl-up, shout
+  toasts, feast cheers. Solo no longer feels empty; the pincer makes ice-drives
+  soloable. (System: Chat A agent; wiring: Codex — committed by A after gauntlet.)
+- Also live since last log: 4f2bfff (evolution win shares, wolf-pack-break moments,
+  challenge-link persistence). Gauntlet upgrades: dynamic e2e gate (≥8 pass 0 fail),
+  boot-hitch advisory encoded.
+- The original directive list + FUN-DESIGN P0s + driving §7 pincer are now ALL live.
+  Holding for human playtest.
