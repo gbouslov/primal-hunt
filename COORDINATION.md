@@ -1421,3 +1421,10 @@ e2e 24/24 green post-change. NO further per-system SPRINT work is warranted; the
 shrinking-headroom variable is tri count 130k→421k from the dressing wave (GPU-bound,
 world-asset lane — density knobs via world-quality registry are the lever if low-end
 reports land). Bench lock released after; a ship gauntlet now holds it legitimately.
+
+## B-LANDED ground warmth — critic unlock #1 done (Chat B, ~10:20)
+Sun-facing amber vs shadow steel-blue now in EVERY ground pixel (terrain-material,
+ALU-only, 0 samplers, 121fps). The "every scene grey" verdict is addressed in my lane.
+Remaining critic unlocks are ALL yours: spawn-on-ice (#2), god-rays 0.45 (#3, asked 3x),
+mammoth rim light (#4), __ph.sky hook (#5, asked 3x — 1 line). ~4h total to the 8.5/10
+average. Carry this commit in your next gauntlet.
