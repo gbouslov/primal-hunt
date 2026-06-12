@@ -9,7 +9,7 @@
 
 import { spawn, type Subprocess } from 'bun';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
-import { existsSync, appendFileSync } from 'fs';
+import { existsSync, appendFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'fs';
 import { execSync } from 'child_process';
 
 // ---------------------------------------------------------------------------
@@ -22,6 +22,8 @@ const VITE = `${ROOT}node_modules/.bin/vite`;
 const BASELINE_WORKTREE = '/tmp/ph-perf-baseline';
 const PORT_BASELINE = 5393;
 const PORT_CURRENT = 5394;
+const BENCH_LOCK = '/tmp/ph-bench.lock';
+const LOCK_STALE_MS = 10 * 60_000;
 const SEGMENTS = ['SPAWN', 'WALK', 'VISTA', 'SPRINT'] as const;
 type Segment = typeof SEGMENTS[number];
 
@@ -53,6 +55,36 @@ interface BenchRun {
 function note(s: string): void { console.error(`[perf-bench] ${s}`); }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+const lockAgeMs = (): number => {
+  try { return Date.now() - statSync(BENCH_LOCK).mtimeMs; }
+  catch { return 0; }
+};
+
+async function acquireBenchLock(): Promise<boolean> {
+  if (process.env.PH_BENCH_LOCK_HELD === '1') return false;
+  for (;;) {
+    try {
+      mkdirSync(BENCH_LOCK);
+      writeFileSync(`${BENCH_LOCK}/owner`, `perf-bench pid=${process.pid} ${new Date().toISOString()}\n`);
+      note(`bench lock acquired: ${BENCH_LOCK}`);
+      return true;
+    } catch {
+      const age = lockAgeMs();
+      if (age > LOCK_STALE_MS) {
+        note(`removing stale bench lock (${Math.round(age / 1000)}s old)`);
+        rmSync(BENCH_LOCK, { recursive: true, force: true });
+        continue;
+      }
+      note(`bench lock busy (${Math.round(age / 1000)}s old), waiting…`);
+      await sleep(5000);
+    }
+  }
+}
+
+function releaseBenchLock(held: boolean): void {
+  if (held) rmSync(BENCH_LOCK, { recursive: true, force: true });
+}
 
 async function reclaim(port: number): Promise<void> {
   const p = spawn(['sh', '-c', `lsof -ti :${port} | xargs kill -9 2>/dev/null; true`]);
@@ -122,6 +154,7 @@ async function launchBrowser(): Promise<Browser> {
   return puppeteer.launch({
     executablePath: CHROME,
     headless: true,
+    protocolTimeout: 120_000,
     defaultViewport: { width: 1280, height: 800 },
     args: [
       '--enable-gpu', '--use-angle=metal', '--ignore-gpu-blocklist',
@@ -387,6 +420,7 @@ function checkRegressions(baseline: BenchRun, current: BenchRun): string[] {
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
+  const lockHeld = await acquireBenchLock();
   const arg = process.argv[2] ?? 'baseline';
   const mode = arg === 'baseline' || arg === 'current' ? arg : 'url';
 
@@ -466,6 +500,7 @@ async function main(): Promise<void> {
       await sleep(500);
       if (port) await reclaim(port);
     }
+    releaseBenchLock(lockHeld);
   }
 }
 

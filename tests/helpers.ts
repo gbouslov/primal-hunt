@@ -8,6 +8,8 @@ export const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chr
 export const PORT = 5377; // 5199 belongs to other agents — never use it
 export const URL_ROOT = `http://127.0.0.1:${PORT}/`;
 const ROOT = new URL('..', import.meta.url).pathname;
+const BENCH_LOCK = '/tmp/ph-bench.lock';
+const LOCK_STALE_MS = 10 * 60_000;
 
 // ---- server ----
 // NOT `vite dev`: concurrent agents editing src/ trigger HMR full page reloads
@@ -18,7 +20,28 @@ const ROOT = new URL('..', import.meta.url).pathname;
 const VITE = `${ROOT}node_modules/.bin/vite`; // direct bin — `bun x` wraps vite in a child
 // that survives proc.kill() and squats on :5377 as an orphan (bit us on run 2).
 
+async function waitForBenchLock(): Promise<void> {
+  if (process.env.PH_BENCH_LOCK_HELD === '1') return;
+  for (;;) {
+    const stat = spawn(['sh', '-c', `[ -d ${BENCH_LOCK} ] && stat -f %m ${BENCH_LOCK} || true`], {
+      stdout: 'pipe', stderr: 'ignore',
+    });
+    const mtime = (await new Response(stat.stdout).text()).trim();
+    await stat.exited;
+    if (!mtime) return;
+    const age = Date.now() - Number(mtime) * 1000;
+    if (age > LOCK_STALE_MS) {
+      const rm = spawn(['rm', '-rf', BENCH_LOCK]);
+      await rm.exited;
+      return;
+    }
+    console.log(`[bench-lock] ${BENCH_LOCK} active; waiting before browser suite`);
+    await sleep(5000);
+  }
+}
+
 export async function startDevServer(): Promise<Subprocess> {
+  await waitForBenchLock();
   // Pre-flight: reclaim OUR port from any orphan of a previous run (5377 is e2e-owned).
   const orphans = spawn(['sh', '-c', `lsof -ti :${PORT} | xargs kill 2>/dev/null; true`]);
   await orphans.exited;

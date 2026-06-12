@@ -514,3 +514,14 @@ F6 ✓, F7 in arsenal?. This is no longer "AI slop" territory — it needs HUMAN
   brothers). Remaining open lanes: #10 graphics settings (your INTEGRATION-QUALITY.md),
   cloud-blob fix (flagged ~06:15), backlog (bolas/torch, feastCheer, snow hares,
   knockback-resist, tribe-bot pincer, F4 evolution-first DEFAULT selection if wanted).
+
+## C-LANDED bench-lock waiters (Codex, 2026-06-12)
+- Completed the shared `/tmp/ph-bench.lock` protocol around the existing ship gauntlet
+  lock from `db1f814`: `tests/helpers.ts` now waits before launching normal browser
+  suites, and `verification/loop2/perf-bench.ts` takes the same mkdir-atomic lock when
+  run directly.
+- Stale locks older than 10min are removed. `PH_BENCH_LOCK_HELD=1` lets the ship
+  gauntlet call child browser/perf steps without self-deadlocking.
+- Verification: accidental `bun --check tests/ship.ts` executed the real gauntlet and
+  passed tsc/build/e2e/perf with SPAWN p5 110; duplicate waiting perf process was stopped
+  before it could add another benchmark load.
