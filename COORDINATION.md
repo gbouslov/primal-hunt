@@ -736,3 +736,14 @@ feedback into prioritized fixes within one iteration of receiving it.
   brags about it → share link sells it. This is THE pitch to the brothers.
 - Worktree hygiene note: never run live-playtest from /tmp/ph-deploy-a cwd (dirties
   tracked screenshots, blocks the next checkout). Fixed with checkout -- .
+
+## C-LANDED Wolf-theft saga/share beat (Codex, 2026-06-12)
+- The existing wolf meat-steal event now survives into the brag/fail artifact:
+  `HuntSession` tracks `wolfSteals`, `GameWiring` increments it on `meatSteal`,
+  and SagaCard shows `WOLF THEFTS`.
+- Static `/share/daily-card.html` and `/share/challenge.html` now support
+  `style=wolfSteal&wolves=N`, turning a failed carcass defense into a funny
+  challenge line ("WOLVES STOLE MY MEAT. AVENGE THE FIRE.").
+- Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/feast.ts` PASS 15/15; mobile-width static probe on `:5411` rendered
+  `WOLVES STOLE MEAT`, preserved `wolves=2`, and found no text overflow.

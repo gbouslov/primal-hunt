@@ -110,6 +110,7 @@
     const ice = intParam('ice', 0);
     const bolas = intParam('bolas', 0);
     const stampedes = intParam('stampedes', 0);
+    const wolves = intParam('wolves', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
     const styleLabels = {
@@ -119,6 +120,7 @@
       iceTrap: 'ICE',
       stampede: 'STAMPEDE',
       bolas: 'BOLAS',
+      wolfSteal: 'WOLVES',
     };
     let dailyHash = 0x811c9dc5;
     for (const ch of `primal-hunt-${date}`) {
@@ -132,6 +134,7 @@
     const line = style === 'iceTrap' ? 'I DROVE ONE THROUGH THE ICE. YOUR TURN.'
       : style === 'bolas' ? 'I SNARED A RUNNER WITH BOLAS. YOUR TURN.'
       : style === 'stampede' ? 'I OUTRAN THE RED DEER STAMPEDE. YOUR TURN.'
+      : style === 'wolfSteal' ? 'WOLVES STOLE MY MEAT. AVENGE THE FIRE.'
       : style === 'kylieKill' ? 'I BENT A THROW AROUND FATE. YOUR TURN.'
       : style === 'multiKill' ? 'I HIT TWO BEFORE THE ECHO FADED. YOUR TURN.'
       : best >= 25 ? `I LANDED A ${best}M THROW. YOUR TURN.`
@@ -151,6 +154,7 @@
     shareUrl.searchParams.set('ice', String(ice));
     shareUrl.searchParams.set('bolas', String(bolas));
     shareUrl.searchParams.set('stampedes', String(stampedes));
+    shareUrl.searchParams.set('wolves', String(wolves));
     shareUrl.searchParams.set('date', date);
     if (style) shareUrl.searchParams.set('style', style);
     const shareText = `PRIMAL HUNT DAILY - ${displayDate}

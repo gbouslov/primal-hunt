@@ -110,6 +110,7 @@
     const ice = intParam('ice', 0);
     const bolas = intParam('bolas', 0);
     const stampedes = intParam('stampedes', 0);
+    const wolves = intParam('wolves', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
     let dailyHash = 0x811c9dc5;
@@ -125,6 +126,7 @@
       iceTrap: 'ICE TRAP LEGEND',
       stampede: 'RED DEER STAMPEDE',
       bolas: 'BOLAS SNARE',
+      wolfSteal: 'WOLVES STOLE MEAT',
     };
     const displayDate = new Intl.DateTimeFormat(undefined, {
       month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -134,6 +136,7 @@
     const line = style === 'iceTrap' ? 'DROVE A MAMMOTH THROUGH THE FROZEN LAKE'
       : style === 'bolas' ? 'SNARED THE RUNNER AND TURNED THE CHASE'
       : style === 'stampede' ? 'THE HERD EXPLODED ACROSS THE STEPPE'
+      : style === 'wolfSteal' ? 'WOLVES STOLE FROM THE FEAST AND GOT AWAY'
       : style === 'kylieKill' ? 'THE THROWING STICK BENT AROUND FATE'
       : style === 'multiKill' ? 'TWO KILLS BEFORE THE ECHO FADED'
       : mammoths > 1 ? `${mammoths} MAMMOTHS FELL BEFORE SUNDOWN`
@@ -158,6 +161,7 @@
     shareUrl.searchParams.set('ice', String(ice));
     shareUrl.searchParams.set('bolas', String(bolas));
     shareUrl.searchParams.set('stampedes', String(stampedes));
+    shareUrl.searchParams.set('wolves', String(wolves));
     shareUrl.searchParams.set('date', date);
     if (style) shareUrl.searchParams.set('style', style);
     const challengeUrl = new URL('/share/challenge.html', location.origin);
@@ -168,6 +172,7 @@
     challengeUrl.searchParams.set('ice', String(ice));
     challengeUrl.searchParams.set('bolas', String(bolas));
     challengeUrl.searchParams.set('stampedes', String(stampedes));
+    challengeUrl.searchParams.set('wolves', String(wolves));
     challengeUrl.searchParams.set('date', date);
     if (style) challengeUrl.searchParams.set('style', style);
     document.getElementById('challenge-link').href = challengeUrl.href;

@@ -179,6 +179,7 @@ export class GameWiring {
       // that carcass (amount 0 = no tribe score) so its remaining yield drops.
       // Same key scheme canButcher uses; grantRemoteButcher no-ops once capped.
       session.grantRemoteButcher(e.carcass, 0, this.carcassMax(e.carcass), session.tribe);
+      session.noteWolfSteal();
       hud.toast('WOLVES TOOK MEAT', 2200);
       audio.play('wolfBark', { x: e.x, z: e.z });
     } else if (e.type === 'stampede') {
