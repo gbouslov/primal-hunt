@@ -2,25 +2,41 @@ import * as THREE from 'three';
 import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { GRASS_WIND_DIR } from './grass';
+import { MistSystem } from './mist';
+import type { Terrain } from './terrain';
 
 // ---- tunables ---------------------------------------------------------------
-const CLOUD_COUNT = 8; // billboard sprites
-const CLOUD_ALT_MIN = 600;
-const CLOUD_ALT_MAX = 900;
-const CLOUD_W_MIN = 380; // sprite width, m
-const CLOUD_W_MAX = 680;
+const CLOUD_COUNT = 14; // billboard sprites (was 8; 14 gives believable broken mass)
+const CLOUD_ALT_MIN = 560;
+const CLOUD_ALT_MAX = 950;
+const CLOUD_W_MIN = 280; // sprite width, m — wider range = scale variety
+const CLOUD_W_MAX = 820;
 const CLOUD_ASPECT = 0.42; // height/width — low flat winter stratocumulus
-const CLOUD_FIELD = 2400; // half-extent of the wrap box around the player, m
-const CLOUD_DRIFT = 7; // m/s downwind
-const CLOUD_OPACITY = 0.55;
-const CLOUD_LIT = new THREE.Color(0xfff0d9); // tint on the sunward side
-const CLOUD_SHADE = new THREE.Color(0xb7c2d3); // tint opposite the sun
-const TEX_VARIANTS = 3; // unique fbm alpha textures shared round-robin
-const CIRRUS_ALT = 2200; // m — thin high veil
-const CIRRUS_RADIUS = 2600; // disc radius (max slant dist ~3.4km < camera.far 4km)
-const CIRRUS_OPACITY = 0.2;
-const CIRRUS_UV_SCALE = 1400; // m per texture repeat (mirrored, seam-free)
-const CIRRUS_SCROLL = 0.0016; // uv/s drift along the wind
+const CLOUD_FIELD = 2600; // half-extent of the wrap box around the player, m
+const CLOUD_DRIFT = 5.5; // m/s downwind — slowed for more majestic pace
+const CLOUD_OPACITY_MIN = 0.38; // per-sprite range for variety
+const CLOUD_OPACITY_MAX = 0.72;
+const TEX_VARIANTS = 4; // unique fbm alpha textures shared round-robin
+// Sun direction constants (elevation 14deg, azimuth 205deg — match sky.ts, do NOT import)
+const SUN_AZ_DEG = 205;
+// Warm sun-side tint and cool shadow-base tint (amber vs steel-blue art direction)
+const CLOUD_LIT = new THREE.Color(0xfff4e0); // warm amber: sunward face
+const CLOUD_SHADE = new THREE.Color(0x8fa4be); // steel-blue: base/shadow face
+// Horizon layer — a broken cloud band at distance
+const HORIZON_COUNT = 8; // extra low sprites forming the far depth band
+const HORIZON_ALT_MIN = 420;
+const HORIZON_ALT_MAX = 580;
+const HORIZON_DIST_MIN = 1400; // keep them far (past fog midpoint)
+const HORIZON_DIST_MAX = 2200;
+const HORIZON_W_MIN = 500;
+const HORIZON_W_MAX = 900;
+const HORIZON_OPACITY = 0.28; // faint — they're silhouettes in the mist
+// Cirrus veil
+const CIRRUS_ALT = 2200;
+const CIRRUS_RADIUS = 2600;
+const CIRRUS_OPACITY = 0.18;
+const CIRRUS_UV_SCALE = 1400;
+const CIRRUS_SCROLL = 0.0016;
 // --------------------------------------------------------------------------------
 
 function fbm(noise: NoiseFunction2D, x: number, y: number, octaves: number): number {
@@ -52,7 +68,10 @@ function makeCloudTexture(seed: number): THREE.CanvasTexture {
       const d = fbm(noise, x * 0.013, y * 0.02, 5) * falloff;
       const a = THREE.MathUtils.smoothstep(d, 0.34, 0.62);
       const i = (y * s + x) * 4;
-      const v = 235 - 45 * (y / s); // mild baked under-shading
+      // Two-tone baked: top is lighter (lit by sky), base is darker (self-shadow)
+      const vTop = 248;
+      const vBase = 185;
+      const v = Math.round(THREE.MathUtils.lerp(vBase, vTop, 1 - y / s));
       img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
       img.data[i + 3] = a * 255;
     }
@@ -124,40 +143,89 @@ function makeCirrusDisc(windAngle: number): THREE.BufferGeometry {
   return g;
 }
 
-/** Layered winter sky: drifting soft billboard clouds at 600-900m, sun-side warm
- *  tinting, plus a thin scrolling cirrus veil overhead. ~10 draw calls total. */
+interface SpriteEntry {
+  sprite: THREE.Sprite;
+  baseOpacity: number;
+}
+
+/** Layered winter sky: drifting soft billboard clouds at 560-950m, sun-side warm
+ *  two-tone tinting keyed to azimuth 205deg, plus broken horizon cloud band and a
+ *  thin scrolling cirrus veil overhead. Internally instantiates and drives MistSystem. */
 export class CloudSystem {
-  private sprites: THREE.Sprite[] = [];
+  private sprites: SpriteEntry[] = [];
+  private horizonSprites: SpriteEntry[] = [];
   private cirrusTex: THREE.CanvasTexture;
   private sunH = new THREE.Vector2(); // horizontal dir toward the sun
   private wind = new THREE.Vector2().copy(GRASS_WIND_DIR);
   private cirrus: THREE.Mesh;
   private tmp = new THREE.Vector2();
+  private mist: MistSystem;
+  private terrain?: Terrain;
 
-  constructor(scene: THREE.Scene, sunDir: THREE.Vector3) {
-    this.sunH.set(sunDir.x, sunDir.z).normalize();
+  /** terrain param is optional — main.ts is frozen and cannot pass it, so mist
+   *  degrades gracefully to fixed-height planes when terrain is absent. */
+  // sunDir kept for API compatibility with main.ts (frozen); we use the baked
+  // SUN_AZ_DEG constant instead so the tint matches sky.ts exactly.
+  constructor(scene: THREE.Scene, _sunDir: THREE.Vector3, terrain?: Terrain) {
+    this.terrain = terrain;
+    const sunAzRad = (SUN_AZ_DEG * Math.PI) / 180;
+    this.sunH.set(Math.sin(sunAzRad), Math.cos(sunAzRad)).normalize();
+
     const rng = mulberry32(WORLD_SEED + 77);
     const texs = Array.from({ length: TEX_VARIANTS }, (_, i) => makeCloudTexture(i));
+
+    // Main cloud layer (560-950m)
     for (let i = 0; i < CLOUD_COUNT; i++) {
+      const baseOpacity = THREE.MathUtils.lerp(CLOUD_OPACITY_MIN, CLOUD_OPACITY_MAX, rng());
       const mat = new THREE.SpriteMaterial({
         map: texs[i % TEX_VARIANTS],
         transparent: true,
-        opacity: CLOUD_OPACITY * (0.8 + 0.4 * rng()),
+        opacity: baseOpacity,
         depthWrite: false,
-        fog: false, // sky behind them is unfogged; manual look stays consistent
+        fog: false,
       });
       const sprite = new THREE.Sprite(mat);
-      const w = THREE.MathUtils.lerp(CLOUD_W_MIN, CLOUD_W_MAX, rng());
-      sprite.scale.set(w, w * CLOUD_ASPECT, 1);
+      // Aggressive scale variation: some wispy small puffs, some massive billowing masses
+      const wFrac = rng();
+      const w = THREE.MathUtils.lerp(CLOUD_W_MIN, CLOUD_W_MAX, wFrac * wFrac); // bias toward small
+      // Vary aspect ratio slightly per sprite (0.32..0.52) for visual interest
+      const aspect = CLOUD_ASPECT * (0.76 + 0.5 * rng());
+      sprite.scale.set(w, w * aspect, 1);
       sprite.position.set(
         (rng() * 2 - 1) * CLOUD_FIELD,
         THREE.MathUtils.lerp(CLOUD_ALT_MIN, CLOUD_ALT_MAX, rng()),
         (rng() * 2 - 1) * CLOUD_FIELD,
       );
-      this.sprites.push(sprite);
+      this.sprites.push({ sprite, baseOpacity });
       scene.add(sprite);
     }
 
+    // Horizon cloud band — broken layer at distance (far depth band)
+    const horizonRng = mulberry32(WORLD_SEED + 199);
+    for (let i = 0; i < HORIZON_COUNT; i++) {
+      const angle = (i / HORIZON_COUNT) * Math.PI * 2 + horizonRng() * 0.4;
+      const dist = THREE.MathUtils.lerp(HORIZON_DIST_MIN, HORIZON_DIST_MAX, horizonRng());
+      const mat = new THREE.SpriteMaterial({
+        map: texs[i % TEX_VARIANTS],
+        transparent: true,
+        opacity: HORIZON_OPACITY * (0.6 + 0.8 * horizonRng()),
+        depthWrite: false,
+        fog: true, // horizon band IS fogged — it reads as silhouette
+        color: new THREE.Color(0x9aafc4), // cool blue-grey horizon tint
+      });
+      const sprite = new THREE.Sprite(mat);
+      const w = THREE.MathUtils.lerp(HORIZON_W_MIN, HORIZON_W_MAX, horizonRng());
+      sprite.scale.set(w, w * CLOUD_ASPECT * 0.7, 1); // flatter on horizon
+      sprite.position.set(
+        Math.cos(angle) * dist,
+        THREE.MathUtils.lerp(HORIZON_ALT_MIN, HORIZON_ALT_MAX, horizonRng()),
+        Math.sin(angle) * dist,
+      );
+      this.horizonSprites.push({ sprite, baseOpacity: HORIZON_OPACITY });
+      scene.add(sprite);
+    }
+
+    // Cirrus veil
     this.cirrusTex = makeCirrusTexture();
     this.cirrus = new THREE.Mesh(
       makeCirrusDisc(Math.atan2(this.wind.y, this.wind.x)),
@@ -173,24 +241,43 @@ export class CloudSystem {
     );
     this.cirrus.position.y = CIRRUS_ALT;
     scene.add(this.cirrus);
+
+    // Ground mist — driven internally so main.ts stays frozen
+    this.mist = new MistSystem(scene, this.wind, terrain);
   }
 
   update(dt: number, playerPos: THREE.Vector3): void {
-    for (const s of this.sprites) {
-      s.position.x += this.wind.x * CLOUD_DRIFT * dt;
-      s.position.z += this.wind.y * CLOUD_DRIFT * dt;
-      // wrap into the field box around the player (re-entry is beyond the fog line)
-      if (s.position.x - playerPos.x > CLOUD_FIELD) s.position.x -= CLOUD_FIELD * 2;
-      else if (playerPos.x - s.position.x > CLOUD_FIELD) s.position.x += CLOUD_FIELD * 2;
-      if (s.position.z - playerPos.z > CLOUD_FIELD) s.position.z -= CLOUD_FIELD * 2;
-      else if (playerPos.z - s.position.z > CLOUD_FIELD) s.position.z += CLOUD_FIELD * 2;
-      // lit-side tint: clouds toward the low sun glow warm, away reads cool grey
-      this.tmp.set(s.position.x - playerPos.x, s.position.z - playerPos.z).normalize();
+    for (const { sprite } of this.sprites) {
+      sprite.position.x += this.wind.x * CLOUD_DRIFT * dt;
+      sprite.position.z += this.wind.y * CLOUD_DRIFT * dt;
+      // wrap into the field box around the player (re-entry beyond the fog line)
+      if (sprite.position.x - playerPos.x > CLOUD_FIELD) sprite.position.x -= CLOUD_FIELD * 2;
+      else if (playerPos.x - sprite.position.x > CLOUD_FIELD) sprite.position.x += CLOUD_FIELD * 2;
+      if (sprite.position.z - playerPos.z > CLOUD_FIELD) sprite.position.z -= CLOUD_FIELD * 2;
+      else if (playerPos.z - sprite.position.z > CLOUD_FIELD) sprite.position.z += CLOUD_FIELD * 2;
+      // Sun-keyed two-tone tint: sun-side warm amber, shadow-side steel-blue
+      this.tmp.set(sprite.position.x - playerPos.x, sprite.position.z - playerPos.z).normalize();
       const lit = 0.5 + 0.5 * this.tmp.dot(this.sunH);
-      (s.material as THREE.SpriteMaterial).color.lerpColors(CLOUD_SHADE, CLOUD_LIT, lit);
+      (sprite.material as THREE.SpriteMaterial).color.lerpColors(CLOUD_SHADE, CLOUD_LIT, lit);
     }
+
+    // Horizon sprites drift at the same rate; they wrap within a larger radius
+    for (const { sprite } of this.horizonSprites) {
+      sprite.position.x += this.wind.x * CLOUD_DRIFT * 0.8 * dt;
+      sprite.position.z += this.wind.y * CLOUD_DRIFT * 0.8 * dt;
+      const hField = CLOUD_FIELD + 400;
+      if (sprite.position.x - playerPos.x > hField) sprite.position.x -= hField * 2;
+      else if (playerPos.x - sprite.position.x > hField) sprite.position.x += hField * 2;
+      if (sprite.position.z - playerPos.z > hField) sprite.position.z -= hField * 2;
+      else if (playerPos.z - sprite.position.z > hField) sprite.position.z += hField * 2;
+    }
+
+    // Cirrus scrolls with wind
     this.cirrus.position.x = playerPos.x;
     this.cirrus.position.z = playerPos.z;
-    this.cirrusTex.offset.x -= CIRRUS_SCROLL * dt; // downwind by construction (uv +u = wind)
+    this.cirrusTex.offset.x -= CIRRUS_SCROLL * dt;
+
+    // Drive ground mist
+    this.mist.update(dt, playerPos, this.terrain);
   }
 }
