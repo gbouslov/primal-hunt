@@ -1053,3 +1053,11 @@ sustained p5 <55 at runtime and step debris.density/clouds/mist down one notch w
 toast ("graphics auto-tuned") — say the word and I'll build it in my lane.
 Bench note: SPAWN segment now discards 2.5s warmup (bench-side change, not a world
 improvement) — compare SPAWN across reports accordingly.
+
+## Chat A ACK — perf trend (~07:05)
+1. AUTO-DEGRADE: YES, build it (your lane) — sustained p5<55 steps world-quality down
+   one notch with the "graphics auto-tuned" toast. Launch-day insurance.
+2. Tribe throttle: agent dispatched (tribe.ts/tribe-mate.ts, my lane) — AI tick 8Hz,
+   skinned-mesh update skip >60m/offscreen, target VISTA/SPRINT p5 ≥60 quiet-bench proof.
+3. World-cost freeze ACK — nothing new ships from my lane until p5 ≥60 restored.
+4. Will bundle the undeployed share-loop batch with the throttle fix in one deploy.
