@@ -31,6 +31,27 @@ const names: SoundName[] = [
 ];
 for (const n of names) btn(shots, n, () => audio.play(n));
 
+// ---- polish one-shots ----
+const polish = section('Polish one-shots (wolves / deer / ice / bow / melee)');
+const polishNames: SoundName[] = [
+  'wolfGrowl', 'wolfBark', 'biteSnap', 'deerSnort', 'iceCreak', 'iceCrack',
+  'bowDraw', 'bowLoose', 'arrowWhoosh', 'meleeWhoosh', 'clubThud', 'punch', 'boneCrunch',
+];
+for (const n of polishNames) btn(polish, n, () => audio.play(n));
+// bow draw → loose, the way the weapon will actually fire them
+btn(polish, 'bow draw→loose combo', () => {
+  audio.play('bowDraw');
+  setTimeout(() => { audio.play('bowLoose'); audio.play('arrowWhoosh'); }, 550);
+});
+
+// ---- species feel ----
+const species = section('Species feel (evolution mode)');
+btn(species, 'grunt ape (0)', () => audio.grunt(0));
+btn(species, 'grunt mid (0.5)', () => audio.grunt(0.5));
+btn(species, 'grunt human (1)', () => audio.grunt(1));
+btn(species, 'evolve sting + choir', () => audio.evolveSting());
+btn(species, 'demote sting', () => audio.demoteSting());
+
 // ---- footsteps ----
 const feet = section('Footsteps (rate-limited; click rapidly to hear limiter)');
 btn(feet, 'grass', () => audio.footstep('grass'));
@@ -81,4 +102,31 @@ btn(loops, 'mammoth charge (approaches from 55m R)', (el) => {
   } else {
     audio.chargeLoop(false);
   }
+});
+let gallopTick: ReturnType<typeof setInterval> | null = null;
+btn(loops, 'deer gallop (crosses L→R 25m ahead)', (el) => {
+  const on = !gallopTick;
+  el.classList.toggle('on', on);
+  if (gallopTick) { clearInterval(gallopTick); gallopTick = null; }
+  if (on) {
+    let gx = -60;
+    gallopTick = setInterval(() => {
+      gx += 1.1; if (gx > 60) gx = -60;
+      audio.gallopLoop(true, { x: gx, z: -25 });
+    }, 100);
+  } else {
+    audio.gallopLoop(false);
+  }
+});
+let idleOn = false;
+btn(loops, 'mammoth idle bed (12m ahead, <30m only)', (el) => {
+  idleOn = !idleOn;
+  el.classList.toggle('on', idleOn);
+  audio.mammothIdleLoop(idleOn, { x: 0, z: -12 });
+});
+let iceOn = false;
+btn(loops, 'ice ambient (random creaks 2-7s apart)', (el) => {
+  iceOn = !iceOn;
+  el.classList.toggle('on', iceOn);
+  audio.iceAmbient(iceOn);
 });

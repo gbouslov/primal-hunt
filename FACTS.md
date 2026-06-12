@@ -48,3 +48,6 @@
   bind to RPM bodies by bone name, no retarget; Hips position track carries root motion —
   strip .position tracks for in-place play. License: free commercial use WITH RPM avatars
   only, no library redistribution (full verdict ASSETS.md §6).
+- 2026-06-11: whole-project `bunx tsc --noEmit` is NOT clean mid-fleet-round-5:
+  src/main.ts TS6133 (BloodVFX unused) + src/net/sync.ts ×7 (TS2345/TS18048) belong to
+  integrator-3/net-gaps. Per-file grep is the only honest builder gate right now.

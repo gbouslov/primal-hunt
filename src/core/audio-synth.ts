@@ -198,12 +198,22 @@ export function deathSting(ctx: AudioContext, out: AudioNode, t: number): void {
   blip(ctx, out, t, { type: 'triangle', f0: 110, f1: 28, dur: 1.3, gain: 0.35, attack: 0.04 });
 }
 
+/** Butcher tear — retuned 2026-06-11: wetter, layered, no cartoon pitch-pop. */
 export function squelch(ctx: AudioContext, out: AudioNode, t: number): void {
-  const wob = rnd(0.18, 0.26);
+  const wob = rnd(0.22, 0.34);
   noiseBurst(ctx, out, t, {
-    type: 'lowpass', freq: 900, freqEnd: 180, q: 2.5, dur: wob, gain: 0.4, attack: 0.01,
+    type: 'lowpass', freq: 620, freqEnd: 130, q: 1.6, dur: wob, gain: 0.42, attack: 0.018,
   });
-  blip(ctx, out, t + wob * 0.5, { type: 'sine', f0: 85, f1: 45, dur: 0.06, gain: 0.3 });
+  noiseBurst(ctx, out, t + 0.04, {
+    type: 'bandpass', freq: 360, freqEnd: 150, q: 2.8, dur: wob * 0.9, gain: 0.3, attack: 0.03,
+  });
+  // sinew-tear crackle
+  for (let i = 0; i < 3; i++) {
+    noiseBurst(ctx, out, t + rnd(0.02, wob * 0.7), {
+      type: 'bandpass', freq: rnd(900, 1400), q: 3, dur: 0.03, gain: 0.08, attack: 0.002,
+    });
+  }
+  blip(ctx, out, t + wob * 0.55, { type: 'sine', f0: 60, f1: 36, dur: 0.09, gain: 0.2 });
 }
 
 export function pickupTick(ctx: AudioContext, out: AudioNode, t: number): void {
@@ -215,33 +225,35 @@ export function uiClick(ctx: AudioContext, out: AudioNode, t: number): void {
   blip(ctx, out, t, { type: 'square', f0: 620, f1: 560, dur: 0.035, gain: 0.08, attack: 0.002 });
 }
 
+/** Retuned 2026-06-11: saw stack → triangles (saws flagged harsh). */
 export function winHorn(ctx: AudioContext, out: AudioNode, t: number): void {
   const dur = 2.6;
-  const mix = envGain(ctx, t, [[0.55, 0.32], [1.3, 0.3], [dur, 0.0001]]);
+  const mix = envGain(ctx, t, [[0.55, 0.42], [1.3, 0.38], [dur, 0.0001]]);
   const lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 0.5;
+  lp.type = 'lowpass'; lp.frequency.value = 1600; lp.Q.value = 0.5;
   mix.connect(lp); lp.connect(out);
   for (const freq of [220, 277.18, 329.63, 110]) { // A major + sub octave
     for (const det of [-5, 5]) {
       const o = ctx.createOscillator();
-      o.type = 'sawtooth'; o.frequency.value = freq; o.detune.value = det;
-      const g = ctx.createGain(); g.gain.value = freq < 200 ? 0.3 : 0.22;
+      o.type = 'triangle'; o.frequency.value = freq; o.detune.value = det;
+      const g = ctx.createGain(); g.gain.value = freq < 200 ? 0.42 : 0.3;
       o.connect(g); g.connect(mix);
       o.start(t); o.stop(t + dur + 0.1);
     }
   }
 }
 
+/** Retuned 2026-06-11: saw cluster → triangles, level lifted to compensate. */
 export function loseDrone(ctx: AudioContext, out: AudioNode, t: number): void {
   const dur = 3;
-  const mix = envGain(ctx, t, [[0.8, 0.35], [1.8, 0.3], [dur, 0.0001]]);
+  const mix = envGain(ctx, t, [[0.8, 0.5], [1.8, 0.42], [dur, 0.0001]]);
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, t);
   lp.frequency.exponentialRampToValueAtTime(140, t + dur);
   mix.connect(lp); lp.connect(out);
   for (const freq of [62, 63.4, 92.5]) { // beating minor-ish cluster
     const o = ctx.createOscillator();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(freq, t);
+    o.type = 'triangle'; o.frequency.setValueAtTime(freq, t);
     o.frequency.linearRampToValueAtTime(freq * 0.94, t + dur); // sagging pitch
     o.connect(mix);
     o.start(t); o.stop(t + dur + 0.1);

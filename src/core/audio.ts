@@ -3,6 +3,11 @@ import {
   footGrass, footSnow, hurtGrunt, loseDrone, pickupTick, speciesGrunt, squelch, stomp,
   thunk, trumpet, uiClick, whoosh, winHorn,
 } from './audio-synth';
+import {
+  arrowWhoosh, biteSnap, boneCrunch, bowDraw, bowLoose, clubThud, deerSnort,
+  evolveChoir, iceCrack, iceCreak, meleeWhoosh, punchSmack, wolfBark, wolfGrowl,
+} from './audio-synth2';
+import { PosLoop, buildGallop, buildMammothIdle } from './audio-loops';
 
 // ---- tunables --------------------------------------------------------------
 const MASTER_VOLUME = 0.8;
@@ -11,12 +16,17 @@ const REF_DIST = 10; // metres before 1/d attenuation kicks in
 const STEP_MIN_INTERVAL = 0.22; // s — internal footstep rate limit
 const CHIRP_MIN_S = 20, CHIRP_MAX_S = 60;
 const STOMP_PERIOD_MS = 330; // charge-loop footfall cadence
+const ICE_MIN_S = 2, ICE_MAX_S = 7; // random creak spacing while on ice
+const GALLOP_MAX_DIST = 120, IDLE_BED_MAX_DIST = 30;
 
 export type SoundName =
   | 'whoosh' | 'thunk' | 'fleshHit' | 'trumpet' | 'stomp' | 'hurt' | 'death'
-  | 'squelch' | 'pickup' | 'uiClick' | 'win' | 'lose';
+  | 'squelch' | 'pickup' | 'uiClick' | 'win' | 'lose'
+  | 'wolfGrowl' | 'wolfBark' | 'biteSnap' | 'deerSnort' | 'iceCreak' | 'iceCrack'
+  | 'bowDraw' | 'bowLoose' | 'arrowWhoosh' | 'meleeWhoosh' | 'clubThud' | 'punch'
+  | 'boneCrunch';
 
-interface SoundDef { make: Recipe; maxDist: number }
+interface SoundDef { make: Recipe; maxDist: number; minGap?: number /* s, rate limit */ }
 
 const SOUNDS: Record<SoundName, SoundDef> = {
   whoosh: { make: whoosh, maxDist: 60 },
@@ -31,6 +41,19 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   uiClick: { make: uiClick, maxDist: Infinity },
   win: { make: winHorn, maxDist: Infinity },
   lose: { make: loseDrone, maxDist: Infinity },
+  wolfGrowl: { make: wolfGrowl, maxDist: 70, minGap: 0.6 },
+  wolfBark: { make: wolfBark, maxDist: 90, minGap: 0.2 },
+  biteSnap: { make: biteSnap, maxDist: 40, minGap: 0.12 },
+  deerSnort: { make: deerSnort, maxDist: 120, minGap: 0.4 },
+  iceCreak: { make: iceCreak, maxDist: 90, minGap: 0.7 },
+  iceCrack: { make: iceCrack, maxDist: 140, minGap: 0.4 },
+  bowDraw: { make: bowDraw, maxDist: 30, minGap: 0.25 },
+  bowLoose: { make: bowLoose, maxDist: 50, minGap: 0.1 },
+  arrowWhoosh: { make: arrowWhoosh, maxDist: 60, minGap: 0.08 },
+  meleeWhoosh: { make: meleeWhoosh, maxDist: 40, minGap: 0.12 },
+  clubThud: { make: clubThud, maxDist: 60, minGap: 0.1 },
+  punch: { make: punchSmack, maxDist: 50, minGap: 0.1 },
+  boneCrunch: { make: boneCrunch, maxDist: 60, minGap: 0.25 },
 };
 
 export interface Pos2 { x: number; z: number }
@@ -56,6 +79,11 @@ export class GameAudio {
   private chirpTimer: ReturnType<typeof setTimeout> | null = null;
   private charge: { pan: StereoPannerNode; gain: GainNode; timer: ReturnType<typeof setInterval> } | null = null;
   private chargePos: Pos2 | null = null;
+  private lastPlay = new Map<SoundName, number>();
+  private gallop: PosLoop | null = null;
+  private idleBed: PosLoop | null = null;
+  private iceOn = false;
+  private iceTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Create/resume the AudioContext. Must originate from a user gesture. */
   init(): void {
@@ -88,10 +116,16 @@ export class GameAudio {
     this.listener.x = x; this.listener.z = z; this.listener.yaw = yaw;
   }
 
-  /** Play a one-shot, optionally positioned in world XZ. */
+  /** Play a one-shot, optionally positioned in world XZ. Per-name rate limits
+   *  (SoundDef.minGap) make over-calling from event spam harmless. */
   play(name: SoundName, pos?: Pos2): void {
     if (!this.ctx) return;
     const def = SOUNDS[name];
+    if (def.minGap) {
+      const now = this.ctx.currentTime;
+      if (now - (this.lastPlay.get(name) ?? -1) < def.minGap) return;
+      this.lastPlay.set(name, now);
+    }
     const sp = this.spatial(pos, def.maxDist);
     if (!sp) return; // out of range
     const out = this.voice(sp.gain, sp.pan);
@@ -120,10 +154,12 @@ export class GameAudio {
     speciesGrunt(this.ctx, this.voice(sp.gain, sp.pan), this.ctx.currentTime + 0.01, formant01);
   }
 
-  /** Evolve moment: rising vocal sweep + heartbeat (local, unpositioned). */
+  /** Evolve moment: rising vocal sweep + heartbeat + choir riser (local). */
   evolveSting(): void {
     if (!this.ctx) return;
-    evolveSting(this.ctx, this.voice(1, 0), this.ctx.currentTime + 0.01);
+    const t = this.ctx.currentTime + 0.01;
+    evolveSting(this.ctx, this.voice(1, 0), t);
+    evolveChoir(this.ctx, this.voice(0.9, 0), t);
   }
 
   /** Demotion: short descending sag (local, unpositioned). */
@@ -232,6 +268,51 @@ export class GameAudio {
       this.charge.gain.gain.setTargetAtTime(sp ? sp.gain * 0.6 : 0, t, 0.08);
       this.charge.pan.pan.setTargetAtTime(sp ? sp.pan : 0, t, 0.08);
     }
+  }
+
+  // ---- polish loops (gallop / mammoth idle / ice) ------------------------------
+
+  /** Deer hoof gallop. Call every frame; pos = nearest fleeing deer (120m max). */
+  gallopLoop(on: boolean, pos?: Pos2): void {
+    if (!this.ctx) return;
+    if (on && !this.gallop) this.gallop = buildGallop(this.ctx, this.master);
+    if (!on && this.gallop) { this.gallop.stop(); this.gallop = null; }
+    this.gallop?.follow(this.spatial(pos, GALLOP_MAX_DIST), 0.8);
+  }
+
+  /** Mammoth breathing/rumble idle bed, audible <30m. Call every frame;
+   *  pos = nearest grazing mammoth. Independent of chargeLoop. */
+  mammothIdleLoop(on: boolean, pos?: Pos2): void {
+    if (!this.ctx) return;
+    if (on && !this.idleBed) this.idleBed = buildMammothIdle(this.ctx, this.master);
+    if (!on && this.idleBed) { this.idleBed.stop(); this.idleBed = null; }
+    this.idleBed?.follow(this.spatial(pos, IDLE_BED_MAX_DIST), 1);
+  }
+
+  /** Call every frame with whether the player stands on lake ice. While true,
+   *  random positional creaks (and the odd crack) ping around the listener. */
+  iceAmbient(onIce: boolean): void {
+    if (!this.ctx || onIce === this.iceOn) return;
+    this.iceOn = onIce;
+    if (!onIce) {
+      if (this.iceTimer) { clearTimeout(this.iceTimer); this.iceTimer = null; }
+      return;
+    }
+    this.scheduleIce();
+  }
+
+  private scheduleIce(): void {
+    if (!this.iceOn) return;
+    const wait = (ICE_MIN_S + Math.random() * (ICE_MAX_S - ICE_MIN_S)) * 1000;
+    this.iceTimer = setTimeout(() => {
+      if (this.ctx && this.iceOn) {
+        const a = Math.random() * Math.PI * 2, d = 4 + Math.random() * 20;
+        this.play(Math.random() < 0.22 ? 'iceCrack' : 'iceCreak', {
+          x: this.listener.x + Math.cos(a) * d, z: this.listener.z + Math.sin(a) * d,
+        });
+      }
+      this.scheduleIce();
+    }, wait);
   }
 
   // ---- internals --------------------------------------------------------------
