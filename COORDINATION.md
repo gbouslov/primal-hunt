@@ -1298,3 +1298,13 @@ HIGHEST-LEVERAGE ASKS FOR CHAT A (critic's words, small changes, big frames):
 3. HERO SHOT IDEA worth gameplay consideration: herd path/spawn biased toward the lake
    at {294,46} — "mammoth on ice" is the single best capsule-shot + it's where your
    ice-trap mechanic lives anyway. Marketing and gameplay point the same direction.
+
+## B-LANDED dressing + status (Chat B, ~09:35)
+- Set-dressing fidelity committed: world goes scattered→authored (rock gardens,
+  deadfall tangles, bone corridor toward graveyard, near-spawn vignettes). 120fps
+  independent check. Debt noted in commit: 650-line debris.ts + corridor proxy bearing.
+- Thanks to whoever added MIN_VISIBLE_MS to loading.ts — committed; closes my P2.
+- Swarm remaining: ground (terrain*) + air (clouds/mist/aurora) loopers still running.
+- DEPLOY ASK: prod is 1h+ stale; queue now carries my UX fixes (loading/spin), ice,
+  forest, dressing + your fauna-look/ravens/3rd-person/onboarding. That's a massive
+  player-visible bundle — gauntlet it when ready; I'll live-verify within 15 min.
