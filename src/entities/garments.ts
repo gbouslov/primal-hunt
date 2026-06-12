@@ -3,6 +3,10 @@ import type { CavemanAppearance } from './caveman-parts';
 import { hairTint, skinTint } from './avatar-loader';
 import { buckskinTexture, furMat, hairMat, warpaintTexture } from './garment-textures';
 import { jag, raggedHem, bone, wpos, attach, wrapLimb } from './garment-geo';
+import { applySkin } from './skin-material';
+
+// buckskinTexture attaches derived PBR maps as ad-hoc props; read them safely.
+type PbrTex = THREE.CanvasTexture & { phNormal?: THREE.Texture; phRough?: THREE.Texture };
 
 // Caveman-izes a cloned RPM rig: hides modern outfit meshes, retints skin and
 // hair, and attaches procedural fur garments rigidly to bones (acceptable
@@ -37,18 +41,24 @@ const HAIR_MASS_HEX: Record<string, string> = {
 };
 
 /**
- * Caveman-ize the RPM rig by RE-SKINNING (never hiding) clothing meshes:
- *  - Outfit_Top/Bottom -> buckskin hide (the body is hollow underneath them)
- *  - Outfit_Footwear   -> dark leather wrap + subtle inward scale (kills the
- *    modern-sneaker silhouette) so feet read as bound hide, not trainers
- *  - skin/hair/eyes retinted as before
- * Clones materials per rig so caching across instances stays safe.
+ * Caveman-ize the RPM rig by RE-SKINNING (never hiding) clothing meshes: outfit
+ * top/bottom -> buckskin hide (body is hollow underneath); footwear -> dark
+ * leather wrap + inward scale (kills the sneaker read); hair/eyes retinted. Skin
+ * is owned by applySkin() (called from dressAvatar). Clones mats per rig.
  */
+// Weathered absolute skin hex for applySkin. skinTint is a multiplier vs the RPM
+// body base albedo (#d9a886), so abs tone = base*tint; then darken + desaturate
+// toward the grimy ash-smeared read the old per-mesh grime pass produced.
+const weatheredSkinHex = (a: Required<CavemanAppearance>): string => {
+  const c = new THREE.Color('#d9a886').multiply(skinTint(a)).multiplyScalar(0.86);
+  const g = (c.r + c.g + c.b) / 3;
+  return `#${c.lerp(new THREE.Color(g, g, g), 0.2).getHexString()}`;
+};
+
 const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => {
-  const skin = skinTint(a);
   const hair = hairTint(a);
   const tone = HIDE_TONE[a.species] ?? HIDE_TONE.sapiens;
-  const buckskin = buckskinTexture(tone.base, tone.seam);
+  const buckskin = buckskinTexture(tone.base, tone.seam) as PbrTex;
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -59,8 +69,10 @@ const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => 
       const m = mat.clone(); // hide garment — keeps the geometry, swaps the look
       m.map = buckskin;
       m.color.set('#ffffff'); // let the texture carry the tone, no double-tint
-      m.normalMap = null;
-      m.roughnessMap = null;
+      // REALISM Wave-1B: real procedural hide depth (was: maps nulled = flat tan)
+      m.normalMap = buckskin.phNormal ?? null;
+      m.normalScale = new THREE.Vector2(0.7, 0.7);
+      m.roughnessMap = buckskin.phRough ?? null;
       m.metalnessMap = null;
       m.metalness = 0;
       m.roughness = 0.95;
@@ -73,8 +85,9 @@ const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => 
       const m = mat.clone();
       m.map = buckskin;
       m.color.set(tone.foot);
-      m.normalMap = null;
-      m.roughnessMap = null;
+      m.normalMap = buckskin.phNormal ?? null;
+      m.normalScale = new THREE.Vector2(0.8, 0.8);
+      m.roughnessMap = buckskin.phRough ?? null;
       m.metalnessMap = null;
       m.metalness = 0;
       m.roughness = 1;
@@ -82,14 +95,7 @@ const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => 
       // shrink the shoe toward the foot center to soften the chunky sneaker form
       mesh.scale.multiplyScalar(0.9);
     } else if (SKIN.test(name)) {
-      const m = mat.clone();
-      // GRIME PASS: darken + desaturate toward a weathered, ash-smeared read.
-      m.color.multiply(skin).multiplyScalar(0.84);
-      const g = (m.color.r + m.color.g + m.color.b) / 3;
-      m.color.lerp(new THREE.Color(g, g, g), 0.22); // pull 22% toward grey
-      m.roughness = Math.min(1, m.roughness + 0.25);
-      m.metalness = 0;
-      mesh.material = m;
+      return; // skin owned by applySkin() (end of dressAvatar) — skip here
     } else if (/Wolf3D_Hair/.test(name)) {
       // The modern RPM scalp gets darkened + shrunk under the matted hair mass
       // so any peek-through reads as greasy roots, never a contemporary cut.
@@ -117,11 +123,13 @@ const addHairMass = (root: THREE.Object3D, a: Required<CavemanAppearance>): void
   const hp = wpos(head);
   const mat = hairMat(HAIR_MASS_HEX[a.hairColor] ?? HAIR_MASS_HEX.black);
 
-  // crown cap — large lumpy mass over the scalp; pulled back so the front edge
-  // sits at the hairline above the brow, not down over the eyes.
-  const cap = new THREE.SphereGeometry(0.135, 14, 11, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  cap.scale(1.05, 1.05, 1.1);
-  attach(head, jag(cap, 0.018), mat, hp.clone().add(new THREE.Vector3(0, 0.055, -0.03)));
+  // crown cap — large lumpy mass over the scalp. Raised + pulled BACK so its front
+  // rim recedes to the hairline (rig eyes are at head-local up 0.088 / fwd 0.082);
+  // the old centre (up 0.055 / fwd -0.03) draped the front face down to fwd 0.11 at
+  // eye height — i.e. a fringe hanging IN FRONT of the eyes, which read as "glasses".
+  const cap = new THREE.SphereGeometry(0.135, 14, 11, 0, Math.PI * 2, 0, Math.PI * 0.58);
+  cap.scale(1.05, 1.05, 1.08);
+  attach(head, jag(cap, 0.018), mat, hp.clone().add(new THREE.Vector3(0, 0.082, -0.072)));
 
   // back/side curtain — open cone widening downward, ragged hem at the shoulders
   const len = a.gender === 'female' ? 0.34 : 0.24;
@@ -166,6 +174,8 @@ const addBeard = (root: THREE.Object3D, a: Required<CavemanAppearance>): void =>
  */
 export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => {
   restyle(root, a);
+  // REALISM Wave-1A: upgrade flat skin to the shared SSS physical material.
+  applySkin(root, { tone: weatheredSkinHex(a) });
   const hips = bone(root, 'Hips');
   const spine1 = bone(root, 'Spine1');
   const spine2 = bone(root, 'Spine2');

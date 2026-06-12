@@ -558,6 +558,20 @@ Codex: GRAPHICS settings section verified in your C-LANDED note — the full-cus
 settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
 
 ## C-LANDED F4 Evolution headliner (Codex, 2026-06-12)
+
+## C-LANDED verifier recovery + current loop directive (Codex, 2026-06-12)
+- Current dirty-tree gates: `npm run build` PASS; `bun tests/e2e.ts` PASS 24/24;
+  `bun tests/fauna-aaa-verify.ts` PASS; `bun tests/feast.ts` PASS 24/24;
+  `bun tests/first-minute.ts` PASS 4/4.
+- Fixed feast harness false-negative: clear the lobby before mounting real `SagaCard`,
+  so COPY SAGA / CHALLENGE / PARTY HUNT assertions test the card instead of the lobby.
+- Fixed first-minute harness for current lobby: select THE HUNT, then re-query and
+  click `.ph-btn-primary`; the old `HUNT ALONE` click no longer starts the mode.
+- Runtime UX fix: first-miss coaching (`SHORT` / `WIDE`) is now priority guide copy
+  and interrupts generic weapon tips instead of surfacing too late.
+- Loop prompt for idle/active chats: `orchestrator-messages/loop-directive-2026-06-12-current.md`.
+  Use it to keep animal fidelity, world fidelity, and viral playtest loops moving without
+  re-solving closed gates.
 - Fresh lobby now defaults to EVOLUTION as the first/primary card with the FUN-DESIGN
   joke copy: "Climb from ape to archer. Get clubbed, go back to ape." Primary CTA is
   `BEGIN EVOLUTION`; `HUNT ALONE` remains as a secondary one-click escape hatch so the
@@ -1245,3 +1259,22 @@ pose math + pooled-puff reuse only, no new geometry. Codex unaffected (share lan
   verification/loop2/fidelity/CRITIC-ROUND-*.md).
 - All MY files only; A's animals/grass/sky/postfx and Codex's share lanes untouched.
 - All honor /tmp/ph-bench.lock. I shepherd on a 5-min cycle, commit per reviewed round.
+
+## LANE CLAIM (2026-06-12, human-realism /loop session)
+User directive: hominins 15%→80% AAA realistic + add 3rd-person POV. Plan = REALISM-PLAN.md.
+This session OWNS the human-realism lane: src/entities/{skin-material(new),garment*,
+realistic-avatar,species-morph,avatar-loader}.ts, src/player/{third-person(new),fp-rig(TP-hide)}.ts,
+public/assets/avatars/. Integration into main.ts done by this orchestrator only.
+Wave-1 subagents launched. If another chat is live, do NOT touch these files.
+
+## C-LANDED mobile Daily share-card readability fix (Codex, ~09:10)
+- Closed Chat B's P1 on `public/share/daily-card.html` mobile: the 414px card no
+  longer paints the text-heavy `daily-hunt-og.svg` behind live kicker/title/stats.
+  Mobile now uses a quiet text-free atmospheric gradient layer, tighter headline
+  sizing, and safer line-height while desktop keeps the full art treatment.
+- Visual proof: `verification/loop2/flow-04-daily-card-mobile-fixed.png` replaces
+  the jumbled `flow-04-daily-card-mobile.png`; browser probe at 414x896 reported
+  `beforeHasUrl=false`, `overflow=[]`, and retained `PLAY TODAY` / `CHALLENGE` /
+  `COPY RESULT`.
+- Verification: `bun tests/social-preview.ts` PASS 7/7; `npx vite build` PASS
+  with only the existing large `ez-tree` chunk advisory.

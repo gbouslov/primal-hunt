@@ -88,13 +88,16 @@ export const addHeadCharacter = (
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(hq);
   const skin = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.85 });
 
-  // protruding brow ridge — heavier with primitiveness
+  // Supraorbital brow ridge — a thin horizontal band sitting just ABOVE the eyes
+  // (rig eyes are at head-local up 0.088 / fwd 0.082). Earlier it was a deep block
+  // (fwd 0.092, up 0.055, depth up to 0.065) centred ON/below the eyeline that, in
+  // the dark hair frame, read as "glasses". Now: above the brow, shallow, no shelf.
   const brow = new THREE.Mesh(
-    jag(new THREE.BoxGeometry(0.135, 0.018 + 0.03 * primitiveness, 0.035 + 0.03 * primitiveness), 0.004),
+    jag(new THREE.BoxGeometry(0.092, 0.012 + 0.012 * primitiveness, 0.016 + 0.012 * primitiveness), 0.003),
     skin,
   );
-  brow.position.copy(hp).addScaledVector(fwd, 0.092).addScaledVector(up, 0.055);
-  brow.quaternion.copy(hq).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.2));
+  brow.position.copy(hp).addScaledVector(fwd, 0.082).addScaledVector(up, 0.102);
+  brow.quaternion.copy(hq).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.05));
   brow.castShadow = true;
   head.attach(brow);
   out.push(brow);

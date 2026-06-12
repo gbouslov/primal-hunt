@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+
+// Skin SSS upgrade (REALISM-PLAN Wave-1A). Turns the flat RPM body/head skin
+// into believable flesh: procedural pore+wrinkle normal map, broken-up
+// roughness, and a cheap subsurface-scattering approximation injected via
+// onBeforeCompile (wrap-light + warm back-scatter, ref mattdesl translucency
+// gist). ONE shared material per skin tone (cached) — perf-safe across rigs.
+//
+// PROCEDURAL vs Poly Haven: fully procedural (canvas). Skin micro-detail is
+// noise + faint creases, which canvas nails cheaply at 256² with ZERO network
+// dependency — a 4K hide photo would be overkill and add a fetch. Decision
+// noted per task: procedural wins here.
+
+const SKIN = /Wolf3D_Body|Wolf3D_Skin|Wolf3D_Head/;
+
+// One material per tone hex — many rigs of the same tone share it.
+const matCache = new Map<string, THREE.MeshPhysicalMaterial>();
+let poreNormal: THREE.CanvasTexture | null = null;
+let roughBreakup: THREE.CanvasTexture | null = null;
+
+/** value-noise helper: cheap per-pixel pseudo-random in [0,1). */
+const rnd = (x: number, y: number, s: number): number => {
+  const v = Math.sin(x * 12.9898 + y * 78.233 + s * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/**
+ * Procedural pore + fine-wrinkle NORMAL map. Tangent-space (mostly flat blue)
+ * with a dense scatter of tiny dimples and a few longer crease strokes so skin
+ * catches grazing light as micro-relief instead of reading as poured plastic.
+ */
+const buildPoreNormal = (): THREE.CanvasTexture => {
+  if (poreNormal) return poreNormal;
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(N, N);
+  const d = img.data;
+  // height field: fine pore noise + a couple low-freq undulations
+  const h = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const fine = rnd(x, y, 1) * 0.5;
+      const med = rnd((x >> 2) << 2, (y >> 2) << 2, 2) * 0.35;
+      const undu = Math.sin(x * 0.09) * Math.cos(y * 0.07) * 0.15;
+      h[y * N + x] = fine + med + undu;
+    }
+  }
+  // a few crease strokes (wrinkles) carved deeper into the height field
+  for (let i = 0; i < 14; i++) {
+    let x = Math.random() * N, y = Math.random() * N;
+    const ang = Math.random() * Math.PI, len = 30 + Math.random() * 60;
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    for (let s = 0; s < len; s++) {
+      const px = ((x + dx * s) | 0) % N, py = ((y + dy * s) | 0) % N;
+      h[((py + N) % N) * N + ((px + N) % N)] -= 0.35;
+    }
+    void x; void y;
+  }
+  // Sobel-ish gradient -> tangent normal
+  const at = (x: number, y: number): number => h[((y + N) % N) * N + ((x + N) % N)];
+  const STR = 1.7; // bump strength
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const gx = (at(x - 1, y) - at(x + 1, y)) * STR;
+      const gy = (at(x, y - 1) - at(x, y + 1)) * STR;
+      const nz = 1;
+      const inv = 1 / Math.hypot(gx, gy, nz);
+      const o = (y * N + x) * 4;
+      d[o] = (gx * inv * 0.5 + 0.5) * 255;
+      d[o + 1] = (gy * inv * 0.5 + 0.5) * 255;
+      d[o + 2] = (nz * inv * 0.5 + 0.5) * 255;
+      d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  poreNormal = new THREE.CanvasTexture(c);
+  poreNormal.wrapS = poreNormal.wrapT = THREE.RepeatWrapping;
+  poreNormal.colorSpace = THREE.NoColorSpace;
+  return poreNormal;
+};
+
+/**
+ * Roughness break-up map: skin is never uniform gloss. Blotchy grey noise that
+ * the material's roughnessMap multiplies, so some patches read oilier (sweat,
+ * brow) and others drier (cheeks) — kills the single-spec-hotspot plastic tell.
+ */
+const buildRoughBreakup = (): THREE.CanvasTexture => {
+  if (roughBreakup) return roughBreakup;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#b8b8b8';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 220; i++) {
+    const v = 150 + ((Math.random() * 90) | 0);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.18)`;
+    ctx.beginPath();
+    ctx.arc(Math.random() * 128, Math.random() * 128, 8 + Math.random() * 22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  roughBreakup = new THREE.CanvasTexture(c);
+  roughBreakup.wrapS = roughBreakup.wrapT = THREE.RepeatWrapping;
+  roughBreakup.colorSpace = THREE.NoColorSpace;
+  return roughBreakup;
+};
+
+/** Warm subsurface color derived from the skin tone (ruddy, blood-under-skin). */
+const sssColor = (tone: THREE.Color): THREE.Color =>
+  tone.clone().lerp(new THREE.Color(0.85, 0.18, 0.12), 0.55);
+
+/**
+ * Inject a cheap translucency / back-scatter term (mattdesl gist technique):
+ *  - wrap diffuse so light bleeds slightly past the terminator (softer falloff)
+ *  - a back-scatter lobe: light coming roughly THROUGH the surface toward the
+ *    camera (view-aligned with -L) glows in the warm SSS color, strongest at the
+ *    grazing thin edges (ears, nostrils, fingers) — the "lit from within" read.
+ * Runs per-light inside RE_Direct so it picks up the key light correctly.
+ */
+const injectSSS = (mat: THREE.MeshPhysicalMaterial, tone: THREE.Color): void => {
+  const sss = sssColor(tone);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSSSColor = { value: sss };
+    shader.uniforms.uSSSStrength = { value: 0.7 };
+    shader.uniforms.uSSSWrap = { value: 0.5 };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <lights_physical_pars_fragment>',
+        `#include <lights_physical_pars_fragment>
+         uniform vec3 uSSSColor; uniform float uSSSStrength; uniform float uSSSWrap;`,
+      )
+      .replace(
+        '#include <lights_fragment_begin>',
+        `#include <lights_fragment_begin>
+         #if ( NUM_DIR_LIGHTS > 0 )
+         {
+           // back-scatter: light traveling through thin flesh toward the eye.
+           DirectionalLight dl = directionalLights[ 0 ];
+           vec3 L = dl.direction;
+           // wrap term softens the terminator (translucent diffuse bleed)
+           float wrapNL = max(0.0, (dot(geometryNormal, L) + uSSSWrap) / (1.0 + uSSSWrap));
+           // transmission lobe: view aligned with the light's exit dir (-L)
+           float back = pow(clamp(dot(geometryViewDir, -L), 0.0, 1.0), 3.0);
+           // thin-edge boost: grazing silhouette transmits most
+           float edge = pow(1.0 - max(0.0, dot(geometryNormal, geometryViewDir)), 1.5);
+           float t = uSSSStrength * (back * 0.8 + wrapNL * 0.25 + edge * 0.35);
+           reflectedLight.directDiffuse += dl.color * uSSSColor * diffuseColor.rgb * t;
+         }
+         #endif`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'phskin-sss';
+};
+
+/** Build (or fetch cached) the shared physical skin material for a tone hex. */
+const skinMaterial = (toneHex: string): THREE.MeshPhysicalMaterial => {
+  const hit = matCache.get(toneHex);
+  if (hit) return hit;
+  const tone = new THREE.Color(toneHex);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: tone,
+    roughness: 0.62,
+    roughnessMap: buildRoughBreakup(),
+    metalness: 0,
+    normalMap: buildPoreNormal(),
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    // a faint clearcoat = the natural sheen of oily skin without going wet/plastic
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.55,
+    sheen: 0.25,
+    sheenColor: sssColor(tone),
+    sheenRoughness: 0.8,
+  });
+  injectSSS(mat, tone);
+  matCache.set(toneHex, mat);
+  return mat;
+};
+
+/**
+ * Upgrade every skin mesh under `root` to the shared SSS physical material for
+ * `opts.tone` (skin hex). Standalone-usable; can also be called right after the
+ * garment retint pass (it overwrites the flat skin material in place).
+ *
+ * @param root  a built/cloned avatar rig (post dressAvatar is fine)
+ * @param opts.tone  resolved skin hex (e.g. SKIN_RAMPS[species][skinTone])
+ */
+export const applySkin = (root: THREE.Object3D, opts: { tone: string }): void => {
+  const mat = skinMaterial(opts.tone);
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const cur = mesh.material as THREE.Material;
+    const name = `${mesh.name}|${cur?.name ?? ''}`;
+    if (SKIN.test(name)) mesh.material = mat;
+  });
+};
