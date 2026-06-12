@@ -1,0 +1,84 @@
+// SHIP PIPELINE — the standing integration gauntlet. Run after committing a system:
+//   bun tests/ship.ts            → gates only (tsc, build, e2e, perf)
+//   bun tests/ship.ts --deploy   → gates, then clean-worktree build + prod deploy + live check
+// Gates (first failure stops the run):
+//   1. tsc --noEmit clean        2. vite build clean
+//   3. bun tests/e2e.ts 8/8      4. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
+// Judgment steps (screenshot verdicts) stay human/orchestrator — this script is the
+// deterministic half of the loop's "EVERY ITERATION" checklist.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+
+const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const WORKTREE = '/tmp/ph-deploy-a';
+const PROD_ALIAS = 'https://primal-hunt-bslv.vercel.app';
+const PERF_BENCH = 'verification/loop2/perf-bench.ts';
+const SPAWN_P5_FLOOR = 70;
+
+let step = 0;
+const run = (name: string, cmd: string, args: string[], cwd = REPO): string => {
+  step += 1;
+  process.stdout.write(`[${step}] ${name} … `);
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 600_000 });
+  const out = (r.stdout ?? '') + (r.stderr ?? '');
+  if (r.status !== 0) {
+    console.log('FAIL');
+    console.log(out.split('\n').slice(-25).join('\n'));
+    process.exit(1);
+  }
+  console.log('ok');
+  return out;
+};
+
+// 1. tsc
+run('tsc --noEmit', 'npx', ['tsc', '--noEmit']);
+
+// 2. build
+const build = run('vite build', 'npx', ['vite', 'build']);
+const gz = build.match(/(\d[\d,]*\.?\d*)\s*kB\s*│\s*gzip/g);
+if (gz) console.log(`    bundle chunks: ${gz.length} (see RUBRIC 1.5MB gz budget)`);
+
+// 3. e2e
+const e2e = run('e2e suite', 'bun', ['tests/e2e.ts']);
+const fails = e2e.match(/^FAIL/gm)?.length ?? 0;
+if (fails > 0 || !/TOTAL: 8 pass, 0 fail/.test(e2e)) {
+  console.log(`e2e not 8/8 — last summary:\n${e2e.split('====').pop()}`);
+  process.exit(1);
+}
+
+// 4. perf gate (Chat B harness; skip with warning if absent)
+if (existsSync(`${REPO}/${PERF_BENCH}`)) {
+  const perf = run('perf bench (current)', 'bun', [PERF_BENCH, 'current']);
+  const p5 = perf.match(/SPAWN[^\n]*p5[^\d]*(\d+)/i);
+  if (p5 && Number(p5[1]) < SPAWN_P5_FLOOR) {
+    console.log(`PERF GATE BREACH: spawn p5 ${p5[1]} < ${SPAWN_P5_FLOOR} — fix before deploy`);
+    process.exit(1);
+  }
+  console.log(`    spawn p5: ${p5 ? p5[1] : 'unparsed — check PERF-REPORT.md'}`);
+} else console.log('    (perf bench absent — skipped, see COORDINATION.md)');
+
+if (!process.argv.includes('--deploy')) {
+  console.log('GATES GREEN. Re-run with --deploy to ship HEAD.');
+  process.exit(0);
+}
+
+// 5. clean worktree at HEAD → build → deploy (never ship the dirty tree)
+const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO, encoding: 'utf8' })
+  .stdout.trim();
+if (existsSync(WORKTREE)) {
+  run(`worktree → ${head}`, 'git', ['-C', WORKTREE, 'checkout', '--detach', head]);
+} else {
+  run('worktree add', 'git', ['worktree', 'add', WORKTREE, head]);
+  run('link node_modules', 'ln', ['-sf', `${REPO}/node_modules`, `${WORKTREE}/node_modules`]);
+}
+run('clean build', 'npx', ['vite', 'build'], WORKTREE);
+run('stage .vercel', 'cp', ['-r', `${REPO}/.vercel`, `${WORKTREE}/dist/.vercel`]);
+const dep = run('vercel deploy --prod', 'vercel',
+  ['deploy', '--prod', '--yes', '--cwd', `${WORKTREE}/dist`]);
+console.log(dep.split('\n').filter((l) => l.includes('vercel.app')).slice(-1).join(''));
+
+// 6. live check
+const alive = spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', PROD_ALIAS],
+  { encoding: 'utf8' }).stdout;
+if (alive !== '200') { console.log(`LIVE CHECK FAIL: ${PROD_ALIAS} → ${alive}`); process.exit(1); }
+console.log(`SHIPPED ${head} → ${PROD_ALIAS} (200). Log it in COORDINATION.md deploy log.`);
