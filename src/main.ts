@@ -6,12 +6,18 @@ import { SkySystem } from './world/sky';
 import { buildVegetation } from './world/vegetation';
 import { GrassSystem } from './world/grass';
 import { PlayerControls } from './player/controls';
-import { Lobby, showHostLostOverlay } from './ui/lobby';
+import { Lobby } from './ui/lobby';
 import { NetRoom, RemotePlayerBuffer } from './net/room';
 import { encodePlayer, decodePlayer } from './net/protocol';
-import type { PlayerProfile, PlayerState } from './net/protocol';
+import type { GameEvent, PlayerProfile, PlayerState } from './net/protocol';
+import { previewTeams } from './net/protocol';
+import { createSync, damageFor, promoteToHost, type SyncPair } from './net/sync';
+import { HuntSession } from './game/session';
+import { HUD } from './ui/hud';
+import { GameWiring } from './game/wiring';
+import { GameAudio } from './core/audio';
 import { RemoteAvatar } from './entities/remote-avatar';
-import { MammothHerd } from './entities/herd';
+import { MammothHerd, type Threat } from './entities/herd';
 import { HerdHitTest } from './entities/herd-hittest';
 import { FPRig } from './player/fp-rig';
 import { SpearSystem } from './player/spear';
@@ -29,6 +35,20 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   const grass = new GrassSystem(engine.scene, terrain);
   const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED });
   const player = new PlayerControls(engine.camera, input, terrain);
+  const sync: SyncPair = net ? createSync(net, herd) : { host: null, guest: null };
+
+  const session = new HuntSession({ mode: 'coop', tribe: self.species });
+  const hud = new HUD();
+  hud.bind(session); // vitals/hunger/timer/pips/meat/death overlay auto-update
+  hud.toast(net ? `PARTY CODE: ${net.code}` : 'FEED THE TRIBE — Q EATS MEAT', 4000);
+  const audio = GameAudio.get();
+  audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
+  const wiring = new GameWiring({
+    camera: engine.camera, audio, input, terrain, player, herd, session, hud,
+  });
+  // Solo: herd events flow straight to the wiring. With net, HostSync owns
+  // herd.onEvent and forwards GameEvents via sync.*.onEvent (set below).
+  if (!net) herd.onEvent((e) => wiring.animalEvent(e.type, e.memberIndex, e.x, e.z));
 
   const hitTest = new HerdHitTest();
   const fpRig = new FPRig(engine.camera, engine.scene);
@@ -38,14 +58,30 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
     engine.scene,
     engine.renderer.domElement,
     {
-      onThrow: () => {},
-      onStick: () => {},
-      onHit: (targetId, zone) => {
+      onThrow: (remaining) => {
+        session.setSpears(remaining);
+        audio.play('whoosh');
+      },
+      onStick: (point, remaining) => {
+        session.setSpears(remaining);
+        audio.play('thunk', { x: point.x, z: point.z });
+      },
+      onHit: (targetId, zone, point) => {
+        audio.play('fleshHit', { x: point.x, z: point.z });
         const idx = Number(targetId.split('-')[1]);
         const dir = engine.camera.getWorldDirection(new THREE.Vector3());
-        herd.takeDamage(idx, zone === 'head' ? 20 : 10, { x: dir.x, z: dir.z });
+        if (sync.guest) {
+          // Guest: report only. Authoritative hp/kill comes back in the next snapshot.
+          sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z });
+        } else {
+          sync.host?.noteLocalHit(idx); // kill attribution for the host's own spears
+          herd.takeDamage(idx, damageFor(zone), { x: dir.x, z: dir.z });
+        }
       },
-      onPickup: () => {},
+      onPickup: (carried) => {
+        session.setSpears(carried);
+        audio.play('pickup');
+      },
     },
     {
       isAimKeyDown: () => input.down('KeyF'),
@@ -54,14 +90,22 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   );
   spears.setIntersect((from, to) => hitTest.intersect(from, to));
   let rigBob = 0;
+  const threats: Threat[] = [];
+  const remoteThreats = new Map<string, Threat>(); // sampled remote players (host-only use)
 
   (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, herd, net };
 
   const world = (dt: number, time: number) => {
     player.update(dt);
-    // Host (or solo) is animal-authoritative; guests will consume snapshots in P3.
+    // Host (or solo) simulates; guests interpolate host snapshots instead.
     if (!net || net.isHost) {
-      herd.update(dt, time, [{ x: player.position.x, z: player.position.z, id: 'self' }]);
+      threats.length = 0;
+      threats.push({ x: player.position.x, z: player.position.z, id: 'self' });
+      for (const t of remoteThreats.values()) threats.push(t);
+      herd.update(dt, time, threats);
+      sync.host?.update(dt); // 10Hz snapshot broadcast (no-op between ticks)
+    } else {
+      sync.guest?.update(dt, time); // drives herd.applyWire per animal
     }
     hitTest.refresh(herd, terrain);
     spears.update(dt);
@@ -69,6 +113,7 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
     fpRig.update(dt, spears.rigState, rigBob);
     grass.update(dt, time, player.position);
     sky.update(player.position);
+    wiring.frame(dt); // session tick, HUD, butcher/feed loops
   };
 
   if (!net) {
@@ -101,13 +146,28 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       r.avatar.dispose(engine.scene);
       remotes.delete(id);
     }
+    remoteThreats.delete(id);
   };
-  net.onHostChange = (_newHost: string, prevHost: string) => {
-    if (prevHost && prevHost !== net.selfId) showHostLostOverlay();
+
+  const onGameEvent = (e: GameEvent): void => wiring.gameEvent(e);
+  if (sync.host) sync.host.onEvent = onGameEvent;
+  if (sync.guest) sync.guest.onEvent = onGameEvent;
+
+  net.onHostChange = (newHost: string, _prevHost: string) => {
+    if (newHost === net.selfId && sync.guest) {
+      // We were elected: stamp last snapshot state into the herd, start simulating.
+      sync.host = promoteToHost(net, herd, sync.guest);
+      sync.host.onEvent = onGameEvent;
+      sync.guest = null;
+    }
+    // Other guests do nothing: GuestSync detects the new sender automatically.
   };
   net.onLobby((msg, from) => {
     if (msg.kind === 'hello') {
       profiles.set(from, { id: from, name: msg.member.name, species: msg.member.species });
+      // Rival species in the roster flips the round to versus (safe pre-roundEnd).
+      const teams = previewTeams([...profiles.values()].map((p) => ({ ...p, ready: true })));
+      session.setMode(teams.coop ? 'coop' : 'versus');
     } else if (msg.kind === 'pstate') {
       let r = remotes.get(from);
       if (!r) {
@@ -144,10 +204,13 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       net.sendLobby(helloMsg);
     }
 
-    for (const r of remotes.values()) {
+    for (const [id, r] of remotes) {
       r.since += dt;
       const s = r.buf.sample(r.lastT + r.since);
-      if (s) r.avatar.apply(s);
+      if (s) {
+        r.avatar.apply(s);
+        remoteThreats.set(id, { x: s.x, z: s.z, id }); // mammoths react to guests too
+      }
     }
   });
 }

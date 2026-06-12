@@ -114,6 +114,17 @@ export class MammothHerd {
     return this.members[i]?.mode === 'DEAD';
   }
 
+  /** Nearest CHARGE-mode member position, or null (drives the audio charge loop). */
+  charger(px: number, pz: number): { x: number; z: number } | null {
+    let best: Member | null = null, bd = Infinity;
+    for (const m of this.members) {
+      if (m.mode !== 'CHARGE') continue;
+      const d = (m.x - px) * (m.x - px) + (m.z - pz) * (m.z - pz);
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best ? { x: best.x, z: best.z } : null;
+  }
+
   carcassPosition(i: number): THREE.Vector3 | null {
     const m = this.members[i];
     return m && m.mode === 'DEAD' ? m.mammoth.group.position.clone() : null;
@@ -124,6 +135,29 @@ export class MammothHerd {
     return this.members.map((m, i) => encodeAnimal({
       id: i, kind: 'mammoth', x: m.x, z: m.z, yaw: m.yaw, speed01: m.speed01, hp: m.hp,
     }));
+  }
+
+  /**
+   * guest-mode net apply — drives one member's visuals straight from an
+   * interpolated network wire. Never called on the host. Modes are not
+   * reconstructed (everything stays GRAZE) except DEAD, inferred from hp<=0
+   * so carcasses fold locally and survive host migration.
+   */
+  applyWire(i: number, x: number, z: number, yaw: number, speed01: number, hp: number,
+    dt: number, time: number): void {
+    const m = this.members[i];
+    if (!m) return;
+    m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
+    if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
+    const g = m.mammoth.group;
+    g.position.set(x, this.terrain.height(x, z), z);
+    if (m.mode === 'DEAD') { this.applyDead(m, dt); return; }
+    const fx = Math.sin(yaw) * 2.5, fz = Math.cos(yaw) * 2.5;
+    const rise = this.terrain.height(x + fx, z + fz) - this.terrain.height(x - fx, z - fz);
+    const tp = clamp(-Math.atan2(rise, 5) * 0.6, -0.3, 0.3);
+    m.pitch += (tp - m.pitch) * Math.min(1, dt * 3);
+    g.rotation.set(m.pitch, yaw, 0);
+    m.mammoth.update(dt, time, m.speed01);
   }
 
   private emit(type: HerdEvent['type'], i: number): void {

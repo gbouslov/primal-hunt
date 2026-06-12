@@ -23,6 +23,12 @@
 - FP arms MUST be clearly visible (user: "I just see the spear — lame") → weapons agent
   messaged: meaty arms 15-25% frame height, two-handed poses, setSkinTone API.
 - Committed 5488da2: movement physics, net-sync, session+HUD, audio (wiring pending).
+- INTEGRATION PASS DONE (uncommitted, 2026-06-11): all 4 wiring stages landed in
+  main.ts + new src/game/wiring.ts + herd.charger() accessor — net-sync §1-6
+  (guest animals, guest hit reporting, host migration), session+HUD (trample/
+  butcher/feed/respawn/round-end), movement hooks (fall damage, FOV), audio
+  (footsteps/spear/herd/charge/stingers). tsc + build clean. Gaps + WeaponSystem
+  migration notes in INTEGRATION-DONE.md. NOT browser-verified.
 
 ## Scope additions (user, 2026-06-11 evening)
 - Weapon variety: atlatl+darts, sling+stones, thrown rocks (+ existing spear) — weapons agent

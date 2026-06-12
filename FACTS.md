@@ -22,6 +22,11 @@
   chunks must use `vColor.rgb`. A vec3/vec4 mix() mismatch made the terrain shader fail
   VALIDATE_STATUS silently (GL_INVALID_OPERATION per draw, mesh invisible, sky dome
   showed through as "white ground"). Check console WITHOUT type filters for shader errors.
+- 2026-06-11: USER VERDICT — procedural primitive-built humans are REJECTED ("roblox
+  toys"). Human characters must come from real rigged model pipelines (Ready Player Me
+  GLBs + readyplayerme/animation-library clips; fallback MakeHuman/Blender-headless).
+  Procedural Caveman class survives only as emergency fallback. Animals stay procedural
+  (fur shells) until/unless a license-clear realistic source is found.
 - 2026-06-11: visual tuning pass done (terrain fix + grass/tree/sky/exposure tunables),
   120 fps @1280x800. Screenshots: verification/p1/tuned-spawn.png, tuned-vista.png.
   Details in INTEGRATION-postfx.md "Visual tuning results".
