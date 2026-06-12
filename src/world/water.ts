@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import type { Terrain } from './terrain';
+import { WorldQuality } from './world-quality';
 
 /**
  * Frozen lakes. Basins probed offline against FROZEN Terrain.height()
@@ -15,6 +16,8 @@ const BASINS: Basin[] = [
 ];
 
 const WIND_ANGLE = 0.38; // ~22° — sastrugi streak direction, world-consistent
+const ENV_INTENSITY_HI = 0.92;
+const ENV_INTENSITY_LO = 0.50;
 
 // ── Procedural crack / snow blob texture (R=cracks, G=snow blobs) ─────────
 function crackSnowTexture(): THREE.CanvasTexture {
@@ -66,7 +69,7 @@ function skyEnv(renderer: THREE.WebGLRenderer): THREE.Texture {
   return rt.texture;
 }
 
-// ── Shader chunks ──────────────────────────────────────────────────────────
+// ── Shader chunks — uDetail uniform gates sastrugi normal/roughness layers ─
 
 const VERT_PARS = /* glsl */`
 attribute float depth;
@@ -81,8 +84,10 @@ vWNormal=normalize(mat3(modelMatrix)*objectNormal);`;
 const FRAG_PARS = /* glsl */`
 varying float vDepth; varying float vShoreT; varying vec3 vWPos; varying vec3 vWNormal;
 uniform sampler2D crackTex; uniform sampler2D snowDiffTex;
-uniform sampler2D snowNorTex; uniform float windAngle;`;
+uniform sampler2D snowNorTex; uniform float windAngle;
+uniform float uDetail;`;
 
+// uDetail multiplies the sastrugi mask so the layering disappears at 0
 const FRAG_MAP = /* glsl */`
 vec2 crUv=vWPos.xz*0.05; vec2 crUv2=vWPos.xz*0.029+vec2(0.47,0.19);
 vec4 phT=texture2D(crackTex,crUv); vec4 phT2=texture2D(crackTex,crUv2);
@@ -93,8 +98,8 @@ float uAlong=dot(wp,wd); float uAcross=dot(wp,vec2(-sinW,cosW));
 vec2 sasUv=vec2(uAlong*0.34,uAcross);
 vec4 snowD=texture2D(snowDiffTex,sasUv);
 vec4 snowN=texture2D(snowNorTex,sasUv*1.6);
-float sastrugiMask=smoothstep(0.50,0.80,snowD.r)*0.8+smoothstep(0.35,0.70,phT.g+phT2.g*0.5)*0.2;
-sastrugiMask*=0.90;
+float sastrugiMask=(smoothstep(0.50,0.80,snowD.r)*0.8+smoothstep(0.35,0.70,phT.g+phT2.g*0.5)*0.2)*0.90;
+sastrugiMask*=uDetail;
 float depthNorm=smoothstep(0.0,1.6,vDepth);
 vec3 iceDeep=vec3(0.018,0.060,0.080); vec3 iceShallow=vec3(0.28,0.42,0.46);
 vec3 phIce=mix(iceShallow,iceDeep,depthNorm*vShoreT);
@@ -117,7 +122,7 @@ const FRAG_NORMAL = /* glsl */`
 #endif
 vec3 sn=snowN.xyz*2.0-1.0; sn.xy*=0.55; sn=normalize(sn);
 vec3 snWorld=normalize(vWNormal+sn.x*vec3(1.0,0.0,0.0)+sn.y*vec3(0.0,0.0,1.0));
-normal=normalize(mix(normal,snWorld,sastrugiMask*0.60+rimFrost*0.25));`;
+normal=normalize(mix(normal,snWorld,(sastrugiMask*0.60+rimFrost*0.25)*uDetail));`;
 
 // ── Texture loader helper ──────────────────────────────────────────────────
 function loadTex(path: string, linear=false): THREE.Texture {
@@ -128,20 +133,30 @@ function loadTex(path: string, linear=false): THREE.Texture {
 }
 
 // ── Material ───────────────────────────────────────────────────────────────
-function iceMaterial(renderer: THREE.WebGLRenderer): THREE.MeshStandardMaterial {
+
+interface IceMaterialResult {
+  mat: THREE.MeshStandardMaterial;
+  /** Live reference to the compiled shader's uniform set; null until first compile. */
+  shaderRef: { uniforms: Record<string, THREE.IUniform> | null };
+}
+
+function iceMaterial(renderer: THREE.WebGLRenderer): IceMaterialResult {
   const mat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.07, metalness: 0,
-    envMap: skyEnv(renderer), envMapIntensity: 0.92,
+    envMap: skyEnv(renderer), envMapIntensity: ENV_INTENSITY_HI,
   });
   const crackTex    = crackSnowTexture();
   const snowDiffTex = loadTex('/assets/textures/snow_02/snow_02_diff_2k.jpg');
   const snowNorTex  = loadTex('/assets/textures/snow_02/snow_02_nor_gl_2k.jpg', true);
+
+  const ref: IceMaterialResult['shaderRef'] = { uniforms: null };
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.crackTex    = { value: crackTex    };
     shader.uniforms.snowDiffTex = { value: snowDiffTex };
     shader.uniforms.snowNorTex  = { value: snowNorTex  };
     shader.uniforms.windAngle   = { value: WIND_ANGLE  };
+    shader.uniforms.uDetail     = { value: 1.0         };
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>',     `#include <common>\n${VERT_PARS}`)
@@ -152,8 +167,12 @@ function iceMaterial(renderer: THREE.WebGLRenderer): THREE.MeshStandardMaterial 
       .replace('#include <map_fragment>',         FRAG_MAP)
       .replace('#include <roughnessmap_fragment>', FRAG_ROUGH)
       .replace('#include <normal_fragment_maps>',  FRAG_NORMAL);
+
+    // Store live uniform reference once compiled
+    ref.uniforms = shader.uniforms as Record<string, THREE.IUniform>;
   };
-  return mat;
+
+  return { mat, shaderRef: ref };
 }
 
 // ── shoreT attribute: 0=edge, 1=deepest centre ────────────────────────────
@@ -171,9 +190,15 @@ function computeShoreT(pos: THREE.BufferAttribute, hx: number, hz: number): Floa
 /** Two frozen lakes in probed basins of the existing heightfield. Static — no update(). */
 export class IceWater {
   group = new THREE.Group();
+  private _mat: THREE.MeshStandardMaterial;
+  private _shaderRef: IceMaterialResult['shaderRef'];
+  private _detail = 1;
 
   constructor(scene: THREE.Scene, terrain: Terrain, renderer: THREE.WebGLRenderer) {
-    const mat = iceMaterial(renderer);
+    const { mat, shaderRef } = iceMaterial(renderer);
+    this._mat = mat;
+    this._shaderRef = shaderRef;
+
     for (const b of BASINS) {
       const segX = Math.round(b.sx/3);
       const segZ = Math.round(b.sz/3);
@@ -193,5 +218,41 @@ export class IceWater {
       this.group.add(mesh);
     }
     scene.add(this.group);
+
+    // Register quality control — uniform path avoids shader recompile on toggle
+    WorldQuality.register({
+      key: 'water.detail',
+      label: 'Water Detail',
+      kind: 'toggle',
+      def: 1,
+      set: (v: number) => {
+        this._detail = v;
+        // Update via live uniform (no recompile) if shader has been compiled
+        if (this._shaderRef.uniforms) {
+          this._shaderRef.uniforms['uDetail'].value = v;
+        }
+        // Fallback: if called before first render, onBeforeCompile will pick up
+        // the correct initial value via the stored _detail reference is not needed —
+        // uDetail is initialised to 1.0 in onBeforeCompile; if quality was restored
+        // to 0 before first render we trigger needsUpdate to force recompile with
+        // the pending value. The recompile path only fires on the very first toggle
+        // before the lake is ever rendered.
+        else {
+          // Force recompile; next frame onBeforeCompile fires and sets uDetail = 1.0.
+          // Override: patch onBeforeCompile to use stored detail value.
+          const prev = this._mat.onBeforeCompile;
+          this._mat.onBeforeCompile = (shader, renderer2) => {
+            prev(shader, renderer2);
+            if (this._shaderRef.uniforms) {
+              this._shaderRef.uniforms['uDetail'].value = this._detail;
+            }
+          };
+          this._mat.needsUpdate = true;
+        }
+        // Toggle envMapIntensity — no recompile needed, three.js reads it per-frame
+        this._mat.envMapIntensity = v >= 0.5 ? ENV_INTENSITY_HI : ENV_INTENSITY_LO;
+      },
+      get: () => this._detail,
+    });
   }
 }

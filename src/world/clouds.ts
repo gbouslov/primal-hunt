@@ -3,40 +3,31 @@ import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { GRASS_WIND_DIR } from './grass';
 import { MistSystem } from './mist';
+import { AuroraSystem } from './aurora';
+import { WorldQuality } from './world-quality';
 import type { Terrain } from './terrain';
 
 // ---- tunables ---------------------------------------------------------------
-const CLOUD_COUNT = 14; // billboard sprites (was 8; 14 gives believable broken mass)
-const CLOUD_ALT_MIN = 560;
-const CLOUD_ALT_MAX = 950;
-const CLOUD_W_MIN = 280; // sprite width, m — wider range = scale variety
-const CLOUD_W_MAX = 820;
-const CLOUD_ASPECT = 0.42; // height/width — low flat winter stratocumulus
-const CLOUD_FIELD = 2600; // half-extent of the wrap box around the player, m
-const CLOUD_DRIFT = 5.5; // m/s downwind — slowed for more majestic pace
-const CLOUD_OPACITY_MIN = 0.38; // per-sprite range for variety
-const CLOUD_OPACITY_MAX = 0.72;
-const TEX_VARIANTS = 4; // unique fbm alpha textures shared round-robin
-// Sun direction constants (elevation 14deg, azimuth 205deg — match sky.ts, do NOT import)
-const SUN_AZ_DEG = 205;
-// Warm sun-side tint and cool shadow-base tint (amber vs steel-blue art direction)
-const CLOUD_LIT = new THREE.Color(0xfff4e0); // warm amber: sunward face
-const CLOUD_SHADE = new THREE.Color(0x8fa4be); // steel-blue: base/shadow face
-// Horizon layer — a broken cloud band at distance
-const HORIZON_COUNT = 8; // extra low sprites forming the far depth band
-const HORIZON_ALT_MIN = 420;
-const HORIZON_ALT_MAX = 580;
-const HORIZON_DIST_MIN = 1400; // keep them far (past fog midpoint)
-const HORIZON_DIST_MAX = 2200;
-const HORIZON_W_MIN = 500;
-const HORIZON_W_MAX = 900;
-const HORIZON_OPACITY = 0.28; // faint — they're silhouettes in the mist
+const CLOUD_COUNT = 14;       // billboard sprites (quality-lever range 4-16)
+const CLOUD_ALT_MIN = 560;    const CLOUD_ALT_MAX = 950;
+const CLOUD_W_MIN = 280;      const CLOUD_W_MAX = 820;  // sprite width, m
+const CLOUD_ASPECT = 0.42;    // height/width — low flat winter stratocumulus
+const CLOUD_FIELD = 2600;     // half-extent wrap box around player, m
+const CLOUD_DRIFT = 5.5;      // m/s downwind
+const CLOUD_OPACITY_MIN = 0.38; const CLOUD_OPACITY_MAX = 0.72;
+const TEX_VARIANTS = 4;
+const SUN_AZ_DEG = 205;       // elevation 14deg — match sky.ts, do NOT import
+const CLOUD_LIT   = new THREE.Color(0xfff4e0); // warm amber: sunward face
+const CLOUD_SHADE = new THREE.Color(0x8fa4be); // steel-blue: shadow face
+// Horizon band
+const HORIZON_COUNT = 8;
+const HORIZON_ALT_MIN = 420;  const HORIZON_ALT_MAX = 580;
+const HORIZON_DIST_MIN = 1400; const HORIZON_DIST_MAX = 2200;
+const HORIZON_W_MIN = 500;    const HORIZON_W_MAX = 900;
+const HORIZON_OPACITY = 0.28;
 // Cirrus veil
-const CIRRUS_ALT = 2200;
-const CIRRUS_RADIUS = 2600;
-const CIRRUS_OPACITY = 0.18;
-const CIRRUS_UV_SCALE = 1400;
-const CIRRUS_SCROLL = 0.0016;
+const CIRRUS_ALT = 2200;      const CIRRUS_RADIUS = 2600;
+const CIRRUS_OPACITY = 0.18;  const CIRRUS_UV_SCALE = 1400; const CIRRUS_SCROLL = 0.0016;
 // --------------------------------------------------------------------------------
 
 function fbm(noise: NoiseFunction2D, x: number, y: number, octaves: number): number {
@@ -148,9 +139,8 @@ interface SpriteEntry {
   baseOpacity: number;
 }
 
-/** Layered winter sky: drifting soft billboard clouds at 560-950m, sun-side warm
- *  two-tone tinting keyed to azimuth 205deg, plus broken horizon cloud band and a
- *  thin scrolling cirrus veil overhead. Internally instantiates and drives MistSystem. */
+/** Layered winter sky: billboards + horizon band + cirrus veil.
+ *  Drives MistSystem and AuroraSystem internally (main.ts is frozen). */
 export class CloudSystem {
   private sprites: SpriteEntry[] = [];
   private horizonSprites: SpriteEntry[] = [];
@@ -160,12 +150,12 @@ export class CloudSystem {
   private cirrus: THREE.Mesh;
   private tmp = new THREE.Vector2();
   private mist: MistSystem;
+  private aurora: AuroraSystem;
   private terrain?: Terrain;
+  /** Live count cap — quality lever changes this without re-allocating sprites. */
+  private cloudCountCap = CLOUD_COUNT;
 
-  /** terrain param is optional — main.ts is frozen and cannot pass it, so mist
-   *  degrades gracefully to fixed-height planes when terrain is absent. */
-  // sunDir kept for API compatibility with main.ts (frozen); we use the baked
-  // SUN_AZ_DEG constant instead so the tint matches sky.ts exactly.
+  // _sunDir kept for API compat with frozen main.ts; baked SUN_AZ_DEG used instead.
   constructor(scene: THREE.Scene, _sunDir: THREE.Vector3, terrain?: Terrain) {
     this.terrain = terrain;
     const sunAzRad = (SUN_AZ_DEG * Math.PI) / 180;
@@ -244,10 +234,27 @@ export class CloudSystem {
 
     // Ground mist — driven internally so main.ts stays frozen
     this.mist = new MistSystem(scene, this.wind, terrain);
+
+    // Aurora wonder layer — driven internally; main.ts is frozen
+    this.aurora = new AuroraSystem(scene);
+
+    WorldQuality.register({
+      key: 'clouds.count', label: 'Cloud Count', kind: 'slider',
+      min: 4, max: 16, step: 1, def: CLOUD_COUNT,
+      set: (v) => {
+        this.cloudCountCap = Math.round(v);
+        for (let i = 0; i < this.sprites.length; i++)
+          this.sprites[i].sprite.visible = i < this.cloudCountCap;
+      },
+      get: () => this.cloudCountCap,
+    });
   }
 
   update(dt: number, playerPos: THREE.Vector3): void {
-    for (const { sprite } of this.sprites) {
+    // Only update sprites within the active count cap
+    const activeCount = Math.min(this.cloudCountCap, this.sprites.length);
+    for (let si = 0; si < activeCount; si++) {
+      const { sprite } = this.sprites[si];
       sprite.position.x += this.wind.x * CLOUD_DRIFT * dt;
       sprite.position.z += this.wind.y * CLOUD_DRIFT * dt;
       // wrap into the field box around the player (re-entry beyond the fog line)
@@ -279,5 +286,8 @@ export class CloudSystem {
 
     // Drive ground mist
     this.mist.update(dt, playerPos, this.terrain);
+
+    // Drive aurora
+    this.aurora.update(dt);
   }
 }

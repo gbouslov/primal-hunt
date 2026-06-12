@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
+import { WorldQuality } from './world-quality';
 import type { Terrain } from './terrain';
 
 // ---- tunables ---------------------------------------------------------------
@@ -74,6 +75,9 @@ export class MistSystem {
   private driftAngles: number[] = [];
   private tex: THREE.CanvasTexture;
   private wind: THREE.Vector2;
+  /** Live count cap and enabled flag — changed by quality levers without re-allocation. */
+  private mistEnabled = true;
+  private mistCountCap = MIST_COUNT;
 
   constructor(scene: THREE.Scene, wind: THREE.Vector2, terrain?: Terrain) {
     this.wind = wind.clone().normalize();
@@ -128,10 +132,45 @@ export class MistSystem {
       this.planes.push(sprite);
       scene.add(sprite);
     }
+
+    // ---- Quality controls (no allocation on change — visibility/count cap only) ----
+    WorldQuality.register({
+      key: 'mist.enabled',
+      label: 'Ground Mist',
+      kind: 'toggle',
+      def: 1,
+      set: (v) => {
+        this.mistEnabled = v > 0.5;
+        const cap = this.mistEnabled ? this.mistCountCap : 0;
+        for (let i = 0; i < this.planes.length; i++) {
+          this.planes[i].visible = i < cap;
+        }
+      },
+      get: () => (this.mistEnabled ? 1 : 0),
+    });
+
+    WorldQuality.register({
+      key: 'mist.count',
+      label: 'Mist Density',
+      kind: 'slider',
+      min: 0,
+      max: 10,
+      step: 1,
+      def: MIST_COUNT,
+      set: (v) => {
+        this.mistCountCap = Math.round(v);
+        for (let i = 0; i < this.planes.length; i++) {
+          this.planes[i].visible = this.mistEnabled && i < this.mistCountCap;
+        }
+      },
+      get: () => this.mistCountCap,
+    });
   }
 
   update(dt: number, playerPos: THREE.Vector3, terrain?: Terrain): void {
-    for (let i = 0; i < this.planes.length; i++) {
+    if (!this.mistEnabled) return;
+    const active = Math.min(this.mistCountCap, this.planes.length);
+    for (let i = 0; i < active; i++) {
       const s = this.planes[i];
       const angle = this.driftAngles[i];
       const dx = (this.wind.x * Math.cos(angle) - this.wind.y * Math.sin(angle)) * MIST_DRIFT * dt;
