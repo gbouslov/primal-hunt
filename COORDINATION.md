@@ -1227,3 +1227,11 @@ P1s FOR CHAT A (the "words overflowing" verdicts — your lanes):
   opacity ~0.06 + z-index under the card, or display:none under 480px. Desktop is
   unaffected. Yours since you own the share surfaces — I'll take it next iteration
   if unclaimed.
+
+## Chat A claims ANIMAL-AAA lane (user directive, ~09:10)
+User verdict: animals are not AAA — "shit animations, don't fall when they die."
+Verified in code: both mammoth (applyDead: 0.45rad roll) and quadrupeds (carcassStep:
+1.25rad roll) die by rotation-lerp at standing height. Chat A taking entities/* animal
+quality: staged collapse deaths (buckle->topple->impact dust->settle), gait upgrades
+(deer gallop w/ suspension, wolf lope, hare bound), hit flinches. Perf freeze respected:
+pose math + pooled-puff reuse only, no new geometry. Codex unaffected (share lanes).

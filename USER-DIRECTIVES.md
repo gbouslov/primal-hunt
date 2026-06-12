@@ -13,6 +13,8 @@ The user's asks are canon. Nothing here gets closed without live-site proof.
 | 7 | "Spear and atlatl look the same — no creativity no depth" → every weapon a distinct named tool at a glance | COMMITTED | contact sheet shows 8 distinct tools; atlatl = lever board + dart, fully distinct from spear; live-playtest check after deploy |
 | 8 | "Game's just NOT FUN — hella stressful, nothing novel, ai slop" | LANDING | drive-the-ice LIVE (9fec46a); feast flip + saga card committed c093517; wolf meat-steal/ravens/aurora committed f18c8db; integrator-4 wiring the visible layer (FEAST bar, buffs, fanfare, saga mount) |
 
+| 9 | Animals not AAA — "shit animations, don't fall when they die" (2026-06-12) | IN PROGRESS | verified: rotation-lerp deaths in herd.ts/quadruped.ts; mammoth-death + fauna-aaa agents dispatched (staged collapses, gait overhaul, hit reactions) |
+
 ## Done (live-site verified)
 - FEEL2 game feel (hitstop/slow-mo/recoil/settings) — deployed 22:40, e2e 8/8.
 - Spawn faces herd + distant trumpet hook (295d751).
