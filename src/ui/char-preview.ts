@@ -9,13 +9,36 @@
 import * as THREE from 'three';
 import { Caveman } from '../entities/caveman';
 import type { CavemanAppearance, Species } from '../net/protocol';
+import { rungOfSpecies, type SpeciesId } from '../game/species-ladder';
+import { SpeciesMorph } from '../entities/species-morph';
+
+/** RealisticAvatar shape SpeciesMorph needs (a subset, kept structural so the
+ *  mannequin/Caveman fallbacks — which lack `ready` — are simply skipped). */
+interface Morphable { group: THREE.Group; ready?: Promise<void>; }
+
+/** Apply per-species stature/fur/skull morph once a rigged avatar is loaded.
+ *  No-op for the procedural Caveman / mannequin (no `ready`) — their geometry
+ *  already encodes species proportions via caveman-parts BASE_CFG. */
+async function applySpeciesMorph(fig: object, species: Species): Promise<void> {
+  const m = fig as Morphable;
+  if (!m.ready) return; // Caveman/mannequin — species baked into their geometry
+  try {
+    await m.ready;
+    SpeciesMorph.apply(m as never, rungOfSpecies(species as SpeciesId));
+  } catch { /* avatar dropped or morph unavailable — keep the base body */ }
+}
 
 // ---- appearance palettes (single source for UI swatches AND meshes) ----
 
 // 5-step samples of caveman-parts.ts SKIN_RAMP lerps — swatch == rendered skin.
+// Five hominins (mirrors src/entities/avatar-loader.ts SKIN_RAMPS exactly so the
+// lobby chip == rigged-avatar skin for every species).
 export const SKIN_RAMPS: Record<Species, readonly string[]> = {
-  sapiens: ['#d9a886', '#b98c6d', '#997155', '#7a553c', '#5a3a24'],
+  afarensis: ['#a07a56', '#8a6a4c', '#765a40', '#624a35', '#4d3a29'],
+  erectus: ['#b08560', '#996f4f', '#855f43', '#6e4e37', '#583e2c'],
+  heidelbergensis: ['#bd9168', '#a87c58', '#8e684a', '#74543c', '#5c422f'],
   neanderthal: ['#d09a78', '#b78566', '#9d6f54', '#845a42', '#6b4530'],
+  sapiens: ['#d9a886', '#b98c6d', '#997155', '#7a553c', '#5a3a24'],
 };
 // Hexes mirror caveman-parts.ts HAIR (so chips match the mesh).
 export const HAIR_DEFS: readonly { id: 'black' | 'brown' | 'red' | 'grey'; hex: string }[] = [
@@ -248,7 +271,11 @@ export class CharPreview {
 
   private makeFigure(a: CavemanAppearance): AvatarLike {
     const Ctor: AvatarCtor = avatarCtor ?? Caveman;
-    try { return new Ctor(a); } catch { return buildMannequin(a); }
+    try {
+      const fig = new Ctor(a);
+      void applySpeciesMorph(fig, a.species); // per-species stature/fur/skull on RPM bodies
+      return fig;
+    } catch { return buildMannequin(a); }
   }
 
   private rebuildAll(): void {

@@ -19,8 +19,11 @@ const sm = (t: number): number => t * t * (3 - 2 * t);
  * articulation is a pure Group hierarchy — no skeleton, no clips.
  */
 export class Caveman {
-  /** Model eye heights for MALE avatars; instances expose `eyeHeight` (gender-aware). */
-  static readonly EYE_HEIGHT: Record<Species, number> = { sapiens: 1.66, neanderthal: 1.53 };
+  /** Model eye heights for MALE avatars (≈ cfg.eye per species); instances expose
+   *  `eyeHeight` (gender-aware). Early hominins are dramatically shorter. */
+  static readonly EYE_HEIGHT: Record<Species, number> = {
+    afarensis: 1.08, erectus: 1.53, heidelbergensis: 1.63, neanderthal: 1.53, sapiens: 1.66,
+  };
   static readonly THROW_DURATION = 0.45;
 
   readonly group = new THREE.Group();

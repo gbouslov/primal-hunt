@@ -2,7 +2,16 @@
 // Hot-path messages (inputs ~30Hz, snapshots 15Hz) use compact tuples;
 // lobby traffic uses readable objects. All payloads are Trystero-JSON-safe.
 
-export type Species = 'sapiens' | 'neanderthal';
+// The five playable hominins (THE HUNT) — ids mirror src/game/species-ladder.ts
+// SpeciesId / rung order (afarensis=1 … sapiens=5). 'sapiens'/'neanderthal' keep
+// their pre-5-species wire values so old peers stay readable.
+// WIRE COMPAT: PlayerProfile.species rides lobby hello messages as a plain string.
+// Builds older than the 5-species widening only know 'sapiens'|'neanderthal', so
+// they decode the three new ids (afarensis/erectus/heidelbergensis) as the
+// 'sapiens' fallback (see decodePlayer) — new species degrade to sapiens visuals
+// on stale clients. Acceptable pre-launch; no version gate needed.
+export type Species =
+  | 'afarensis' | 'erectus' | 'heidelbergensis' | 'neanderthal' | 'sapiens';
 export type Anim = 'idle' | 'walk' | 'run' | 'throw';
 export type AnimalKind = 'mammoth' | 'deer' | 'wolf';
 
@@ -160,13 +169,27 @@ export type LobbyState = { members: LobbyMember[]; hostId: string; started: bool
 /** World-position marker ping ("hunt here"). */
 export type PingMsg = { x: number; z: number };
 
-export type TeamPreview = { coop: boolean; sapiens: LobbyMember[]; neanderthal: LobbyMember[] };
+/** N-way tribe split: one entry per distinct species present, each with its
+ *  members. `coop` is true when everyone shares one species (a single tribe). */
+export type TeamPreview = {
+  coop: boolean;
+  /** Species present in roster order of first appearance → its members. */
+  tribes: { species: Species; members: LobbyMember[] }[];
+};
 
-/** Same species = one co-op tribe; mixed = two rival tribes split by species. */
+/** Same species = one co-op tribe; mixed = N rival tribes, one per distinct
+ *  species. Generalized from the old sapiens-vs-neanderthal split so all five
+ *  hominins can field a tribe. Tribe order follows first appearance in roster. */
 export const previewTeams = (members: LobbyMember[]): TeamPreview => {
-  const sapiens = members.filter((m) => m.species === 'sapiens');
-  const neanderthal = members.filter((m) => m.species === 'neanderthal');
-  return { coop: sapiens.length === 0 || neanderthal.length === 0, sapiens, neanderthal };
+  const order: Species[] = [];
+  const bySpecies = new Map<Species, LobbyMember[]>();
+  for (const m of members) {
+    let list = bySpecies.get(m.species);
+    if (!list) { list = []; bySpecies.set(m.species, list); order.push(m.species); }
+    list.push(m);
+  }
+  const tribes = order.map((species) => ({ species, members: bySpecies.get(species)! }));
+  return { coop: tribes.length <= 1, tribes };
 };
 
 // ---- encode / decode ----

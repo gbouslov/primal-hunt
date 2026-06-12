@@ -2,7 +2,7 @@
 // species-ladder rung onto the camera/locomotion profile PlayerControls eases
 // toward. Pure data mapping: no three.js, no DOM.
 
-import { rungData, type Rung } from '../game/species-ladder';
+import { rungData, rungOfSpecies, type Rung, type SpeciesId } from '../game/species-ladder';
 
 export type BobStyle = 'lope' | 'transitional' | 'upright';
 
@@ -59,3 +59,83 @@ export function buildProfileFromRung(rung: Rung): SpeciesProfile {
     fovBias: Math.round(d.stoop * FOV_BIAS_MAX),
   };
 }
+
+// ---- THE HUNT per-species profile + perks ----------------------------------
+//
+// Hunt mode lets the player keep ONE species the whole round (no rung climbing),
+// so the Evolution spread would feel punishing — afarensis at 0.62 eye / 1.18
+// speed plays great for 90s of gun-game but cripples a 12-min hunt. We COMPRESS
+// the stature/speed deltas toward the sapiens baseline (HUNT_FEEL_COMPRESS), so
+// every species reads distinct in first-person without anyone feeling broken,
+// then layer ONE role-defining perk per species (HUNT_PERKS) on top.
+
+/** Fraction of Evolution's stature/speed/stoop spread kept in hunt mode. */
+const HUNT_FEEL_COMPRESS = 0.6;
+
+/** Lerp a per-rung multiplier toward 1 (sapiens baseline) by (1 - compress). */
+const compress = (mul: number): number => 1 + (mul - 1) * HUNT_FEEL_COMPRESS;
+
+/**
+ * Hunt feel profile for a species: the Evolution rung profile with stature /
+ * speed / stoop / fov compressed toward baseline so nobody is crippled across a
+ * full 12-minute round. afarensis still reads short + quick + loping; neanderthal
+ * still reads heavy and grounded — just at 60% of the gun-game spread.
+ */
+export function buildHuntProfile(species: SpeciesId): SpeciesProfile {
+  const base = buildProfileFromRung(rungOfSpecies(species));
+  return {
+    eyeHeightMul: compress(base.eyeHeightMul),
+    speedMul: compress(base.speedMul),
+    jumpMul: compress(base.jumpMul),
+    bobStyle: base.bobStyle, // keep the lope/upright read — it's the cheapest "feel apart"
+    stoopRad: base.stoopRad * HUNT_FEEL_COMPRESS,
+    fovBias: Math.round(base.fovBias * HUNT_FEEL_COMPRESS),
+  };
+}
+
+/**
+ * ONE role-defining perk per species for THE HUNT. All multipliers are relative
+ * to sapiens baseline (1.0). main.ts applies these at boot — see
+ * INTEGRATION-species5.md "FEEL wiring":
+ *   detectionMul       → animal-state.ts stealth01 = 1 - detectionMul (smaller radius)
+ *   staminaRegenMul    → PlayerControls.setStaminaRegenMul (and/or sprint-drain scale)
+ *   throwDamageMul     → scale the DAMAGE/NEW_DAMAGE applied in onHit/onHitAny
+ *   maxHpMul           → starting + respawn hp (BASE 100 × this)
+ *   knockbackResist    → scale incoming bite/charge knockback (0 = none, 1 = immune)
+ *   throwSpeedMul      → WeaponSystem.configure({ throwSpeedMul }) (flatter arc, faster)
+ *   accuracyErrorRad   → WeaponSystem.configure({ accuracyErrorRad }) (0 = perfect)
+ */
+export interface HuntPerk {
+  detectionMul: number; // ×animal alert radius (afarensis stealth)
+  staminaRegenMul: number; // ×stamina regen / endurance (erectus persistence)
+  throwDamageMul: number; // ×projectile damage (heidelbergensis power)
+  maxHpMul: number; // ×base 100 hp (neanderthal toughness)
+  knockbackResist: number; // 0..1 incoming-knockback reduction (neanderthal)
+  throwSpeedMul: number; // ×launch speed (sapiens precision)
+  accuracyErrorRad: number; // throw error cone half-angle (sapiens = 0)
+  /** One-line lobby/HUD perk caption. */
+  label: string;
+}
+
+const NEUTRAL: HuntPerk = {
+  detectionMul: 1, staminaRegenMul: 1, throwDamageMul: 1, maxHpMul: 1,
+  knockbackResist: 0, throwSpeedMul: 1, accuracyErrorRad: 0.02, label: '',
+};
+
+export const HUNT_PERKS: Record<SpeciesId, HuntPerk> = {
+  // Smallest, quietest: animals notice you 20% later → stalk in close.
+  afarensis: { ...NEUTRAL, detectionMul: 0.8, throwSpeedMul: 0.92, accuracyErrorRad: 0.05,
+    label: 'STALKER — animals spot you 20% later' },
+  // The persistence hunter: stamina drains 25% slower → run the herd down.
+  erectus: { ...NEUTRAL, staminaRegenMul: 1.35, label: 'PERSISTENCE — 25% less stamina drain' },
+  // Broad shoulders, heavy spear: +20% thrown damage.
+  heidelbergensis: { ...NEUTRAL, throwDamageMul: 1.2, label: 'POWER THROW — +20% spear damage' },
+  // Barrel-chested, built for the ice: +25% hp and shrugs off knockback.
+  neanderthal: { ...NEUTRAL, maxHpMul: 1.25, knockbackResist: 0.5,
+    label: 'IRONHIDE — +25% HP, resists knockback' },
+  // Lean and precise: faster, flatter, perfectly accurate throws.
+  sapiens: { ...NEUTRAL, throwSpeedMul: 1.15, accuracyErrorRad: 0,
+    label: 'MARKSMAN — +15% throw speed, perfect aim' },
+};
+
+export const huntPerk = (species: SpeciesId): HuntPerk => HUNT_PERKS[species];

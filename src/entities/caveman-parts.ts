@@ -41,12 +41,26 @@ export interface SpeciesCfg {
 }
 
 const BASE_CFG: Record<Species, SpeciesCfg> = {
-  // 1.78 m — lean frame, longer shins/forearms, light brow, narrow chest.
-  sapiens: {
-    height: 1.78, eye: 1.66, hipY: 0.92, hipHalf: 0.10, thigh: 0.43, shin: 0.42,
-    torsoLen: 0.52, torsoW: 1.0, torsoD: 0.78, shoulderHalf: 0.205,
-    upperArm: 0.30, foreArm: 0.26, headR: 0.105, neck: 0.05, limbR: 1.0,
-    skin: 0xb5805a, beardFull: 0.85, brow: 0.3, occiput: 0,
+  // 1.05 m — tiny, deep-stooped ape build; longest arms (knuckle reach), heaviest brow.
+  afarensis: {
+    height: 1.18, eye: 1.08, hipY: 0.62, hipHalf: 0.085, thigh: 0.30, shin: 0.27,
+    torsoLen: 0.40, torsoW: 1.05, torsoD: 0.82, shoulderHalf: 0.165,
+    upperArm: 0.26, foreArm: 0.25, headR: 0.092, neck: 0.035, limbR: 1.05,
+    skin: 0x8a6a4c, beardFull: 0.7, brow: 1.0, occiput: 0.4,
+  },
+  // 1.65 m — the first true runner; near-modern, slight stoop, sparse fur, moderate brow.
+  erectus: {
+    height: 1.65, eye: 1.53, hipY: 0.86, hipHalf: 0.10, thigh: 0.42, shin: 0.40,
+    torsoLen: 0.50, torsoW: 1.04, torsoD: 0.80, shoulderHalf: 0.205,
+    upperArm: 0.30, foreArm: 0.25, headR: 0.10, neck: 0.045, limbR: 1.02,
+    skin: 0x996f4f, beardFull: 0.85, brow: 0.7, occiput: 0.3,
+  },
+  // 1.75 m — tall, broad-shouldered spear bruiser; upright, trace fur, strong brow.
+  heidelbergensis: {
+    height: 1.75, eye: 1.63, hipY: 0.90, hipHalf: 0.108, thigh: 0.43, shin: 0.41,
+    torsoLen: 0.51, torsoW: 1.10, torsoD: 0.86, shoulderHalf: 0.225,
+    upperArm: 0.30, foreArm: 0.255, headR: 0.106, neck: 0.045, limbR: 1.08,
+    skin: 0xa87c58, beardFull: 1.0, brow: 0.8, occiput: 0.5,
   },
   // 1.65 m — barrel chest (1.25x), short shins/forearms, brow ridge + occipital bun.
   neanderthal: {
@@ -54,6 +68,13 @@ const BASE_CFG: Record<Species, SpeciesCfg> = {
     torsoLen: 0.50, torsoW: 1.25, torsoD: 0.98, shoulderHalf: 0.245,
     upperArm: 0.29, foreArm: 0.215, headR: 0.108, neck: 0.04, limbR: 1.18,
     skin: 0xa06a48, beardFull: 1.15, brow: 1, occiput: 1,
+  },
+  // 1.78 m — lean frame, longer shins/forearms, light brow, narrow chest.
+  sapiens: {
+    height: 1.78, eye: 1.66, hipY: 0.92, hipHalf: 0.10, thigh: 0.43, shin: 0.42,
+    torsoLen: 0.52, torsoW: 1.0, torsoD: 0.78, shoulderHalf: 0.205,
+    upperArm: 0.30, foreArm: 0.26, headR: 0.105, neck: 0.05, limbR: 1.0,
+    skin: 0xb5805a, beardFull: 0.85, brow: 0.3, occiput: 0,
   },
 };
 const cfgCache = new Map<string, SpeciesCfg>();
@@ -87,9 +108,14 @@ export interface CavemanMats {
   leather: THREE.MeshStandardMaterial; bone: THREE.MeshStandardMaterial;
   eye: THREE.MeshStandardMaterial;
 }
+// [lightest, darkest] anchors — lerped by skinTone/4. Mirrors avatar-loader
+// SKIN_RAMPS endpoints so the procedural Caveman matches the rigged avatar.
 const SKIN_RAMP: Record<Species, [number, number]> = {
-  sapiens: [0xd9a886, 0x5a3a24],
+  afarensis: [0xa07a56, 0x4d3a29],
+  erectus: [0xb08560, 0x583e2c],
+  heidelbergensis: [0xbd9168, 0x5c422f],
   neanderthal: [0xd09a78, 0x6b4530], // ruddier
+  sapiens: [0xd9a886, 0x5a3a24],
 };
 const HAIR_RGB: Record<HairColor, number> = {
   black: 0x241a12, brown: 0x4a3322, red: 0x7a4326, grey: 0x8a8378,

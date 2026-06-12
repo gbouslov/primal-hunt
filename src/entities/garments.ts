@@ -23,8 +23,11 @@ const SKIN = /Wolf3D_Body|Wolf3D_Skin|Wolf3D_Head/;
 // read darker + heavier (thicker pelts, more soot). Darkened + desaturated vs
 // before so the garments read as grimy worn hide, not clean tan fabric.
 const HIDE_TONE: Record<string, { base: string; seam: string; foot: string }> = {
-  sapiens: { base: '#6b5236', seam: '#3a2a18', foot: '#382818' },
+  afarensis: { base: '#5c4631', seam: '#2e2114', foot: '#281d10' },
+  erectus: { base: '#5f4a33', seam: '#312413', foot: '#2c2011' },
+  heidelbergensis: { base: '#675039', seam: '#352716', foot: '#302311' },
   neanderthal: { base: '#574029', seam: '#2c1f12', foot: '#2a2012' },
+  sapiens: { base: '#6b5236', seam: '#3a2a18', foot: '#382818' },
 };
 
 // Matted-hair / beard colors mirror caveman-parts HAIR_RGB but pushed darker +

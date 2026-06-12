@@ -25,7 +25,9 @@ import type { AnimalKind, GameEvent, Species } from '../net/protocol';
 
 export type SessionMode = 'coop' | 'versus';
 export type NetRole = 'local' | 'guest';
-export type TribeScores = { sapiens: number; neanderthal: number };
+// N-way tribes: any of the five species may field a tribe, so scores are a
+// sparse per-species map. Missing key = 0 meat. Use scoreOf()/addScore().
+export type TribeScores = Partial<Record<Species, number>>;
 
 export const CAMP = { x: 0, z: 8 };
 export const ROUND_SECONDS = 720; // 12 min — "sundown"
@@ -146,7 +148,7 @@ export class HuntSession {
   private feastCrossed = 0; // highest threshold count already celebrated
   private wellFedT = 0; // WELL-FED seconds remaining
   private timeLeft: number;
-  private readonly scores: TribeScores = { sapiens: 0, neanderthal: 0 };
+  private readonly scores: TribeScores = {};
   private sinceDamage = 1e9;
   private sprinting = false;
   private chaseS = 0; // current continuous-sprint timer (saga: longestChase)
@@ -194,7 +196,14 @@ export class HuntSession {
   }
   /** Remote 'meat' GameEvents — score only, no personal meat. */
   addTribeMeat(tribe: Species, amount: number): void {
-    if (!this.ended) this.scores[tribe] += amount;
+    if (!this.ended) this.addScore(tribe, amount);
+  }
+
+  /** Sparse-map score read (missing tribe = 0). */
+  private scoreOf(tribe: Species): number { return this.scores[tribe] ?? 0; }
+  /** Sparse-map score add (creates the tribe entry on first meat). */
+  private addScore(tribe: Species, amount: number): void {
+    this.scores[tribe] = this.scoreOf(tribe) + amount;
   }
 
   // ---- WELL-FED buff (GAME-DESIGN §1.2) — orchestrator reads these for +speed etc. ----
@@ -253,7 +262,7 @@ export class HuntSession {
     if (this.ended || !this.canButcher(carcass, max)) return null;
     const count = (this.butchered.get(carcass) ?? 0) + 1;
     this.butchered.set(carcass, count);
-    this.scores[tribe] += amount;
+    this.addScore(tribe, amount);
     return count;
   }
 
@@ -265,7 +274,7 @@ export class HuntSession {
       this.setFeast(e.v); // wire 'hunger' = feast meter post-flip
     } else if (e.type === 'meat') {
       this.butchered.set(e.carcass, Math.max(this.butchered.get(e.carcass) ?? 0, e.count));
-      this.scores[e.tribe] += e.amount;
+      this.addScore(e.tribe, e.amount);
       if (e.byPlayer === selfId) this.meat += e.amount; // our granted harvest
     }
   }
@@ -362,7 +371,7 @@ export class HuntSession {
     const count = (this.butchered.get(idx) ?? 0) + 1;
     this.butchered.set(idx, count);
     this.meat += meatYield;
-    this.scores[this.tribe] += meatYield;
+    this.addScore(this.tribe, meatYield);
     this.emit('harvest', { carcass: idx, count, amount: meatYield });
     return 1;
   }
@@ -377,7 +386,6 @@ export class HuntSession {
     if (this.chaseS > this.saga.longestChaseS) this.saga.longestChaseS = this.chaseS;
     this.saga.feast = this.feast;
     const tier = feastTierFor(this.feast);
-    const other: Species = this.tribe === 'sapiens' ? 'neanderthal' : 'sapiens';
     let result: RoundResult;
     if (this.mode === 'coop') {
       // FEAST FLIP: co-op always "wins" — the round is a harvest, win = any feast at all.
@@ -387,9 +395,12 @@ export class HuntSession {
         saga: this.sagaStats(),
       };
     } else {
-      const winner: Species | 'tie' =
-        this.scores[this.tribe] > this.scores[other] ? this.tribe
-        : this.scores[other] > this.scores[this.tribe] ? other : 'tie';
+      // N-way versus: the tribe with the most meat wins; an exact top-score tie
+      // is a 'tie'. Considers every species that scored, plus our own tribe.
+      const tribes = [...new Set<Species>([this.tribe, ...(Object.keys(this.scores) as Species[])])];
+      const top = Math.max(...tribes.map((t) => this.scoreOf(t)));
+      const leaders = tribes.filter((t) => this.scoreOf(t) === top);
+      const winner: Species | 'tie' = leaders.length === 1 ? leaders[0] : 'tie';
       result = {
         mode: 'versus', win: winner === this.tribe, winner, starved: false, feastTier: tier,
         scores: { ...this.scores }, survivedS: ROUND_SECONDS - Math.max(0, this.timeLeft),

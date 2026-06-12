@@ -12,6 +12,8 @@ import type {
 import { CharPreview, HAIR_DEFS, SKIN_RAMPS, WARPAINTS } from './char-preview';
 import type { PreviewMember } from './char-preview';
 import { GameAudio } from '../core/audio';
+import { SPECIES_LADDER } from '../game/species-ladder';
+import { huntPerk } from '../player/species-profile';
 import type { WeaponKind as HuntWeapon } from '../player/weapons';
 
 /** Starting weapons offered as lobby cards (the iconic five). The rest of the hunt
@@ -43,16 +45,19 @@ const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
   },
 };
 
-const SPECIES: Record<Species, { title: string; tag: string; blurb: string }> = {
-  sapiens: {
-    title: 'HOMO SAPIENS', tag: 'LEAN · FAST',
-    blurb: 'Long strides, longer throws. Outpace the herd and strike from afar.',
-  },
-  neanderthal: {
-    title: 'NEANDERTHAL', tag: 'STOCKY · STRONG',
-    blurb: 'Built like the glacier. Hits harder, shrugs off cold and tusks alike.',
-  },
+// Five playable hominins in THE HUNT — title/trait/blurb pulled straight from the
+// species ladder so the lobby fiction matches Evolution mode exactly. Short
+// display titles keep the 5-card row compact; ladder.species is the full latin.
+const SPECIES_TITLE: Record<Species, string> = {
+  afarensis: 'AFARENSIS', erectus: 'ERECTUS', heidelbergensis: 'HEIDELBERG.',
+  neanderthal: 'NEANDERTHAL', sapiens: 'SAPIENS',
 };
+const SPECIES: Record<Species, { title: string; tag: string; blurb: string }> =
+  Object.fromEntries(SPECIES_LADDER.map((r) => [r.id, {
+    title: SPECIES_TITLE[r.id], tag: r.trait, blurb: r.blurb,
+  }])) as Record<Species, { title: string; tag: string; blurb: string }>;
+/** Hunt species pick order = ladder order (afarensis → sapiens). */
+const SPECIES_ORDER: readonly Species[] = SPECIES_LADDER.map((r) => r.id);
 
 const WEAPONS: Record<StartWeapon, { title: string; tag: string; svg: string }> = {
   spear: {
@@ -176,7 +181,9 @@ export class Lobby {
   private loadLook(): void {
     try {
       const s = JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}') as Record<string, unknown>;
-      if (s.species === 'sapiens' || s.species === 'neanderthal') this.species = s.species;
+      if (typeof s.species === 'string' && SPECIES_ORDER.includes(s.species as Species)) {
+        this.species = s.species as Species;
+      }
       if (s.gender === 'male' || s.gender === 'female') this.gender = s.gender;
       if (typeof s.skinTone === 'number') this.skinTone = Math.min(4, Math.max(0, s.skinTone | 0));
       if (typeof s.hairIdx === 'number') this.hairIdx = Math.min(3, Math.max(0, s.hairIdx | 0));
@@ -245,13 +252,15 @@ export class Lobby {
     panel.append(modeCards);
 
     if (this.gameMode === 'hunt') {
-      // Species pick is hunt-only: Evolution starts everyone as afarensis (canon).
-      const cards = el('div', 'ph-cards');
-      (Object.keys(SPECIES) as Species[]).forEach((sp) => {
-        const c = el('button', `ph-card${this.species === sp ? ' is-picked' : ''}`);
+      // Species pick is hunt-only (all FIVE hominins): Evolution starts everyone as
+      // afarensis and climbs the ladder. Compact 5-card row, ladder fiction reused.
+      const cards = el('div', 'ph-cards ph-cards-species');
+      SPECIES_ORDER.forEach((sp) => {
+        const c = el('button', `ph-card ph-card-sp${this.species === sp ? ' is-picked' : ''}`);
         c.append(el('div', 'ph-card-title', SPECIES[sp].title));
         c.append(el('div', 'ph-card-tag', SPECIES[sp].tag));
         c.append(el('div', 'ph-card-blurb', SPECIES[sp].blurb));
+        c.append(el('div', 'ph-card-perk', huntPerk(sp).label));
         c.onclick = () => this.pick(() => { this.species = sp; });
         parallax(c);
         cards.append(c);
@@ -463,13 +472,12 @@ export class Lobby {
     this.roster.append(el('div', `ph-team-mode${teams.coop ? '' : ' is-rivals'}`,
       teams.coop ? 'ONE TRIBE — HUNT TOGETHER' : 'RIVAL TRIBES — MOST MEAT WINS'));
 
+    // N-way: one column per distinct species present (every distinct species = a tribe).
     const cols = el('div', 'ph-team-cols');
-    for (const sp of ['sapiens', 'neanderthal'] as const) {
-      const list = sp === 'sapiens' ? teams.sapiens : teams.neanderthal;
-      if (list.length === 0) continue;
+    for (const { species: sp, members } of teams.tribes) {
       const col = el('div', 'ph-team-col');
       col.append(el('div', 'ph-team-head', SPECIES[sp].title));
-      for (const m of list) {
+      for (const m of members) {
         const row = el('div', 'ph-member');
         row.append(el('span', 'ph-member-name', m.name + (m.id === selfId ? ' (YOU)' : '')));
         if (m.id === this.net.host) row.append(el('span', 'ph-member-host', 'LEADER'));

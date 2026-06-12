@@ -2,6 +2,8 @@
 // <style> (no css file). Pointer-events none except the round-end overlay.
 
 import type { HuntSession, RoundResult, SessionSnapshot } from '../game/session';
+import type { Species } from '../net/protocol';
+import { SPECIES_LADDER } from '../game/species-ladder';
 import { registerWeaponHud } from '../player/weapons';
 import type { ReticleState, WeaponHudSink, WeaponHudState } from '../player/weapons';
 
@@ -408,8 +410,13 @@ export class HUD implements WeaponHudSink {
       : `${r.winner === 'sapiens' ? 'HOMO SAPIENS' : 'NEANDERTHALS'} PREVAIL`;
     p.append(el('h1', `ph-hud-title${r.win ? '' : ' is-lose'}`, title));
     p.append(el('div', 'ph-hud-rule'));
+    const total = Object.values(r.scores).reduce((a, n) => a + (n ?? 0), 0);
     if (r.mode === 'versus') {
-      for (const [name, n] of [['HOMO SAPIENS', r.scores.sapiens], ['NEANDERTHAL', r.scores.neanderthal]] as const) {
+      // N-way: one line per tribe that scored, ladder order, latin display name.
+      const named = SPECIES_LADDER
+        .map((l) => [l.species.toUpperCase(), r.scores[l.id as Species] ?? 0] as const)
+        .filter(([, n]) => n > 0);
+      for (const [name, n] of named.length ? named : [['MEAT', total] as const]) {
         const row = el('div', 'ph-hud-score');
         row.append(el('span', undefined, name), el('b', undefined, `MEAT × ${n}`));
         p.append(row);
@@ -417,7 +424,7 @@ export class HUD implements WeaponHudSink {
     } else {
       const row = el('div', 'ph-hud-score');
       row.append(el('span', undefined, 'MEAT GATHERED'),
-        el('b', undefined, `× ${r.scores.sapiens + r.scores.neanderthal}`));
+        el('b', undefined, `× ${total}`));
       const row2 = el('div', 'ph-hud-score');
       row2.append(el('span', undefined, 'TIME SURVIVED'), el('b', undefined, fmtTime(r.survivedS)));
       p.append(row, row2);

@@ -41,9 +41,14 @@ const CLIPS: Record<Gender, Record<LocoAnim, string>> = {
 };
 
 // Mirrors src/ui/char-preview.ts SKIN_RAMPS so lobby chips match the mesh.
+// Five hominins — early rungs run darker/earthier (full fur, deep stoop), the
+// modern rungs lean lighter. Tones echo species-morph PRESETS skin anchors.
 const SKIN_RAMPS: Record<Species, readonly string[]> = {
-  sapiens: ['#d9a886', '#b98c6d', '#997155', '#7a553c', '#5a3a24'],
+  afarensis: ['#a07a56', '#8a6a4c', '#765a40', '#624a35', '#4d3a29'],
+  erectus: ['#b08560', '#996f4f', '#855f43', '#6e4e37', '#583e2c'],
+  heidelbergensis: ['#bd9168', '#a87c58', '#8e684a', '#74543c', '#5c422f'],
   neanderthal: ['#d09a78', '#b78566', '#9d6f54', '#845a42', '#6b4530'],
+  sapiens: ['#d9a886', '#b98c6d', '#997155', '#7a553c', '#5a3a24'],
 };
 
 // Mirrors caveman-parts HAIR hexes.
@@ -64,10 +69,15 @@ const loadGltf = (url: string): Promise<GLTF> => {
 
 export interface BodyPick { def: BodyDef; key: string; }
 
-/** Female -> f_a; male light tones -> m_a; male dark tones + neanderthal -> m_b. */
+// Stockier/archaic hominins read better off the heavier m_b base; the slender
+// rungs use m_a. (Only three salvaged RPM bodies exist — species breadth/stature
+// comes from SpeciesMorph + per-species rig scale, not from distinct GLBs.)
+const HEAVY_BODY: ReadonlySet<Species> = new Set<Species>(['afarensis', 'erectus', 'neanderthal']);
+
+/** Female -> f_a; male heavy/archaic species or dark tones -> m_b; else m_a. */
 export const pickBody = (a: Required<CavemanAppearance>): BodyPick => {
   const key = a.gender === 'female' ? 'f_a'
-    : a.species === 'neanderthal' || a.skinTone >= 3 ? 'm_b' : 'm_a';
+    : HEAVY_BODY.has(a.species) || a.skinTone >= 3 ? 'm_b' : 'm_a';
   return { def: BODIES[key], key };
 };
 
