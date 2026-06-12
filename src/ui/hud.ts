@@ -214,8 +214,8 @@ export class HUD implements WeaponHudSink {
     this.death = el('div', 'ph-hud-overlay ph-hud-death');
     this.death.style.display = 'none';
     const dp = el('div');
-    dp.append(el('div', 'ph-hud-kicker', 'THE STEPPE TAKES ANOTHER'));
-    dp.append(el('h1', 'ph-hud-title is-lose', 'YOU FELL'));
+    dp.append(el('div', 'ph-hud-kicker', 'BACK TO THE FIRE'));
+    dp.append(el('h1', 'ph-hud-title is-lose', 'YOU RISE AGAIN'));
     this.deathSub = el('div', 'ph-hud-sub', 'RESPAWNING AT CAMP…');
     dp.append(this.deathSub);
     this.death.append(dp);

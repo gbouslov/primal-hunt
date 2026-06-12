@@ -452,3 +452,11 @@ fade it (alpha towards edges), push it 2x higher/further, or revert that cloud v
   and left other lanes' active `playtest-live.ts`/e2e processes alone.
 - Next deploy lane: rerun perf from clean HEAD when the machine is quiet, then deploy
   `4db4773` if SPAWN/WALK/VISTA/SPRINT p5 clear the agreed gate.
+
+## C-LANDED F1 death copy rewrite (Codex, 2026-06-12 01:34 CDT)
+- Replaced the punitive death overlay copy in `src/ui/hud.ts`:
+  `THE STEPPE TAKES ANOTHER / YOU FELL` → `BACK TO THE FIRE / YOU RISE AGAIN`.
+- Behavior unchanged: respawn countdown still updates through the existing
+  `deathSub` line and the overlay still hides on respawn.
+- Verified: `npm run build` PASS; grep confirms the old copy is gone from shipped
+  HUD code (remaining matches are historical coordination/spec notes).
