@@ -95,3 +95,80 @@ WeaponSystem lands, re-point in main.ts:
 - Not browser-verified (integrator has no browser) — orchestrator to verify:
   solo loop (hunt→butcher→feed→starve/win), 2-tab guest animal motion + guest hit
   → host hp, host-quit migration, trample damage, audio on first click.
+
+---
+
+# INTEGRATION-DONE — fauna wiring pass (2026-06-11, integrator #2)
+
+Files touched: `src/main.ts`, `src/game/wiring.ts`, `src/entities/herd-hittest.ts`,
+`src/net/sync.ts`, `src/net/protocol.ts` (GameEvent ripple) + two narrow,
+precedented additions: `src/entities/fauna.ts` `applyWire` ("guest-mode net
+apply", mirrors herd.applyWire) and `src/game/session.ts` optional
+`butcherHold/canButcher` yield params (marked "fauna yields — narrow addition",
+defaults preserve mammoth behavior). `bunx tsc --noEmit` clean; `bun run build`
+succeeds (443ms).
+
+## Wired
+
+### 1. Fauna sim + net sync
+- `new Fauna(scene, terrain)` after herd; host/solo world loop runs
+  `fauna.update(dt, time, threats, herd.state())` (charging mammoth routs pack).
+- Threats are now `FaunaThreat[]` with `yaw` (view heading → wolves lunge from
+  behind) and `hp` (self only, mirrored from session updates → pack courage).
+  Remote threats carry yaw from pstate samples; hp unknown for remotes.
+- Self threat id is `net.selfId` in net mode ('self' solo) so wolf `bite`
+  events target a stable id across host migration. `wiring.selfId` matches.
+- HostSync now takes fauna: adds `fauna.state()` as a second wire source with
+  ids **offset by +1000** (`FAUNA_ID_OFFSET`, per INTEGRATION-SYNC consolidation
+  note — raw deer ids 0-8 would collide with herd indices in GuestSync buffers).
+- GuestSync routes kindIdx 0 → `herd.applyWire`, 1|2 → `fauna.applyWire(id-1000,…)`.
+  `applyFinal` + `promoteToHost(net, herd, guest, fauna)` stamp fauna wires on
+  host migration too (modes reset to GRAZE/ROAM; DEAD survives via hp<=0).
+
+### 2. Combined hit-test + damage
+- `HerdHitTest.refresh(herd, terrain, fauna?)` appends `fauna.getSpheres()`.
+  **targetId scheme: `mammoth-N` | `deer-G` | `wolf-G`** — prefix is the
+  `AnimalKind`, G is the fauna GLOBAL id (deer 0-8, wolf 100-103).
+- main.ts DAMAGE is now `Record<ProjectileKind, Record<AnimalKind, {head;body}>>`:
+  mammoth unchanged (spear 20/10, dart 24/12, stone 6/4, rock 3/2);
+  spear deer 30/12 (head one-shots, 30hp), wolf 25/10 (head one-shots, 25hp);
+  dart deer 30/14, wolf 25/12; stone deer 12/12 (strong vs deer, always 'body'),
+  wolf 8/6; rock deer 6/4, wolf 4/3.
+
+### 3. Net hit routing
+- `HostSync.onHit` no longer drops non-mammoth: 'deer'/'wolf' HitMsgs validate
+  alive via `fauna.isDead`, clamp dmg to 30 (`MAX_HIT_DMG`, covers deer head
+  spear), apply `fauna.takeDamage`. HitMsg `animalId` rides UN-offset (global id).
+- `reportHit(..., kind)` + `noteLocalHit(id, kind)` — attacker map keys fauna
+  entries at 1000+id so kill attribution doesn't collide with mammoth indices.
+
+### 4. Events (protocol ripple: 3 new GameEvent variants)
+- `bite {targetId, dmg, x, z}` → if targetId is self: `session.playerHit(12)` +
+  HUD flash + 'hurt' + positional 'fleshHit'; else positional 'fleshHit' only.
+- `faunakill {animalId, kind, byPlayer, x, z}` (player kill via takeDamage) →
+  kill-feed "DEER/WOLF FELLED" + "BUTCHER IT (E)" toast.
+- `deerkill {x, z}` (wolves got there first) → kill-feed
+  "WOLVES BROUGHT DOWN A DEER". Carcass still butcherable (steal-from-pack loop).
+- Solo path: `fauna.onEvent → wiring.faunaEvent` (converts FaunaEvent → the same
+  GameEvent handlers); net: HostSync owns `fauna.onEvent`, events ride snapshots.
+
+### 5. Butcher loop
+- `wiring.harvestableCarcass()` checks mammoths first, then fauna carcasses.
+  Session butcher keys: mammoth = member index, fauna = 1000+global id (the
+  shared `butchered` map would otherwise collide deer 0-8 with mammoth 0-6).
+- Yields: mammoth +6 ×3 (unchanged), **deer +3 ×2, wolf +1 ×1**; toast shows
+  the actual yield.
+
+## New gaps (additive to the existing list)
+- **No wolf growl/bite sample in audio.ts** — 'fleshHit' stands in for bite
+  impact, 'hurt' for the player. Audio owner: add 'growl'/'snarl' (ambient when
+  pack CIRCLEs) + a real bite snap.
+- Same per-peer butcher duplication as mammoths: every peer can butcher the
+  same deer/wolf carcass independently (session state still not shared).
+- Remote players' hp isn't on the pstate wire, so wolf pack courage only reads
+  the HOST's health; guests at low hp don't embolden the pack.
+- Wolf CIRCLE/LUNGE modes aren't on the wire (same limitation as mammoth
+  CHARGE): guests see correct motion but no mode-specific audio cues exist yet
+  anyway.
+- `deerkill` lacks attacker position context for guests' positional audio —
+  event carries x/z but no sound is played for it (silent kill-feed entry).

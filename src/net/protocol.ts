@@ -74,7 +74,11 @@ export type GameEvent =
   | { type: 'kill'; animalId: number; byPlayer: string }
   | { type: 'meat'; byPlayer: string; amount: number }
   | { type: 'trample'; memberIndex: number; x: number; z: number }
-  | { type: 'alert'; memberIndex: number; x: number; z: number };
+  | { type: 'alert'; memberIndex: number; x: number; z: number }
+  // ---- fauna (deer/wolf) events; animalId is the fauna GLOBAL id (deer 0-8, wolf 100-103) ----
+  | { type: 'bite'; targetId: string; dmg: number; x: number; z: number }
+  | { type: 'faunakill'; animalId: number; kind: AnimalKind; byPlayer: string; x: number; z: number }
+  | { type: 'deerkill'; x: number; z: number };
 
 /** Guest → host spear-hit claim (cold path, readable on purpose).
  *  dirX/dirZ = attack travel direction (attacker → animal), drives flee vector. */

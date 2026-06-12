@@ -8,14 +8,21 @@ import type { Input } from '../core/input';
 import type { Terrain } from '../world/terrain';
 import type { PlayerControls } from '../player/controls';
 import type { MammothHerd } from '../entities/herd';
+import type { Fauna, FaunaEvent } from '../entities/fauna';
 import type { HUD } from '../ui/hud';
 import type { GameEvent } from '../net/protocol';
+import { FAUNA_ID_OFFSET } from '../net/sync';
 import { HuntSession, TRAMPLE_DAMAGE, BUTCHER_RANGE } from './session';
 
 const BASE_FOV = 72; // matches Engine's PerspectiveCamera construction
 const FOV_LERP = 6; // 1/s
 const SNOWLINE_Y = 62; // terrain splat snow ramps 52-78m — cheap surface heuristic
 const STEP_RATE = 2.1; // step cadence per metre of ground speed
+// Fauna butcher yields (mammoth keeps session defaults: +6 meat, 3 butchers).
+const FAUNA_YIELD = {
+  deer: { meat: 3, max: 2 },
+  wolf: { meat: 1, max: 1 },
+} as const;
 
 export interface WiringDeps {
   camera: THREE.PerspectiveCamera;
@@ -24,11 +31,14 @@ export interface WiringDeps {
   terrain: Terrain;
   player: PlayerControls;
   herd: MammothHerd;
+  fauna: Fauna;
   session: HuntSession;
   hud: HUD;
 }
 
 export class GameWiring {
+  /** Threat-id of the local player ('self' solo; net.selfId in net mode). */
+  selfId = 'self';
   private qLatch = false;
   private stepPhase = 0;
 
@@ -79,13 +89,38 @@ export class GameWiring {
 
   /** Net GameEvent → animalEvent. Kill events carry no position; use the carcass. */
   gameEvent(e: GameEvent): void {
+    const { session, hud, audio } = this.d;
     if (e.type === 'kill') {
       const c = this.d.herd.carcassPosition(e.animalId);
       const p = this.d.player.position;
       this.animalEvent('kill', e.animalId, c?.x ?? p.x, c?.z ?? p.z);
     } else if (e.type === 'trample' || e.type === 'alert') {
       this.animalEvent(e.type, e.memberIndex, e.x, e.z);
+    } else if (e.type === 'bite') {
+      // No wolf growl/bite sample exists yet — fleshHit/hurt stand in (see gaps).
+      if (e.targetId === this.selfId) {
+        session.playerHit(e.dmg);
+        hud.flashDamage();
+        audio.play('hurt');
+        audio.play('fleshHit', { x: e.x, z: e.z });
+      } else audio.play('fleshHit', { x: e.x, z: e.z }); // someone else got bitten
+    } else if (e.type === 'faunakill') {
+      hud.addKill(`${e.kind.toUpperCase()} FELLED`);
+      hud.toast(`${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
+    } else if (e.type === 'deerkill') {
+      hud.addKill('WOLVES BROUGHT DOWN A DEER');
     }
+  }
+
+  /** Solo-mode fauna events (net mode: HostSync owns fauna.onEvent instead). */
+  faunaEvent(e: FaunaEvent): void {
+    this.gameEvent(
+      e.type === 'bite'
+        ? { type: 'bite', targetId: e.targetId, dmg: e.dmg, x: e.x, z: e.z }
+        : e.type === 'kill'
+          ? { type: 'faunakill', animalId: e.id, kind: e.kind, byPlayer: '', x: e.x, z: e.z }
+          : { type: 'deerkill', x: e.x, z: e.z },
+    );
   }
 
   /** Per-frame gameplay glue. Call inside world(), after player.update(dt). */
@@ -128,21 +163,13 @@ export class GameWiring {
 
   /** E-hold harvest loop on the nearest harvestable carcass within range. */
   private butcher(dt: number): void {
-    const { player, session, hud, herd, input } = this.d;
-    let near = -1;
-    const count = herd.state().length;
-    for (let i = 0; i < count; i++) {
-      if (!herd.isDead(i) || !session.canButcher(i)) continue;
-      const c = herd.carcassPosition(i);
-      if (!c) continue;
-      const dx = player.position.x - c.x, dz = player.position.z - c.z;
-      if (dx * dx + dz * dz < BUTCHER_RANGE * BUTCHER_RANGE) { near = i; break; }
-    }
-    if (near >= 0) {
+    const { session, hud, input } = this.d;
+    const c = this.harvestableCarcass();
+    if (c) {
       hud.prompt('HOLD E — BUTCHER');
       if (input.down('KeyE')) {
-        if (session.butcherHold(near, dt) >= 1) {
-          hud.toast('+6 MEAT', 1400);
+        if (session.butcherHold(c.key, dt, c.meat, c.max) >= 1) {
+          hud.toast(`+${c.meat} MEAT`, 1400);
           this.d.audio.play('squelch');
           this.d.audio.play('pickup');
         }
@@ -151,5 +178,29 @@ export class GameWiring {
       session.butcherStop();
       hud.prompt(null);
     }
+  }
+
+  /** First in-range harvestable carcass: mammoths first, then deer/wolves.
+   *  Session butcher keys: mammoth = member index; fauna = FAUNA_ID_OFFSET + id. */
+  private harvestableCarcass(): { key: number; meat: number; max: number } | null {
+    const { player, session, herd, fauna } = this.d;
+    const r2 = BUTCHER_RANGE * BUTCHER_RANGE;
+    const inRange = (c: THREE.Vector3): boolean => {
+      const dx = player.position.x - c.x, dz = player.position.z - c.z;
+      return dx * dx + dz * dz < r2;
+    };
+    const count = herd.state().length;
+    for (let i = 0; i < count; i++) {
+      if (!herd.isDead(i) || !session.canButcher(i)) continue;
+      const c = herd.carcassPosition(i);
+      if (c && inRange(c)) return { key: i, meat: 6, max: 3 }; // session defaults
+    }
+    for (const w of fauna.state()) { // [id, kind, ...] — kind 1 = deer, 2 = wolf
+      const id = w[0], y = w[1] === 1 ? FAUNA_YIELD.deer : FAUNA_YIELD.wolf;
+      if (!fauna.isDead(id) || !session.canButcher(FAUNA_ID_OFFSET + id, y.max)) continue;
+      const c = fauna.carcassPosition(id);
+      if (c && inRange(c)) return { key: FAUNA_ID_OFFSET + id, meat: y.meat, max: y.max };
+    }
+    return null;
   }
 }

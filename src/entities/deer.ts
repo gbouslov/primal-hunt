@@ -1,0 +1,244 @@
+import * as THREE from 'three';
+import { loft, makeTube, updateTube, scaleUV, type Station } from './mammoth-geo';
+import { makeCoat, slimLeg, type Critter } from './quadruped';
+
+// Megaloceros giganteus (giant elk) — ~2.1 m at the withers; males carry huge
+// palmate antlers. Same conventions as Mammoth: origin at ground level between
+// the feet, +Z forward, pure Group-hierarchy articulation, no skeleton.
+const TORSO: Station[] = [
+  { z: 1.00, y: 1.55, rx: 0.14, ry: 0.18 },
+  { z: 0.82, y: 1.56, rx: 0.27, ry: 0.36 },
+  { z: 0.45, y: 1.58, rx: 0.32, ry: 0.46 }, // withers ~2.04 m
+  { z: 0.00, y: 1.50, rx: 0.30, ry: 0.40 },
+  { z: -0.50, y: 1.46, rx: 0.29, ry: 0.38 },
+  { z: -0.90, y: 1.45, rx: 0.23, ry: 0.31 },
+  { z: -1.12, y: 1.44, rx: 0.10, ry: 0.16 },
+];
+// Neck + head as one loft, pivot at the chest so the whole neck raises/stretches.
+const NECK: Station[] = [
+  { z: -0.12, y: -0.12, rx: 0.13, ry: 0.19 },
+  { z: 0.10, y: 0.20, rx: 0.12, ry: 0.16 },
+  { z: 0.28, y: 0.50, rx: 0.105, ry: 0.13 },
+  { z: 0.45, y: 0.68, rx: 0.10, ry: 0.115 }, // skull
+  { z: 0.72, y: 0.60, rx: 0.062, ry: 0.075 },
+  { z: 0.88, y: 0.52, rx: 0.035, ry: 0.04 }, // muzzle
+];
+const NECK_PIVOT = new THREE.Vector3(0, 1.62, 0.92);
+
+const BEAM = [ // antler main beam, right side (neck-local), mirrored for left
+  new THREE.Vector3(0.07, 0.74, 0.42),
+  new THREE.Vector3(0.27, 0.92, 0.30),
+  new THREE.Vector3(0.62, 1.10, 0.18),
+  new THREE.Vector3(1.02, 1.40, 0.20),
+];
+const beamRadius = (t: number): number => 0.05 * (1 - 0.66 * t);
+
+interface LegCfg { x: number; z: number; up: number; lo: number; wph: number; rph: number; hind: boolean }
+const LEGS: LegCfg[] = [ // wph = 4-beat walk phase, rph = bounding-gallop phase
+  { x: 0.24, z: 0.60, up: 0.70, lo: 0.82, wph: Math.PI * 0.5, rph: 0, hind: false },
+  { x: -0.24, z: 0.60, up: 0.70, lo: 0.82, wph: Math.PI * 1.5, rph: 0.35, hind: false },
+  { x: 0.25, z: -0.82, up: 0.74, lo: 0.76, wph: 0, rph: Math.PI, hind: true },
+  { x: -0.25, z: -0.82, up: 0.74, lo: 0.76, wph: Math.PI, rph: Math.PI + 0.35, hind: true },
+];
+const LEG_Y = 1.52;
+const clamp = THREE.MathUtils.clamp;
+const sstep = THREE.MathUtils.smoothstep;
+
+interface Leg { root: THREE.Group; lower: THREE.Group; cfg: LegCfg }
+
+export class Deer {
+  static readonly HEIGHT = 2.1; // shoulder, meters
+  readonly group = new THREE.Group();
+
+  private body = new THREE.Group();
+  private torso: THREE.Mesh;
+  private neck = new THREE.Group();
+  private ears: THREE.Group[] = [];
+  private tail: THREE.Mesh;
+  private legs: Leg[] = [];
+  private phase = 0;
+  private alert = 0;
+
+  constructor(male = true) {
+    const coat = makeCoat(8011, '#7b5a3b', ['#8a6a48', '#6b4d30', '#96785a', '#5c4029']);
+    this.group.add(this.body);
+    const torsoGeo = loft(TORSO, 36, 34, 4, 2);
+    this.torso = this.shadowMesh(torsoGeo, coat, this.body);
+    this.neck.position.copy(NECK_PIVOT);
+    this.body.add(this.neck);
+    this.shadowMesh(loft(NECK, 26, 22, 3, 2), coat, this.neck);
+    this.buildFace(coat);
+    if (male) this.buildAntlers();
+    else this.group.scale.setScalar(0.9); // hinds: no antlers, slighter build
+
+    const tailGeo = new THREE.ConeGeometry(0.05, 0.26, 8);
+    this.tail = new THREE.Mesh(tailGeo, coat);
+    this.tail.position.set(0, 1.52, -1.10);
+    this.tail.rotation.x = Math.PI * 0.85;
+    this.body.add(this.tail);
+
+    for (const cfg of LEGS) {
+      const root = new THREE.Group();
+      root.position.set(cfg.x, LEG_Y, cfg.z);
+      this.group.add(root); // off the root: feet stay planted under body bob
+      const slim = cfg.hind ? 1.08 : 1;
+      const upGeo = slimLeg(0.10 * slim, 0.062, cfg.up, true);
+      scaleUV(upGeo, 2, 1);
+      this.shadowMesh(upGeo, coat, root);
+      const lower = new THREE.Group();
+      lower.position.y = -cfg.up;
+      root.add(lower);
+      this.shadowMesh(slimLeg(0.055, 0.038, cfg.lo, false), coat, lower);
+      this.legs.push({ root, lower, cfg });
+    }
+  }
+
+  private shadowMesh(g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D): THREE.Mesh {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  private buildFace(coat: THREE.Material): void {
+    const earGeo = new THREE.SphereGeometry(0.5, 10, 8);
+    earGeo.scale(0.10, 0.30, 0.16);
+    earGeo.translate(0, 0.12, 0);
+    const eyeGeo = new THREE.SphereGeometry(0.035, 8, 6);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x140e08, roughness: 0.25 });
+    for (const side of [1, -1]) {
+      const ear = new THREE.Group();
+      ear.position.set(0.10 * side, 0.76, 0.36);
+      ear.rotation.set(-0.3, 0, 0.7 * side);
+      ear.add(new THREE.Mesh(earGeo, coat));
+      this.neck.add(ear);
+      this.ears.push(ear);
+      const eye = new THREE.Mesh(eyeGeo, eyeMat);
+      eye.position.set(0.095 * side, 0.66, 0.55);
+      this.neck.add(eye);
+    }
+  }
+
+  private buildAntlers(): void {
+    const bone = new THREE.MeshStandardMaterial({ color: 0xc7b08a, roughness: 0.75 });
+    const palmGeo = new THREE.SphereGeometry(1, 14, 10);
+    palmGeo.scale(0.32, 0.58, 0.055); // broad flat palm
+    const tineGeo = new THREE.ConeGeometry(0.034, 0.34, 6);
+    tineGeo.translate(0, 0.17, 0);
+    const browGeo = new THREE.ConeGeometry(0.03, 0.26, 6);
+    browGeo.translate(0, 0.13, 0);
+    for (const side of [1, -1] as const) {
+      const beamGeo = makeTube(14, 7, 1, 3);
+      updateTube(beamGeo, new THREE.CatmullRomCurve3(
+        BEAM.map((p) => new THREE.Vector3(p.x * side, p.y, p.z)),
+      ), beamRadius);
+      this.shadowMesh(beamGeo, bone, this.neck);
+      const palm = new THREE.Group(); // palm + tine fan in its own tilted frame
+      palm.position.set(0.80 * side, 1.10, 0.20);
+      palm.rotation.set(-0.22, 0.30 * side, 1.18 * side); // raked out, near-horizontal
+      this.neck.add(palm);
+      this.shadowMesh(palmGeo, bone, palm);
+      for (let k = 0; k < 6; k++) {
+        const a = (-0.95 + k * 0.38) * side; // fingers fan off the outer rim
+        const tine = new THREE.Mesh(tineGeo, bone);
+        tine.position.set(Math.sin(a) * 0.30, Math.cos(a) * 0.56, 0);
+        tine.rotation.z = -a;
+        palm.add(tine);
+      }
+      const brow = new THREE.Mesh(browGeo, bone); // brow tine over the eyes
+      brow.position.set(0.13 * side, 0.78, 0.50);
+      brow.rotation.set(1.25, 0, 0.35 * side);
+      this.neck.add(brow);
+    }
+  }
+
+  /**
+   * @param speed01 0 idle, ~0.3 walk (4-beat), 1 bounding gallop (airborne hops).
+   * @param alert01 1 = head-up frozen stare (ALERT pose), smoothed internally.
+   */
+  update(dt: number, time: number, speed01: number, alert01 = 0): void {
+    const s = clamp(speed01, 0, 1);
+    const move = sstep(s, 0.02, 0.12);
+    const run = sstep(s, 0.45, 0.8);
+    this.phase += dt * Math.PI * 2 * (1.5 + 1.5 * run) * move;
+    const ph = this.phase;
+    this.alert += (clamp(alert01, 0, 1) - this.alert) * Math.min(1, dt * 6);
+
+    const swing = move * (0.42 + 0.46 * run);
+    const knee = move * (0.7 + 0.5 * run);
+    for (const leg of this.legs) {
+      const p = ph + leg.cfg.wph + (leg.cfg.rph - leg.cfg.wph) * run;
+      leg.root.rotation.x = -Math.sin(p) * swing * (leg.cfg.hind ? 1.08 : 1);
+      leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee * (leg.cfg.hind ? 0.75 : 1);
+    }
+
+    // gallop = bound: vertical hop + pitch rock at stride frequency (both airborne beats)
+    this.body.position.y = move * 0.025 * Math.sin(ph * 2) * (1 - run)
+      + run * 0.16 * Math.max(0, Math.sin(ph + 0.6));
+    this.body.rotation.x = run * 0.16 * Math.sin(ph + 1.6);
+    this.body.rotation.z = move * (1 - run) * 0.03 * Math.sin(ph);
+    const breathe = 1 + 0.015 * Math.sin(time * 1.1) * (1 - 0.6 * move);
+    this.torso.scale.set(breathe, breathe, 1);
+
+    this.neck.rotation.x = -0.5 * this.alert // head snaps high when alarmed
+      + move * 0.06 * Math.sin(ph * 2 + 1)
+      + run * 0.30 // neck stretches flat into the gallop
+      + (1 - move) * (1 - this.alert) * (0.10 + 0.06 * Math.sin(time * 0.5));
+    this.neck.rotation.y = (1 - move) * 0.06 * Math.sin(time * 0.37 + 2);
+
+    for (let i = 0; i < this.ears.length; i++) {
+      const side = i === 0 ? 1 : -1;
+      this.ears[i].rotation.z = 0.7 * side - 0.35 * side * this.alert
+        + side * 0.1 * Math.sin(time * 1.7 + i * 2.4) * (1 - move);
+    }
+    this.tail.rotation.z = 0.3 * Math.sin(time * 2.1) * (1 - 0.5 * move);
+  }
+}
+
+export function enterDeerFlee(c: Critter): void {
+  if (c.mode === 'DEAD') return;
+  c.mode = 'FLEE';
+  c.modeT = 0;
+  c.cd = 10;
+}
+
+/**
+ * Mode transitions + steering intent for one deer. ALERT at 50 m (1 s head-up
+ * freeze), FLEE at 40 m or any damage — fast zigzag bound, regroup after via
+ * graze cohesion. cx/cz = live-herd centroid. tdist/flee come from sense().
+ */
+export function stepDeer(
+  c: Critter, dt: number, time: number, cx: number, cz: number, onAlert: () => void,
+): void {
+  if (c.mode === 'DEAD') return;
+  c.modeT += dt;
+  c.dirX = 0; c.dirZ = 0; c.target01 = 0; c.turn = 2;
+  const d = c.tdist;
+  if (c.mode !== 'FLEE' && d < 40) enterDeerFlee(c);
+  if (c.mode === 'GRAZE') { // transitions fall through so steering applies same-frame
+    if (d < 50) { c.mode = 'ALERT'; c.modeT = 0; onAlert(); }
+    else {
+      const w = c.yaw + 0.9 * Math.sin(time * 0.13 + c.phase);
+      c.dirX = Math.sin(w); c.dirZ = Math.cos(w);
+      const cd = Math.hypot(cx - c.x, cz - c.z);
+      if (cd > 80) { c.dirX += ((cx - c.x) / cd) * 1.5; c.dirZ += ((cz - c.z) / cd) * 1.5; } // regroup
+      c.target01 = Math.max(0, 0.07 + 0.05 * Math.sin(time * 0.09 + c.phase * 1.7));
+      c.turn = 1.4;
+    }
+  }
+  if (c.mode === 'ALERT') { // frozen, facing the threat
+    if (d < Infinity) { c.dirX = c.tx - c.x; c.dirZ = c.tz - c.z; }
+    if (d > 58) c.mode = 'GRAZE';
+    else if (c.modeT >= 1) enterDeerFlee(c);
+  }
+  if (c.mode === 'FLEE') { // zigzag bounding away
+    const zig = 0.55 * Math.sign(Math.sin(time * 1.8 + c.phase * 4));
+    const a = Math.atan2(c.fleeX, c.fleeZ) + zig;
+    c.dirX = Math.sin(a); c.dirZ = Math.cos(a);
+    c.target01 = 1;
+    c.turn = 3;
+    c.cd -= dt;
+    if (d < 45) c.cd = Math.max(c.cd, 4); // threat still close: keep running
+    if (c.cd <= 0 && d > 60) c.mode = 'GRAZE';
+  }
+}

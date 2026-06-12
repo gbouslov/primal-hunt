@@ -9,7 +9,7 @@ import { PlayerControls } from './player/controls';
 import { Lobby } from './ui/lobby';
 import { NetRoom, RemotePlayerBuffer } from './net/room';
 import { encodePlayer, decodePlayer } from './net/protocol';
-import type { GameEvent, PlayerProfile, PlayerState } from './net/protocol';
+import type { AnimalKind, GameEvent, PlayerProfile, PlayerState } from './net/protocol';
 import { previewTeams } from './net/protocol';
 import { createSync, promoteToHost, type SyncPair } from './net/sync';
 import { HuntSession } from './game/session';
@@ -17,7 +17,8 @@ import { HUD } from './ui/hud';
 import { GameWiring } from './game/wiring';
 import { GameAudio } from './core/audio';
 import { RemoteAvatar } from './entities/remote-avatar';
-import { MammothHerd, type Threat } from './entities/herd';
+import { MammothHerd } from './entities/herd';
+import { Fauna, type FaunaThreat } from './entities/fauna';
 import { HerdHitTest } from './entities/herd-hittest';
 import { FPRig } from './player/fp-rig';
 import { WeaponSystem, type ProjectileKind } from './player/weapons';
@@ -34,8 +35,9 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   buildVegetation(engine.scene, terrain);
   const grass = new GrassSystem(engine.scene, terrain);
   const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED });
+  const fauna = new Fauna(engine.scene, terrain);
   const player = new PlayerControls(engine.camera, input, terrain);
-  const sync: SyncPair = net ? createSync(net, herd) : { host: null, guest: null };
+  const sync: SyncPair = net ? createSync(net, herd, fauna) : { host: null, guest: null };
 
   const session = new HuntSession({ mode: 'coop', tribe: self.species });
   const hud = new HUD();
@@ -44,20 +46,31 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
   const wiring = new GameWiring({
-    camera: engine.camera, audio, input, terrain, player, herd, session, hud,
+    camera: engine.camera, audio, input, terrain, player, herd, fauna, session, hud,
   });
-  // Solo: herd events flow straight to the wiring. With net, HostSync owns
-  // herd.onEvent and forwards GameEvents via sync.*.onEvent (set below).
-  if (!net) herd.onEvent((e) => wiring.animalEvent(e.type, e.memberIndex, e.x, e.z));
+  // Threat-id of the local player: 'self' solo, peer id with net (stable across
+  // host migration — wolf 'bite' events target this id).
+  const selfThreatId = net ? net.selfId : 'self';
+  wiring.selfId = selfThreatId;
+  let selfHp = 100; // mirrored from session — wolves get bolder vs hurt players
+  session.on('update', (s) => { selfHp = s.hp; });
+  // Solo: herd/fauna events flow straight to the wiring. With net, HostSync owns
+  // herd.onEvent + fauna.onEvent and forwards GameEvents via sync.*.onEvent (set below).
+  if (!net) {
+    herd.onEvent((e) => wiring.animalEvent(e.type, e.memberIndex, e.x, e.z));
+    fauna.onEvent((e) => wiring.faunaEvent(e));
+  }
 
   const hitTest = new HerdHitTest();
   const fpRig = new FPRig(engine.camera, engine.scene);
-  // Damage by projectile kind and zone; sling stones always report 'body' (blunt).
-  const DAMAGE: Record<ProjectileKind, { head: number; body: number }> = {
-    spear: { head: 20, body: 10 },
-    dart: { head: 24, body: 12 },
-    stone: { head: 6, body: 4 },
-    rock: { head: 3, body: 2 },
+  // Damage by projectile kind × animal class × zone; sling stones always report
+  // 'body' (blunt) — they're strong vs deer. Deer 30hp (head spear one-shots),
+  // wolf 25hp (head spear one-shots). Mammoth numbers unchanged.
+  const DAMAGE: Record<ProjectileKind, Record<AnimalKind, { head: number; body: number }>> = {
+    spear: { mammoth: { head: 20, body: 10 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 } },
+    dart: { mammoth: { head: 24, body: 12 }, deer: { head: 30, body: 14 }, wolf: { head: 25, body: 12 } },
+    stone: { mammoth: { head: 6, body: 4 }, deer: { head: 12, body: 12 }, wolf: { head: 8, body: 6 } },
+    rock: { mammoth: { head: 3, body: 2 }, deer: { head: 6, body: 4 }, wolf: { head: 4, body: 3 } },
   };
   const weapons = new WeaponSystem(
     engine.camera,
@@ -75,14 +88,18 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       },
       onHit: (targetId, zone, point, kind) => {
         audio.play('fleshHit', { x: point.x, z: point.z });
-        const idx = Number(targetId.split('-')[1]);
+        // targetId scheme: 'mammoth-N' (member index) | 'deer-G' | 'wolf-G' (fauna global id).
+        const [animal, idxStr] = targetId.split('-');
+        const idx = Number(idxStr);
+        const dmg = DAMAGE[kind][animal as AnimalKind][zone];
         const dir = engine.camera.getWorldDirection(new THREE.Vector3());
         if (sync.guest) {
           // Guest: report only. Authoritative hp/kill comes back in the next snapshot.
-          sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z }, DAMAGE[kind][zone]);
+          sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z }, dmg, animal as AnimalKind);
         } else {
-          sync.host?.noteLocalHit(idx); // kill attribution for the host's own throws
-          herd.takeDamage(idx, DAMAGE[kind][zone], { x: dir.x, z: dir.z });
+          sync.host?.noteLocalHit(idx, animal as AnimalKind); // kill attribution for own throws
+          if (animal === 'mammoth') herd.takeDamage(idx, dmg, { x: dir.x, z: dir.z });
+          else fauna.takeDamage(idx, dmg, { x: dir.x, z: dir.z }, animal as AnimalKind);
         }
       },
       onPickup: (kind, carried) => {
@@ -101,24 +118,28 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   );
   weapons.setIntersect((from, to) => hitTest.intersect(from, to));
   let rigBob = 0;
-  const threats: Threat[] = [];
-  const remoteThreats = new Map<string, Threat>(); // sampled remote players (host-only use)
+  const threats: FaunaThreat[] = []; // herd reads x/z/id; fauna also reads yaw/hp
+  const remoteThreats = new Map<string, FaunaThreat>(); // sampled remote players (host-only use)
 
-  (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, herd, net };
+  (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, herd, fauna, net };
 
   const world = (dt: number, time: number) => {
     player.update(dt);
     // Host (or solo) simulates; guests interpolate host snapshots instead.
     if (!net || net.isHost) {
       threats.length = 0;
-      threats.push({ x: player.position.x, z: player.position.z, id: 'self' });
+      threats.push({
+        x: player.position.x, z: player.position.z, id: selfThreatId,
+        yaw: player.viewYaw, hp: selfHp, // wolves lunge from behind / vs the wounded
+      });
       for (const t of remoteThreats.values()) threats.push(t);
       herd.update(dt, time, threats);
+      fauna.update(dt, time, threats, herd.state()); // a charging mammoth routs the pack
       sync.host?.update(dt); // 10Hz snapshot broadcast (no-op between ticks)
     } else {
-      sync.guest?.update(dt, time); // drives herd.applyWire per animal
+      sync.guest?.update(dt, time); // drives herd/fauna applyWire per animal
     }
-    hitTest.refresh(herd, terrain);
+    hitTest.refresh(herd, terrain, fauna);
     weapons.update(dt);
     rigBob = player.groundSpeed > 0.5 ? rigBob + dt * (2.8 + player.groundSpeed) : 0;
     fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
@@ -167,7 +188,7 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   net.onHostChange = (newHost: string, _prevHost: string) => {
     if (newHost === net.selfId && sync.guest) {
       // We were elected: stamp last snapshot state into the herd, start simulating.
-      sync.host = promoteToHost(net, herd, sync.guest);
+      sync.host = promoteToHost(net, herd, sync.guest, fauna);
       sync.host.onEvent = onGameEvent;
       sync.guest = null;
     }
@@ -220,7 +241,8 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       const s = r.buf.sample(r.lastT + r.since);
       if (s) {
         r.avatar.apply(s);
-        remoteThreats.set(id, { x: s.x, z: s.z, id }); // mammoths react to guests too
+        // Mammoths react to guests too; yaw lets wolves flank them (hp unknown).
+        remoteThreats.set(id, { x: s.x, z: s.z, id, yaw: s.yaw });
       }
     }
   });

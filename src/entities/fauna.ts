@@ -1,0 +1,288 @@
+import * as THREE from 'three';
+import { mulberry32, WORLD_SEED } from '../core/rng';
+import type { Terrain } from '../world/terrain';
+import { encodeAnimal, type AnimalKind, type AnimalWire } from '../net/protocol';
+import { Deer, enterDeerFlee, stepDeer } from './deer';
+import { Wolf, stepWolfPack, type PackCtx, type WolfSim } from './wolf';
+import {
+  applySteer, carcassStep, makeCritter, moveCritter, pushBounds, sense, separate,
+  type Critter, type FaunaThreat,
+} from './quadruped';
+
+export type { FaunaThreat } from './quadruped';
+
+export type FaunaEvent =
+  | { type: 'bite'; wolfId: number; targetId: string; dmg: number; x: number; z: number }
+  | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number }
+  | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number };
+
+/** Hit-test sphere, same convention as herd-hittest. kind: 1 = deer, 2 = wolf. */
+export interface FaunaSphere {
+  id: number; kind: number;
+  cx: number; cy: number; cz: number; r: number;
+  zone: 'head' | 'body';
+}
+
+interface DeerMember extends Critter { deer: Deer }
+interface WolfMember extends WolfSim { wolf: Wolf }
+
+const WOLF_ID = 100; // global ids: deer 0..n-1, wolves 100..103
+const DEER_SPAWN = { x: -260, z: 140 };
+const DEN = { x: 80, z: 380 };
+const DEER_MS = 9; // flee speed, m/s at speed01 = 1
+const WOLF_MS = 9.8; // slightly faster — zigzag is the deer's equalizer
+const BITE_DMG = 12;
+
+/**
+ * Host-authoritative deer herd + wolf pack. Deer: GRAZE/ALERT/FLEE/DEAD,
+ * 30 hp. Wolves: ROAM/STALK/CHASE/CIRCLE/LUNGE/FEED/FLEE/DEAD, 25 hp; they
+ * hunt the same deer the player does (emergent competition) and harass
+ * players in a courage-weighted circle. Deterministic spawn via mulberry32;
+ * update is RNG-free, so host and a netless solo run stay identical.
+ */
+export class Fauna {
+  private deerM: DeerMember[] = [];
+  private wolfM: WolfMember[] = [];
+  private terrain: Terrain;
+  private hungerT = 0; // drives the pack's roam loop toward the deer grounds
+  private cb?: (e: FaunaEvent) => void;
+
+  constructor(scene: THREE.Object3D, terrain: Terrain, seed = WORLD_SEED + 6100) {
+    this.terrain = terrain;
+    const rng = mulberry32(seed);
+    for (let i = 0; i < 9; i++) { // looser spread than the mammoth herd
+      const a = rng() * Math.PI * 2;
+      const r = 6 + rng() * 26;
+      const x = DEER_SPAWN.x + Math.cos(a) * r, z = DEER_SPAWN.z + Math.sin(a) * r;
+      const yaw = rng() * Math.PI * 2;
+      const deer = new Deer(i === 0 || rng() < 0.3); // at least one big-antlered male
+      this.place(deer.group, x, z, yaw, scene);
+      this.deerM.push({ ...makeCritter(x, z, yaw, 30, rng() * Math.PI * 2, 'GRAZE'), deer });
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = rng() * Math.PI * 2;
+      const x = DEN.x + Math.cos(a) * 6, z = DEN.z + Math.sin(a) * 6;
+      const yaw = rng() * Math.PI * 2;
+      const wolf = new Wolf();
+      this.place(wolf.group, x, z, yaw, scene);
+      this.wolfM.push({
+        ...makeCritter(x, z, yaw, 25, rng() * Math.PI * 2, 'ROAM'),
+        wolf, flank: (i % 2 === 0 ? 1 : -1) * (0.7 + rng() * 0.6), lungeCd: 2 + i, creep01: 0,
+      });
+    }
+  }
+
+  private place(g: THREE.Object3D, x: number, z: number, yaw: number, scene: THREE.Object3D): void {
+    g.rotation.order = 'YXZ'; // yaw, slope pitch, death roll
+    g.position.set(x, this.terrain.height(x, z), z);
+    g.rotation.y = yaw;
+    scene.add(g);
+  }
+
+  onEvent(cb: (e: FaunaEvent) => void): void {
+    this.cb = cb;
+  }
+
+  /** @param herdState mammoth herd wire state — a charging mammoth routs the pack. */
+  update(dt: number, time: number, threats: FaunaThreat[] = [], herdState?: AnimalWire[]): void {
+    dt = Math.min(dt, 0.1);
+    // Deer fear players AND actively hunting wolves.
+    const deerThreats = [...threats];
+    for (let i = 0; i < this.wolfM.length; i++) {
+      const w = this.wolfM[i];
+      if (w.mode === 'STALK' || w.mode === 'CHASE' || w.mode === 'CIRCLE' || w.mode === 'LUNGE') {
+        deerThreats.push({ x: w.x, z: w.z, id: `wolf-${WOLF_ID + i}` });
+      }
+    }
+    let cx = 0, cz = 0, alive = 0;
+    for (const m of this.deerM) {
+      if (m.mode === 'DEAD') continue;
+      cx += m.x; cz += m.z; alive++;
+    }
+    if (alive > 0) { cx /= alive; cz /= alive; }
+
+    for (const m of this.deerM) {
+      if (m.mode === 'DEAD') { carcassStep(m, m.deer.group, dt); continue; }
+      sense(m, deerThreats);
+      stepDeer(m, dt, time, cx, cz, () => {});
+    }
+    for (const m of this.deerM) { // panic contagion: a runner spooks calm neighbours
+      if (m.mode !== 'FLEE') continue;
+      for (const o of this.deerM) {
+        if ((o.mode === 'GRAZE' || o.mode === 'ALERT') && Math.hypot(o.x - m.x, o.z - m.z) < 60) {
+          enterDeerFlee(o);
+          o.fleeX = m.fleeX; o.fleeZ = m.fleeZ; // follow the same escape line
+        }
+      }
+    }
+    for (const m of this.deerM) {
+      if (m.mode === 'DEAD') continue;
+      separate(m, this.deerM, 5, 1.8);
+      pushBounds(m);
+      applySteer(m, dt);
+      moveCritter(m, m.deer.group, dt, this.terrain, DEER_MS);
+      m.deer.update(dt, time, m.speed01, m.mode === 'ALERT' ? 1 : 0);
+    }
+
+    this.stepWolves(dt, time, threats, herdState, cx, cz, alive);
+  }
+
+  private stepWolves(
+    dt: number, time: number, threats: FaunaThreat[],
+    herdState: AnimalWire[] | undefined, deerCx: number, deerCz: number, deerAlive: number,
+  ): void {
+    this.hungerT += dt;
+    let charge: { x: number; z: number } | null = null;
+    let chargeD = Infinity;
+    const wc = this.wolfM[0];
+    for (const w of herdState ?? []) { // [id, kind, x, z, yaw, speed01, hp]
+      if (w[1] !== 0 || w[5] < 0.75 || w[6] <= 0) continue;
+      const d = Math.hypot(w[2] - wc.x, w[3] - wc.z);
+      if (d < chargeD) { chargeD = d; charge = { x: w[2], z: w[3] }; }
+    }
+    const k = deerAlive > 0 ? Math.min(0.85, this.hungerT / 180) : 0; // hunger drive
+    const ctx: PackCtx = {
+      wolves: this.wolfM,
+      home: { x: DEN.x + (deerCx - DEN.x) * k, z: DEN.z + (deerCz - DEN.z) * k },
+      deer: this.deerM.map((m) => ({ x: m.x, z: m.z, hp: m.hp, alive: m.mode !== 'DEAD' })),
+      players: threats,
+      charge,
+      onBiteDeer: (wi, di) => this.wolfBitesDeer(wi, di),
+      onBitePlayer: (wi, t) => this.emit({
+        type: 'bite', wolfId: WOLF_ID + wi, targetId: t.id, dmg: BITE_DMG,
+        x: this.wolfM[wi].x, z: this.wolfM[wi].z,
+      }),
+    };
+    stepWolfPack(ctx, dt, time);
+    for (const m of this.wolfM) {
+      if (m.mode === 'DEAD') { carcassStep(m, m.wolf.group, dt); continue; }
+      separate(m, this.wolfM, 2.5, 1.5);
+      pushBounds(m);
+      applySteer(m, dt);
+      moveCritter(m, m.wolf.group, dt, this.terrain, WOLF_MS, 3.5);
+      m.wolf.update(dt, time, m.speed01, m.creep01);
+    }
+  }
+
+  private wolfBitesDeer(wolfIdx: number, deerIdx: number): void {
+    const d = this.deerM[deerIdx];
+    if (d.mode === 'DEAD') return;
+    d.hp = Math.max(0, d.hp - 10);
+    enterDeerFlee(d);
+    if (d.hp > 0) return;
+    d.mode = 'DEAD';
+    d.deadT = 0;
+    this.emit({ type: 'deerkill', deerId: deerIdx, wolfId: WOLF_ID + wolfIdx, x: d.x, z: d.z });
+    for (let i = 0; i < this.wolfM.length; i++) { // the pack settles in to feed
+      const w = this.wolfM[i];
+      if (w.mode === 'DEAD' || w.mode === 'FLEE') continue;
+      w.mode = 'FEED'; w.modeT = 0; w.cd = 16 + i * 3;
+      w.tx = d.x; w.tz = d.z;
+    }
+    this.hungerT = 0;
+  }
+
+  /** Direction the attack travelled (attacker -> animal); survivors flee along it. */
+  takeDamage(id: number, amount: number, fromDir?: { x: number; z: number }, _kind?: AnimalKind): number {
+    const m = this.byId(id);
+    if (!m || m.mode === 'DEAD') return m ? m.hp : 0;
+    m.hp = Math.max(0, m.hp - amount);
+    if (fromDir) {
+      const l = Math.hypot(fromDir.x, fromDir.z);
+      if (l > 1e-4) { m.fleeX = fromDir.x / l; m.fleeZ = fromDir.z / l; }
+    }
+    const isDeer = id < WOLF_ID;
+    if (m.hp <= 0) {
+      m.mode = 'DEAD';
+      m.deadT = 0;
+      m.speed01 = 0;
+      this.emit({ type: 'kill', id, kind: isDeer ? 'deer' : 'wolf', x: m.x, z: m.z });
+    } else if (isDeer) enterDeerFlee(m);
+    else { m.mode = 'FLEE'; m.modeT = 0; m.cd = 6; } // wounded wolf breaks off
+    return m.hp;
+  }
+
+  isDead(id: number): boolean {
+    return this.byId(id)?.mode === 'DEAD';
+  }
+
+  carcassPosition(id: number): THREE.Vector3 | null {
+    const m = this.byId(id);
+    if (!m || m.mode !== 'DEAD') return null;
+    return id < WOLF_ID
+      ? this.deerM[id].deer.group.position.clone()
+      : this.wolfM[id - WOLF_ID].wolf.group.position.clone();
+  }
+
+  /**
+   * guest-mode net apply — drives one animal's visuals straight from an
+   * interpolated network wire. Never called on the host. Modes are not
+   * reconstructed except DEAD, inferred from hp<=0 so carcasses fold locally.
+   */
+  applyWire(id: number, x: number, z: number, yaw: number, speed01: number, hp: number,
+    dt: number, time: number): void {
+    const m = this.byId(id);
+    if (!m) return;
+    const isDeer = id < WOLF_ID;
+    const g = isDeer ? this.deerM[id].deer.group : this.wolfM[id - WOLF_ID].wolf.group;
+    m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
+    if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
+    g.position.set(x, this.terrain.height(x, z), z);
+    if (m.mode === 'DEAD') { carcassStep(m, g, dt); return; }
+    const fx = Math.sin(yaw) * 1.4, fz = Math.cos(yaw) * 1.4;
+    const rise = this.terrain.height(x + fx, z + fz) - this.terrain.height(x - fx, z - fz);
+    const tp = THREE.MathUtils.clamp(-Math.atan2(rise, 2.8) * 0.6, -0.35, 0.35);
+    m.pitch += (tp - m.pitch) * Math.min(1, dt * 4);
+    g.rotation.set(m.pitch, yaw, 0);
+    if (isDeer) this.deerM[id].deer.update(dt, time, m.speed01, 0);
+    else this.wolfM[id - WOLF_ID].wolf.update(dt, time, m.speed01, 0);
+  }
+
+  /** AnimalWire tuples — kind index 1 = deer, 2 = wolf (mammoth herd owns 0). */
+  state(): AnimalWire[] {
+    const out: AnimalWire[] = this.deerM.map((m, i) => encodeAnimal({
+      id: i, kind: 'deer', x: m.x, z: m.z, yaw: m.yaw, speed01: m.speed01, hp: m.hp,
+    }));
+    for (let i = 0; i < this.wolfM.length; i++) {
+      const m = this.wolfM[i];
+      out.push(encodeAnimal({
+        id: WOLF_ID + i, kind: 'wolf', x: m.x, z: m.z, yaw: m.yaw, speed01: m.speed01, hp: m.hp,
+      }));
+    }
+    return out;
+  }
+
+  /** Per-frame hit spheres for spear/projectile tests (pattern: herd-hittest). */
+  getSpheres(): FaunaSphere[] {
+    const out: FaunaSphere[] = [];
+    for (let i = 0; i < this.deerM.length; i++) {
+      const m = this.deerM[i];
+      if (m.mode === 'DEAD') continue;
+      const h = this.terrain.height(m.x, m.z);
+      out.push({ id: i, kind: 1, cx: m.x, cy: h + 1.45, cz: m.z, r: 0.85, zone: 'body' });
+      out.push({
+        id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 2.2,
+        cz: m.z + Math.cos(m.yaw) * 1.15, r: 0.5, zone: 'head',
+      });
+    }
+    for (let i = 0; i < this.wolfM.length; i++) {
+      const m = this.wolfM[i];
+      if (m.mode === 'DEAD') continue;
+      const h = this.terrain.height(m.x, m.z);
+      out.push({ id: WOLF_ID + i, kind: 2, cx: m.x, cy: h + 0.6, cz: m.z, r: 0.6, zone: 'body' });
+      out.push({
+        id: WOLF_ID + i, kind: 2, cx: m.x + Math.sin(m.yaw) * 0.75, cy: h + 0.75,
+        cz: m.z + Math.cos(m.yaw) * 0.75, r: 0.32, zone: 'head',
+      });
+    }
+    return out;
+  }
+
+  private byId(id: number): Critter | undefined {
+    return id < WOLF_ID ? this.deerM[id] : this.wolfM[id - WOLF_ID];
+  }
+
+  private emit(e: FaunaEvent): void {
+    this.cb?.(e);
+  }
+}

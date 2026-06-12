@@ -1,14 +1,22 @@
-// Lobby — title screen, species pick, party create/join, roster, ready/start.
+// Lobby v2 — cinematic title/party screens with live 3D character preview,
+// full appearance customization (gender/skin/hair/warpaint/weapon), party
+// lineup on the dais, and appearance broadcast over the wire.
 // Self-contained overlay: appends itself to <body>, removes itself on start.
-// The stylesheet import below is injected as a <style> tag by Vite — no
-// index.html changes needed (typed via lobby.css.d.ts shim).
 
 import './lobby.css';
 import { NetRoom, selfId } from '../net/room';
 import { previewTeams } from '../net/protocol';
-import type { LobbyMember, LobbyMsg, PlayerProfile, Species } from '../net/protocol';
+import type {
+  CavemanAppearance, LobbyMember, LobbyMsg, PlayerProfile, Species, WeaponKind,
+} from '../net/protocol';
+import { CharPreview, HAIR_DEFS, SKIN_RAMPS, WARPAINTS } from './char-preview';
+import type { PreviewMember } from './char-preview';
+import { GameAudio } from '../core/audio';
 
-export type Session = { net: NetRoom | null; self: PlayerProfile };
+export type Session = {
+  net: NetRoom | null;
+  self: PlayerProfile & { appearance: CavemanAppearance; loadout: WeaponKind };
+};
 
 const SPECIES: Record<Species, { title: string; tag: string; blurb: string }> = {
   sapiens: {
@@ -21,6 +29,27 @@ const SPECIES: Record<Species, { title: string; tag: string; blurb: string }> = 
   },
 };
 
+const WEAPONS: Record<WeaponKind, { title: string; tag: string; svg: string }> = {
+  spear: {
+    title: 'SPEAR', tag: 'HEAVY · TRUE',
+    svg: '<line x1="9" y1="40" x2="33" y2="16"/><path d="M30 10 L41 7 L38 18 Z"/>',
+  },
+  atlatl: {
+    title: 'ATLATL', tag: 'LEVER · RANGE',
+    svg: '<path d="M9 41 L31 19 q5 -4 3 -10"/><line x1="14" y1="32" x2="42" y2="6"/><path d="M37 11 l4 4 M39 9 l4 4"/>',
+  },
+  sling: {
+    title: 'SLING', tag: 'SWIFT · ENDLESS',
+    svg: '<path d="M15 6 q-3 15 7 21 q10 -6 7 -21"/><ellipse cx="22" cy="29" rx="6" ry="3.6"/><path d="M22 33 q3 7 9 9"/>',
+  },
+};
+
+const GENDERS: readonly ['male' | 'female', string, string][] = [
+  ['male', 'HUNTER', '<circle cx="24" cy="11" r="6"/><path d="M7 40 q3 -15 17 -15 q14 0 17 15"/>'],
+  ['female', 'HUNTRESS', '<circle cx="24" cy="11" r="6"/><path d="M12 40 q3 -15 12 -15 q9 0 12 15"/>'],
+];
+
+const LOOK_KEY = 'ph-look-v1';
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I/L/O — unambiguous on screen
 const randomCode = (): string =>
   Array.from({ length: 4 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
@@ -34,9 +63,36 @@ const el = <K extends keyof HTMLElementTagNameMap>(
   return n;
 };
 
+const icon = (inner: string, cls = 'ph-wicon'): HTMLElement => {
+  const s = el('span', cls);
+  s.innerHTML = `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+  return s;
+};
+
+/** Subtle pointer parallax tilt on a card. */
+const parallax = (card: HTMLElement): void => {
+  card.addEventListener('pointermove', (e) => {
+    const r = card.getBoundingClientRect();
+    const dx = (e.clientX - r.left) / r.width - 0.5, dy = (e.clientY - r.top) / r.height - 0.5;
+    card.style.transform = `perspective(640px) rotateY(${(dx * 4).toFixed(2)}deg) rotateX(${(-dy * 4).toFixed(2)}deg) translateY(-2px)`;
+  });
+  card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+};
+
+const click = (): void => GameAudio.get().play('uiClick');
+
 export class Lobby {
   private readonly root = el('div', 'ph-lobby');
+  private readonly main = el('div', 'ph-main');
+  private readonly pvHost = el('div', 'ph-pv');
+  private readonly pvCap = el('div', 'ph-pv-cap');
+  private readonly preview: CharPreview;
   private species: Species = 'sapiens';
+  private gender: 'male' | 'female' = 'male';
+  private skinTone = 2;
+  private hairIdx = 1;
+  private paintIdx = 0;
+  private loadout: WeaponKind = 'spear';
   private hunterName = '';
   private net: NetRoom | null = null;
   private readonly members = new Map<string, LobbyMember>();
@@ -46,20 +102,81 @@ export class Lobby {
   private partyFoot: HTMLDivElement | null = null;
 
   constructor(private readonly onStart: (session: Session) => void) {
+    this.loadLook();
+    const bg = el('div', 'ph-bg');
+    bg.append(el('div', 'ph-aurora ph-aurora-a'), el('div', 'ph-aurora ph-aurora-b'));
+    const side = el('div', 'ph-side');
+    side.append(this.pvHost, this.pvCap);
+    const stage = el('div', 'ph-stage');
+    stage.append(this.main, side);
+    this.root.append(bg, stage);
     document.body.append(this.root);
+    this.preview = new CharPreview(this.pvHost);
+    GameAudio.get().attachGestureInit();
     this.renderTitle();
+    this.syncPreview();
   }
 
-  private profile(): PlayerProfile {
-    return { id: selfId, name: this.hunterName.trim().slice(0, 14) || 'Nameless', species: this.species };
+  // ---- look state ----
+
+  private appearance(): CavemanAppearance {
+    return {
+      species: this.species, gender: this.gender, skinTone: this.skinTone,
+      hairColor: HAIR_DEFS[this.hairIdx].id, warpaint: WARPAINTS[this.paintIdx].id,
+    };
+  }
+
+  private profile(): Session['self'] {
+    return {
+      id: selfId, name: this.hunterName.trim().slice(0, 14) || 'Nameless',
+      species: this.species, appearance: this.appearance(), loadout: this.loadout,
+    };
   }
 
   private selfMember(): LobbyMember { return { ...this.profile(), ready: this.ready }; }
 
+  private loadLook(): void {
+    try {
+      const s = JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}') as Record<string, unknown>;
+      if (s.species === 'sapiens' || s.species === 'neanderthal') this.species = s.species;
+      if (s.gender === 'male' || s.gender === 'female') this.gender = s.gender;
+      if (typeof s.skinTone === 'number') this.skinTone = Math.min(4, Math.max(0, s.skinTone | 0));
+      if (typeof s.hairIdx === 'number') this.hairIdx = Math.min(3, Math.max(0, s.hairIdx | 0));
+      if (typeof s.paintIdx === 'number') this.paintIdx = Math.min(2, Math.max(0, s.paintIdx | 0));
+      if (s.loadout === 'spear' || s.loadout === 'atlatl' || s.loadout === 'sling') this.loadout = s.loadout;
+      if (typeof s.name === 'string') this.hunterName = s.name.slice(0, 14);
+    } catch { /* fresh defaults */ }
+  }
+
+  private saveLook(): void {
+    localStorage.setItem(LOOK_KEY, JSON.stringify({
+      species: this.species, gender: this.gender, skinTone: this.skinTone,
+      hairIdx: this.hairIdx, paintIdx: this.paintIdx, loadout: this.loadout, name: this.hunterName,
+    }));
+  }
+
+  private pick(fn: () => void): void {
+    fn(); this.saveLook(); this.syncPreview(); click(); this.renderTitle();
+  }
+
+  private syncPreview(): void {
+    const self: PreviewMember = { id: selfId, name: this.profile().name, you: true, appearance: this.appearance() };
+    const others: PreviewMember[] = [...this.members.values()]
+      .filter((m) => m.id !== selfId)
+      .map((m) => ({
+        id: m.id, name: m.name,
+        appearance: m.appearance ?? { species: m.species, gender: 'male', skinTone: 2 },
+      }));
+    this.preview.setParty([self, ...others]);
+    this.pvCap.textContent = this.net
+      ? `${others.length + 1} AT THE FIRE · CODE ${this.net.code}`
+      : 'THE CAMPFIRE · YOUR HUNTER';
+  }
+
   // ---- title screen ----
 
   private renderTitle(): void {
-    this.root.innerHTML = '';
+    this.main.innerHTML = '';
     const panel = el('div', 'ph-panel');
     panel.append(el('div', 'ph-kicker', 'THE ICE AGE · 40,000 BC'));
     panel.append(el('h1', 'ph-title', 'PRIMAL HUNT'));
@@ -69,7 +186,8 @@ export class Lobby {
     name.placeholder = 'YOUR HUNTER NAME';
     name.maxLength = 14;
     name.value = this.hunterName;
-    name.oninput = () => { this.hunterName = name.value; };
+    name.oninput = () => { this.hunterName = name.value; this.saveLook(); };
+    name.onchange = () => this.syncPreview();
     panel.append(name);
 
     const cards = el('div', 'ph-cards');
@@ -78,15 +196,16 @@ export class Lobby {
       c.append(el('div', 'ph-card-title', SPECIES[sp].title));
       c.append(el('div', 'ph-card-tag', SPECIES[sp].tag));
       c.append(el('div', 'ph-card-blurb', SPECIES[sp].blurb));
-      c.onclick = () => { this.species = sp; this.renderTitle(); };
+      c.onclick = () => this.pick(() => { this.species = sp; });
+      parallax(c);
       cards.append(c);
     });
-    panel.append(cards);
+    panel.append(cards, this.buildCustomize());
 
     const solo = el('button', 'ph-btn ph-btn-primary', 'HUNT ALONE');
-    solo.onclick = () => this.begin(null);
+    solo.onclick = () => { click(); this.begin(null); };
     const create = el('button', 'ph-btn', 'CREATE PARTY');
-    create.onclick = () => this.enterParty(randomCode());
+    create.onclick = () => { click(); this.enterParty(randomCode()); };
 
     const joinRow = el('div', 'ph-join-row');
     const code = el('input', 'ph-input ph-code-input');
@@ -96,7 +215,7 @@ export class Lobby {
     const join = el('button', 'ph-btn', 'JOIN PARTY');
     const tryJoin = (): void => {
       if (code.value.length !== 4) { this.flash('PARTY CODE IS 4 LETTERS'); return; }
-      this.enterParty(code.value);
+      click(); this.enterParty(code.value);
     };
     join.onclick = tryJoin;
     code.onkeydown = (e) => { if (e.key === 'Enter') tryJoin(); };
@@ -107,11 +226,64 @@ export class Lobby {
     panel.append(actions);
     panel.append(el('div', 'ph-flash'));
     panel.append(el('div', 'ph-foot', '2–8 HUNTERS · SAME SPECIES = ONE TRIBE · MIXED = RIVAL TRIBES'));
-    this.root.append(panel);
+    this.main.append(panel);
+  }
+
+  private buildCustomize(): HTMLElement {
+    const box = el('div', 'ph-custom');
+    const row = (label: string, items: HTMLElement[], cls = ''): HTMLElement => {
+      const r = el('div', `ph-row ${cls}`.trim());
+      r.append(el('div', 'ph-row-label', label));
+      const wrap = el('div', 'ph-row-items');
+      wrap.append(...items);
+      r.append(wrap);
+      return r;
+    };
+
+    box.append(row('BUILD', GENDERS.map(([g, label, glyph]) => {
+      const b = el('button', `ph-gcard${this.gender === g ? ' is-picked' : ''}`);
+      b.append(icon(glyph, 'ph-gicon'), el('span', 'ph-gcard-label', label));
+      b.onclick = () => this.pick(() => { this.gender = g; });
+      return b;
+    })));
+
+    box.append(row('SKIN', SKIN_RAMPS[this.species].map((hex, i) => {
+      const b = el('button', `ph-swatch${this.skinTone === i ? ' is-picked' : ''}`);
+      b.style.background = hex;
+      b.onclick = () => this.pick(() => { this.skinTone = i; });
+      return b;
+    })));
+
+    box.append(row('HAIR', HAIR_DEFS.map((h, i) => {
+      const b = el('button', `ph-chip${this.hairIdx === i ? ' is-picked' : ''}`);
+      b.style.background = h.hex;
+      b.title = h.id.toUpperCase();
+      b.onclick = () => this.pick(() => { this.hairIdx = i; });
+      return b;
+    })));
+
+    box.append(row('WARPAINT', WARPAINTS.map((w, i) => {
+      const b = el('button', `ph-chip${w.color ? '' : ' ph-chip-none'}${this.paintIdx === i ? ' is-picked' : ''}`);
+      if (w.color) b.style.background = w.color;
+      b.title = w.label;
+      b.onclick = () => this.pick(() => { this.paintIdx = i; });
+      return b;
+    })));
+
+    box.append(row('WEAPON', (Object.keys(WEAPONS) as WeaponKind[]).map((wk) => {
+      const b = el('button', `ph-wcard${this.loadout === wk ? ' is-picked' : ''}`);
+      b.append(icon(WEAPONS[wk].svg), el('span', 'ph-wcard-title', WEAPONS[wk].title),
+        el('span', 'ph-wcard-tag', WEAPONS[wk].tag));
+      b.onclick = () => this.pick(() => { this.loadout = wk; });
+      parallax(b);
+      return b;
+    }), 'ph-row-weapons'));
+
+    return box;
   }
 
   private flash(msg: string): void {
-    const f = this.root.querySelector('.ph-flash');
+    const f = this.main.querySelector('.ph-flash');
     if (f) { f.textContent = msg; f.classList.add('is-on'); }
   }
 
@@ -140,7 +312,7 @@ export class Lobby {
 
   private renderParty(): void {
     if (!this.net) return;
-    this.root.innerHTML = '';
+    this.main.innerHTML = '';
     const panel = el('div', 'ph-panel');
     panel.append(el('div', 'ph-kicker', 'HUNTING PARTY · SHARE THIS CODE'));
     const code = el('div', 'ph-code');
@@ -158,6 +330,7 @@ export class Lobby {
       this.net?.sendLobby({ kind: 'update', member: this.selfMember() });
       ready.classList.toggle('is-ready', this.ready);
       ready.textContent = this.ready ? 'READY ✓' : 'READY';
+      click();
       this.renderRoster();
     };
     const start = el('button', 'ph-btn ph-btn-primary ph-start', 'BEGIN HUNT');
@@ -170,13 +343,15 @@ export class Lobby {
     leave.onclick = () => {
       void this.net?.leave();
       this.net = null;
+      this.members.clear();
       this.renderTitle();
+      this.syncPreview();
     };
     actions.append(ready, start, leave);
     panel.append(actions);
     this.partyFoot = el('div', 'ph-foot');
     panel.append(this.partyFoot);
-    this.root.append(panel);
+    this.main.append(panel);
     this.renderRoster();
   }
 
@@ -198,6 +373,7 @@ export class Lobby {
         const row = el('div', 'ph-member');
         row.append(el('span', 'ph-member-name', m.name + (m.id === selfId ? ' (YOU)' : '')));
         if (m.id === this.net.host) row.append(el('span', 'ph-member-host', 'LEADER'));
+        row.append(el('span', 'ph-member-weapon', (m.loadout ?? 'spear').toUpperCase()));
         row.append(el('span', `ph-member-ready${m.ready ? ' is-on' : ''}`, m.ready ? 'READY' : '—'));
         col.append(row);
       }
@@ -205,7 +381,7 @@ export class Lobby {
     }
     this.roster.append(cols);
 
-    const start = this.root.querySelector<HTMLButtonElement>('.ph-start');
+    const start = this.main.querySelector<HTMLButtonElement>('.ph-start');
     if (start) start.style.display = this.net.isHost ? '' : 'none';
     if (this.partyFoot) {
       const readyCount = all.filter((m) => m.ready).length;
@@ -213,11 +389,13 @@ export class Lobby {
         ? `${all.length} HUNTER${all.length === 1 ? '' : 'S'} · ${readyCount} READY · YOU LEAD THE HUNT`
         : `${all.length} HUNTER${all.length === 1 ? '' : 'S'} · ${readyCount} READY · WAITING FOR THE LEADER`;
     }
+    this.syncPreview();
   }
 
   private begin(net: NetRoom | null): void {
     if (this.started) return;
     this.started = true;
+    this.preview.dispose();
     this.root.remove();
     this.onStart({ net, self: this.profile() });
   }

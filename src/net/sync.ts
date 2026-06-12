@@ -1,17 +1,22 @@
-// Animal state sync (P3, host-authoritative). HostSync streams herd (+future
-// fauna) AnimalWire snapshots at 10Hz over the existing snapshot channel;
-// GuestSync buffers + interpolates them into the local herd via
-// herd.applyWire. Guests report spear hits over the 'hit' channel; the host
-// applies damage and the result flows back via snapshot hp + kill events.
+// Animal state sync (P3, host-authoritative). HostSync streams herd + fauna
+// AnimalWire snapshots at 10Hz over the existing snapshot channel; GuestSync
+// buffers + interpolates them into the local herd/fauna via applyWire.
+// Guests report weapon hits over the 'hit' channel; the host applies damage
+// and the result flows back via snapshot hp + kill events.
 // players[] stays empty for now — the interim 10Hz pstate mesh owns players.
 
 import { lerpYaw, type NetRoom } from './room';
 import type { MammothHerd } from '../entities/herd';
-import type { AnimalWire, GameEvent } from './protocol';
+import type { Fauna } from '../entities/fauna';
+import type { AnimalKind, AnimalWire, GameEvent } from './protocol';
 
 const SNAP_INTERVAL = 0.1; // 10Hz animal snapshots
 const INTERP_DELAY = 0.12; // render this far behind the newest snapshot
 const KEEP_SECONDS = 2;
+const MAX_HIT_DMG = 30; // host cap on guest-claimed damage (deer head spear = 30)
+
+/** Fauna ids ride snapshots offset by +1000 so they never collide with herd indices. */
+export const FAUNA_ID_OFFSET = 1000;
 
 export const damageFor = (zone: 'head' | 'body'): number => (zone === 'head' ? 20 : 10);
 
@@ -62,9 +67,9 @@ const toSample = (w: AnimalWire): SampledWire => ({
 });
 
 /**
- * Host side: collects AnimalWire streams (herd now, fauna later via
- * addSource — ids across streams must not collide; offset fauna ids by 1000),
- * drains herd events, validates guest hit claims, broadcasts snapshots.
+ * Host side: collects AnimalWire streams (herd + fauna, fauna ids offset by
+ * FAUNA_ID_OFFSET), drains herd/fauna events, validates guest hit claims,
+ * broadcasts snapshots.
  */
 export class HostSync {
   /** Mirrored locally too, so the host HUD sees the same events guests do. */
@@ -72,33 +77,57 @@ export class HostSync {
 
   private readonly sources: Array<() => AnimalWire[]>;
   private pending: GameEvent[] = [];
+  /** Keys: mammoth = member index; fauna = FAUNA_ID_OFFSET + global id. */
   private readonly lastAttacker = new Map<number, string>();
   private simT = 0;
   private accum = 0;
 
-  constructor(private readonly net: NetRoom, private readonly herd: MammothHerd) {
+  constructor(
+    private readonly net: NetRoom,
+    private readonly herd: MammothHerd,
+    private readonly fauna: Fauna | null = null,
+  ) {
     this.sources = [() => herd.state()];
     herd.onEvent((e) => {
       const ge: GameEvent = e.type === 'kill'
         ? { type: 'kill', animalId: e.memberIndex, byPlayer: this.lastAttacker.get(e.memberIndex) ?? '' }
         : { type: e.type, memberIndex: e.memberIndex, x: e.x, z: e.z };
-      this.pending.push(ge);
-      this.onEvent?.(ge);
+      this.push(ge);
     });
+    if (fauna) {
+      this.sources.push(() => fauna.state().map(offsetWire));
+      fauna.onEvent((e) => this.push(
+        e.type === 'bite'
+          ? { type: 'bite', targetId: e.targetId, dmg: e.dmg, x: e.x, z: e.z }
+          : e.type === 'kill'
+            ? { type: 'faunakill', animalId: e.id, kind: e.kind, x: e.x, z: e.z,
+                byPlayer: this.lastAttacker.get(FAUNA_ID_OFFSET + e.id) ?? '' }
+            : { type: 'deerkill', x: e.x, z: e.z },
+      ));
+    }
     net.onHit((hit, from) => {
-      if (hit.kind !== 'mammoth') return; // fauna routing comes with fauna
-      if (this.herd.isDead(hit.animalId)) return; // loose validation: alive only (party play)
-      this.lastAttacker.set(hit.animalId, from);
-      const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), 30); // cap vs cheaters
-      this.herd.takeDamage(hit.animalId, dmg, { x: hit.dirX, z: hit.dirZ });
+      const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), MAX_HIT_DMG);
+      const dir = { x: hit.dirX, z: hit.dirZ };
+      if (hit.kind === 'mammoth') {
+        if (this.herd.isDead(hit.animalId)) return; // loose validation: alive only (party play)
+        this.lastAttacker.set(hit.animalId, from);
+        this.herd.takeDamage(hit.animalId, dmg, dir);
+      } else { // deer / wolf — fauna global id rides HitMsg un-offset
+        if (!this.fauna || this.fauna.isDead(hit.animalId)) return;
+        this.lastAttacker.set(FAUNA_ID_OFFSET + hit.animalId, from);
+        this.fauna.takeDamage(hit.animalId, dmg, dir, hit.kind);
+      }
     });
   }
 
-  /** Extra AnimalWire stream (e.g. fauna.state()), concatenated into snapshots. */
+  /** Extra AnimalWire stream, concatenated into snapshots (ids must not collide). */
   addSource(fn: () => AnimalWire[]): void { this.sources.push(fn); }
 
-  /** Call before herd.takeDamage on the host's own hits so kills attribute correctly. */
-  noteLocalHit(animalId: number): void { this.lastAttacker.set(animalId, this.net.selfId); }
+  /** Call before takeDamage on the host's own hits so kills attribute correctly. */
+  noteLocalHit(animalId: number, kind: AnimalKind = 'mammoth'): void {
+    const key = kind === 'mammoth' ? animalId : FAUNA_ID_OFFSET + animalId;
+    this.lastAttacker.set(key, this.net.selfId);
+  }
 
   update(dt: number): void {
     this.simT += dt;
@@ -110,12 +139,17 @@ export class HostSync {
     this.net.sendSnapshot({ t: this.simT, players: [], animals, events: this.pending });
     this.pending = [];
   }
+
+  private push(ge: GameEvent): void {
+    this.pending.push(ge);
+    this.onEvent?.(ge);
+  }
 }
 
 /**
  * Guest side: receives snapshots, interpolates each animal 120ms in the past,
- * drives the local herd visuals via herd.applyWire, surfaces events for HUD
- * toasts, and reports local spear hits to the host.
+ * drives the local herd/fauna visuals via applyWire, surfaces events for HUD
+ * toasts, and reports local weapon hits to the host.
  */
 export class GuestSync {
   onEvent: ((e: GameEvent) => void) | null = null;
@@ -127,7 +161,11 @@ export class GuestSync {
   private haveSnap = false;
   private sender = '';
 
-  constructor(private readonly net: NetRoom, private readonly herd: MammothHerd) {
+  constructor(
+    private readonly net: NetRoom,
+    private readonly herd: MammothHerd,
+    private readonly fauna: Fauna | null = null,
+  ) {
     net.onSnapshot((snap, from) => {
       if (from !== this.sender) { // host migrated: new sim clock starts near 0
         this.sender = from;
@@ -149,9 +187,12 @@ export class GuestSync {
     });
   }
 
-  /** Local spear hit → host. Authoritative damage returns via snapshot hp. */
-  reportHit(animalId: number, zone: 'head' | 'body', dir: { x: number; z: number }, dmg?: number): void {
-    this.net.sendHit({ animalId, zone, kind: 'mammoth', dirX: dir.x, dirZ: dir.z, dmg });
+  /** Local weapon hit → host. animalId = member index (mammoth) or fauna GLOBAL id. */
+  reportHit(
+    animalId: number, zone: 'head' | 'body', dir: { x: number; z: number },
+    dmg?: number, kind: AnimalKind = 'mammoth',
+  ): void {
+    this.net.sendHit({ animalId, zone, kind, dirX: dir.x, dirZ: dir.z, dmg });
   }
 
   update(dt: number, time: number): void {
@@ -160,35 +201,44 @@ export class GuestSync {
     const renderT = this.lastSnapT + this.sinceSnap;
     for (const buf of this.buffers.values()) {
       const s = buf.sample(renderT);
-      if (s && s.kindIdx === 0) { // mammoth — fauna gets its own applier later
+      if (!s) continue;
+      if (s.kindIdx === 0) { // mammoth
         this.herd.applyWire(s.id, s.x, s.z, s.yaw, s.speed01, s.hp, dt, time);
+      } else { // deer / wolf — un-offset back to the fauna global id
+        this.fauna?.applyWire(s.id - FAUNA_ID_OFFSET, s.x, s.z, s.yaw, s.speed01, s.hp, dt, time);
       }
     }
   }
 
-  /** Stamp the newest known wire state into the herd (host-migration handoff). */
+  /** Stamp the newest known wire state into herd + fauna (host-migration handoff). */
   applyFinal(): void {
     for (const w of this.latest.values()) {
       if (w[1] === 0) this.herd.applyWire(w[0], w[2], w[3], w[4], w[5], w[6], 0, 0);
+      else this.fauna?.applyWire(w[0] - FAUNA_ID_OFFSET, w[2], w[3], w[4], w[5], w[6], 0, 0);
     }
   }
 }
 
+const offsetWire = (w: AnimalWire): AnimalWire =>
+  [w[0] + FAUNA_ID_OFFSET, w[1], w[2], w[3], w[4], w[5], w[6]];
+
 export type SyncPair = { host: HostSync | null; guest: GuestSync | null };
 
 /** Exactly one side is non-null, based on net.isHost at call time. */
-export const createSync = (net: NetRoom, herd: MammothHerd): SyncPair =>
+export const createSync = (net: NetRoom, herd: MammothHerd, fauna: Fauna | null = null): SyncPair =>
   net.isHost
-    ? { host: new HostSync(net, herd), guest: null }
-    : { host: null, guest: new GuestSync(net, herd) };
+    ? { host: new HostSync(net, herd, fauna), guest: null }
+    : { host: null, guest: new GuestSync(net, herd, fauna) };
 
 /**
  * Mid-game host migration: the elected guest stamps the last snapshot state
- * into its herd, then starts simulating + broadcasting. Limitation (by
- * design): behavior modes reset to GRAZE — only DEAD survives, via hp<=0.
+ * into its herd/fauna, then starts simulating + broadcasting. Limitation (by
+ * design): behavior modes reset to GRAZE/ROAM — only DEAD survives, via hp<=0.
  * Positions/yaw/hp carry over, so the handoff is a brief calm, not a reset.
  */
-export const promoteToHost = (net: NetRoom, herd: MammothHerd, guest: GuestSync): HostSync => {
+export const promoteToHost = (
+  net: NetRoom, herd: MammothHerd, guest: GuestSync, fauna: Fauna | null = null,
+): HostSync => {
   guest.applyFinal();
-  return new HostSync(net, herd); // re-binds herd.onEvent + net.onHit to the new host
+  return new HostSync(net, herd, fauna); // re-binds herd/fauna events + net.onHit to the new host
 };

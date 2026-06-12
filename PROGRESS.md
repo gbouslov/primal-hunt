@@ -1,7 +1,29 @@
 # PROGRESS — read me first every iteration
 
-**Current phase:** P1 tuning + P2/P3/P4 building in parallel
-**Last update:** 2026-06-11 ~19:45 (iteration 3)
+**Current phase:** quality quadruple-down + evolution mode fan-out
+**Last update:** 2026-06-11 ~20:50
+
+## Scope round 3 (user, 2026-06-11 night) — QUALITY QUADRUPLE-DOWN + EVOLUTION MODE
+- Graphics "unacceptable": env-terrain agent (browser-iterating: ground micro-relief,
+  frozen river/ice, debris/bones/logs, camp vignette; height() FROZEN) + env-atmosphere
+  agent (clouds, god rays, snowfall, PMREM env lighting). After both land: spawn a
+  quality-verifier with browser for combined tuning to the "8k" bar.
+- Avatars "blocky": avatar-pipeline (RPM realistic humans) is THE fix — in flight.
+  caveman procedural DONE (verified, ≤3.5k tris, silhouettes pass) but FALLBACK-ONLY.
+- UX: ux-guide agent (objective card, first-time tips, H controls overlay + legend).
+- EVOLUTION MODE (canon: EVOLUTION-MODE.md): 11-rung hominin gun-game. Agents in
+  flight: bots, evo-weapons (club/melee/bow + configure()), evo-mode (ladder FSM +
+  evo HUD). species-morph agent QUEUED — dispatch when avatar-pipeline lands.
+- Lobby-v2 DONE (verified, verification/p5/lobby2-*.png, Session now carries
+  appearance+loadout — bootGame ripple documented in INTEGRATION-lobby2.md).
+- integrator-2 DONE (uncommitted): fauna fully wired — world-loop update, combined
+  hit-test (targetId `mammoth-N`/`deer-G`/`wolf-G`), DAMAGE per projectile×animal
+  (deer 30/12, wolf 25/10 spear; mammoth unchanged), net sync (fauna wire ids +1000,
+  guest fauna.applyWire, deer/wolf HitMsg routing), bite/faunakill/deerkill events,
+  fauna butcher yields (deer +3×2, wolf +1×1). tsc + build clean. Gaps (incl. missing
+  wolf-growl audio) in INTEGRATION-DONE.md "fauna wiring pass". NOT browser-verified.
+- 8 agents running: avatar-pipeline, integrator-2, env-terrain, env-atmosphere,
+  ux-guide, bots, evo-weapons, evo-mode.
 
 ## State
 - DONE+committed (86abcc4): P0 world, postfx (N8AO/SMAA/bloom/ACES), PBR terrain
@@ -60,6 +82,14 @@
 - 2026-06-11 — full stack untuned — verification/p1/full-stack-spawn.png, 120fps,
   defects listed above
 - 2026-06-11 — lobby UI — verification/p5/lobby.png (species cards, party buttons render)
+- 2026-06-11 — lobby v2 DONE — customization (gender/skin/hair/warpaint/weapon,
+  localStorage `ph-look-v1`), live 3D preview (src/ui/char-preview.ts: real Caveman on
+  firelit dais, party lineup + HTML name labels, full dispose on start), appearance+
+  loadout over the wire (protocol.ts: CavemanAppearance/WeaponKind, optional on
+  PlayerProfile). Avatar source swappable: realistic-avatar (dyn probe) → Caveman
+  (static) → mannequin. tsc clean; flow browser-verified title→customize→party→begin:
+  verification/p5/lobby2-title.png + lobby2-party.png. main.ts ripple (bootGame self,
+  hello member, RemoteAvatar appearance) documented in INTEGRATION-lobby2.md.
 - 2026-06-11 — animal net-sync built — src/net/sync.ts (HostSync/GuestSync/WireBuffer),
   `hit` channel + HitMsg in room/protocol, herd.applyWire ("guest-mode net apply"),
   exact main.ts wiring in INTEGRATION-SYNC.md. tsc clean. main.ts wiring NOT yet
