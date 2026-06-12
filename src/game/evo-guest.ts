@@ -72,6 +72,7 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
   let myRung: Rung = 1;
   let myHp = maxHpAt(1);
   let selfDead = false;
+  let revengeTargetId: string | null = null;
   const dirTmp = new THREE.Vector3();
   const pvp = new PvPHitTest();
 
@@ -194,10 +195,15 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
     } else if (e.type === 'pvpkill') {
       if (e.victimId === self.id) {
         selfDead = true; myHp = 0;
+        revengeTargetId = e.killerId;
         hud.setDeathVisible(true, 'THE LADDER RECLAIMS YOU — RESPAWNING…');
       }
       if (e.killerId === self.id) {
         hud.addKill(`YOU FELLED ${nameOf(e.victimId).toUpperCase()}`);
+        if (e.victimId === revengeTargetId) {
+          revengeTargetId = null;
+          evoHud.showRevenge(nameOf(e.victimId));
+        }
         audio.play('boneCrunch');
       } else hud.addKill(`${nameOf(e.victimId).toUpperCase()} FELL`);
     } else if (e.type === 'evowin') {

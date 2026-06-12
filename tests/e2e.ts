@@ -408,6 +408,24 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
   record('evolution-kill-progress',
     killProgressOk ? 'PASS' : 'FAIL',
     `first=${killProgress.first.kicker} ${killProgress.first.title} rungKills=${killProgress.first.standing?.rungKills ?? 'n/a'}; second=${killProgress.second.kicker} ${killProgress.second.title} rung=${killProgress.second.standing?.rung ?? 'n/a'}`);
+  const revenge = await page.evaluate(async () => {
+    const ph = (window as any).__ph;
+    ph.evo?.update?.(999); // clear evolve invulnerability before forcing a death.
+    const death = ph.evoDebug?.localDeathBy?.();
+    await new Promise((r) => requestAnimationFrame(r));
+    if (!death?.killer) return { death, kicker: '', title: '' };
+    ph.evoDebug?.localKill?.(death.killer);
+    await new Promise((r) => requestAnimationFrame(r));
+    return {
+      death,
+      kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
+      title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+    };
+  });
+  record('evolution-revenge',
+    revenge.death?.killer && revenge.kicker === 'REVENGE' && revenge.title === String(revenge.death.name ?? '').toUpperCase()
+      ? 'PASS' : 'FAIL',
+    `killer=${revenge.death?.name ?? 'n/a'} target=${revenge.death?.revengeTarget ?? 'n/a'} banner=${revenge.kicker} ${revenge.title}`);
   await page.close();
 }
 

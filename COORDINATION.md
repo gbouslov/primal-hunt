@@ -905,3 +905,13 @@ feedback into prioritized fixes within one iteration of receiving it.
   progress feedback hides the evolution moment.
 - Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 18/18; `npx
   vite build` PASS with the existing large-chunk advisory.
+
+## C-LANDED Evolution revenge pop (Codex, 2026-06-12)
+- Evolution now remembers the rival who killed you and fires a centered `REVENGE`
+  banner if you kill that same player/bot back; the target clears on revenge.
+- Host/solo and guest paths both use existing `pvpkill`/local kill flow, so no
+  protocol change was needed. The e2e debug wrapper can force local death/kill
+  through the real wiring path for deterministic coverage.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 19/19 including
+  `evolution-revenge`; `npx vite build` PASS with the existing large-chunk
+  advisory.

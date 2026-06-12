@@ -141,6 +141,7 @@ export function startEvolution(c: EvoBootCtx): void {
   let myRung: Rung = 1;
   let myHp = maxHpAt(1);
   let selfDead = false;
+  let revengeTargetId: string | null = null;
   const formant = (r: Rung): number => (r - 1) / (RUNG_COUNT - 1);
   const pvp = new PvPHitTest();
   const dirTmp = new THREE.Vector3();
@@ -187,11 +188,16 @@ export function startEvolution(c: EvoBootCtx): void {
   // Register a kill in EvolutionMode AND mirror a pvpkill to guests (kill feed).
   const registerKill = (killerId: string, victimId: string, melee: boolean): void => {
     const beforeRung = evo.rungOf(killerId);
+    const revenge = killerId === self.id && victimId === revengeTargetId;
     host?.broadcastEvent({ type: 'pvpkill', killerId, victimId, melee });
     evo.registerKill(killerId, victimId, melee);
+    if (revenge) revengeTargetId = null;
     if (killerId === self.id && evo.rungOf(killerId) === beforeRung) {
       const mine = evo.standings().find((st) => st.id === self.id);
-      if (mine && (mine.rungKills ?? 0) > 0) evoHud.showKillProgress(mine.rungKills ?? 0, KILLS_PER_RUNG);
+      if (revenge) evoHud.showRevenge(nameOf(victimId));
+      else if (mine && (mine.rungKills ?? 0) > 0) evoHud.showKillProgress(mine.rungKills ?? 0, KILLS_PER_RUNG);
+    } else if (revenge) {
+      hud.toast(`REVENGE: ${nameOf(victimId).toUpperCase()}`, 2600);
     }
   };
 
@@ -228,7 +234,11 @@ export function startEvolution(c: EvoBootCtx): void {
     selfDead = true;
     hud.setDeathVisible(true, 'THE LADDER RECLAIMS YOU — RESPAWNING…');
     audio.play('death');
-    if (killerId) registerKill(killerId, self.id, melee);
+    if (killerId) {
+      revengeTargetId = killerId;
+      hud.toast(`${nameOf(killerId).toUpperCase()} IS YOUR NEMESIS`, 2600);
+      registerKill(killerId, self.id, melee);
+    }
     else evo.registerDeath(self.id);
   };
 
@@ -425,11 +435,17 @@ export function startEvolution(c: EvoBootCtx): void {
     bots: { state: () => bots.states(), profiles: () => bots.profiles() },
     localStanding: () => evo.standings().find((st) => st.id === self.id),
     evoDebug: {
-      localKill: () => {
-        const victim = evo.standings().find((st) => st.id !== self.id && st.alive)?.id;
+      localKill: (victimId?: string) => {
+        const victim = victimId ?? evo.standings().find((st) => st.id !== self.id && st.alive)?.id;
         if (!victim) return null;
         registerKill(self.id, victim, false);
         return evo.standings().find((st) => st.id === self.id) ?? null;
+      },
+      localDeathBy: (killerId?: string) => {
+        const killer = killerId ?? evo.standings().find((st) => st.id !== self.id && st.alive)?.id;
+        if (!killer) return null;
+        hurtSelf(999, killer, false);
+        return { killer, name: nameOf(killer), revengeTarget: revengeTargetId };
       },
     },
     myRung: () => myRung,

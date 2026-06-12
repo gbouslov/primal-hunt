@@ -198,6 +198,10 @@ export class EvoHUD {
       kills + 1 >= needed ? 'One more body climbs the ladder.' : 'Blood remembers. Keep climbing.', false);
   }
 
+  showRevenge(name: string): void {
+    this.showBanner('REVENGE', name.toUpperCase(), 'The ladder remembers.', false);
+  }
+
   private showBanner(kicker: string, title: string, flavor: string, down: boolean): void {
     this.bKicker.textContent = kicker;
     this.bTitle.textContent = title;
