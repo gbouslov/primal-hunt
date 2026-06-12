@@ -3,3 +3,5 @@ dist
 .vercel
 dist-e2e
 .feel-chrome-profile
+.feast-chrome-profile
+.env*.local

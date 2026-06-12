@@ -1,5 +1,25 @@
 # FACTS — verified technical facts only (with date verified)
 
+- 2026-06-11: `protocol.WeaponKind` = `spear|atlatl|sling` ONLY (3 values ride the wire;
+  guests decode `loadout` against this). The full WeaponSystem WeaponKind (11 weapons) is
+  weapon-meshes.ts — DO NOT conflate. Hunt's club/bow starting choice is carried in
+  `Session.startWeapon` (lobby-local, never serialized); wire `loadout` maps via lobby
+  `WIRE_LOADOUT` (club/bow → 'spear'). Widening protocol.WeaponKind breaks older-peer decode.
+- 2026-06-11: HUD auto-binds to WeaponSystem via module-global `registerWeaponHud(this)`
+  (called in HUD ctor) → next `new WeaponSystem()` picks it up in its ctor. No main.ts
+  wiring needed for the weapon name/ammo/reticle to render. Boot order (HUD before
+  WeaponSystem in main.ts) makes this work. Explicit `weapons.bindHud()` overrides.
+- 2026-06-11: hunt e2e throw test asserts `.ph-hud-pip.is-on` 3→2 — that's the LEGACY
+  session-spear pip row (driven by session.setSpears via main.ts onThrow). The new
+  per-weapon ammo is a SEPARATE `.ph-hud-apip` element. Keep both — never merge, or the
+  throw test breaks.
+- 2026-06-11: weapons with windupS>0 (atlatl 0.5, sling 0.8, kylie 0.2, woodSpear 0.3,
+  bow draw 0.3min) require LMB held PAST windupS before release to THROW — releasing early
+  is a cancel/jab (correct behavior). e2e/verify harnesses must hold long enough per weapon.
+- 2026-06-11: src/world/blood.ts ships a broken terrain-instance shader (`uCam`/`vCamDist`
+  undeclared identifier, VERTEX compile fail) — concurrent-agent WIP, intermittently
+  prevents solo-world boot in e2e (detached-frame / __ph-not-present flake). NOT an arsenal
+  bug; retry e2e 2-3× for a clean run.
 - 2026-06-11: Grok/xAI API for x-research is out of credits — use WebSearch fallback.
 - 2026-06-11: Deploy target is Vercel **BSLV personal team** (same as loopcraft), NEVER
   Chessvia or EmbedmyGPT teams.
@@ -66,5 +86,37 @@
 - 2026-06-11: tests/feel.ts imports raw /src ESM via `vite` DEV (not preview) so asserts
   hit shipped code; owns port 5379 + .feel-chrome-profile. three imported in-page from
   node_modules/three/build/three.module.js. 8/8 green; e2e.ts still 8/8 after feel pass.
+- 2026-06-11: mammoth "invisible at 170m" root cause = mid-brown coat (#5a3a22 family)
+  matched the cool fog-grey VALUE at distance, so it dissolved. Fix is TWO-part: (1) darker
+  warm-umber palette for near detail, (2) fur fragment-shader darken+desaturate+cool past
+  45m (smoothstep 45→150m, ×0.34) for the far silhouette. Shared fur materials can't be
+  tinted per-mammoth, so distance darkening is done PER-VERTEX in the shader via a `uCam`
+  uniform (one shared uniform, set by `fur.setCamera()` / `herd.setCamera()`) — works for
+  all mammoths at once since they're all ~the same distance from one camera.
+- 2026-06-11: herd `footfall` event is on `herd.onFootfall(cb)` — a SEPARATE callback from
+  `herd.onEvent`. It does NOT enter the net GameEvent stream (no wire change, no broadcast;
+  each client raises footfalls locally from animals it already renders). Verified: e2e
+  multiplayer m0-divergence stayed 0.1m after the pass. Safe pattern for future per-frame
+  cosmetic herd events: add a new dedicated callback, never extend the GameEvent union.
+- 2026-06-11: breath/dust sprites against the BRIGHT snow ground barely read with
+  NormalBlending white; they read fine in-game (darker fog field) and against the dark
+  mammoth body. The /mammoth.html demo ground was darkened to 0x6e7360 so breath vapor is
+  visible in verification screenshots (was 0xb9c2cc — too bright, washed the vapor out).
 - 2026-06-11: GameAudio is ONE master bus — setSfxVolume folds into master (no separate
   sfx node): master.gain = MASTER_VOLUME(0.8) × userMaster × userSfx.
+- 2026-06-11: STEERABLE FEAR — Threat/FaunaThreat gained optional `fear01` (0..1 scariness).
+  herd.update steers the flee vector as a fear-weighted SUM of away-vectors (animal-state.ts
+  fearVector, FEAR_RADIUS=55m) ONLY when ≥1 threat carries fear01; absent → legacy nearest-only
+  away-vector (byte-identical, e2e MP divergence 0.1m). Adding fear01 to a threat is the ONLY
+  way to activate the drive lane.
+- 2026-06-11: FROZEN LAKE trap (src/entities/ice-trap.ts) is HOST-ONLY (only the host sims the
+  herd). Mired state is NEVER on the wire — guests re-derive it in herd.applyWire from
+  speed01<0.05 && onThickIce(x,z). AnimalWire 7-tuple stays frozen. Ice events ride herd.onIce
+  (local callback, like onFootfall), NOT the net GameEvent stream — so no HerdEvent/GameEvent
+  union widening was needed. Trap zones currently mirrored as a local const in main.ts; pending
+  ask = export BASINS from water.ts (INTEGRATION-driving.md §3).
+- 2026-06-11: MIRED mammoth = 2.5× takeDamage + 50% more butcher meat (6→9). The meat bonus is
+  applied in TWO places: wiring.ts local butcher loop (solo/host) AND sync.ts yieldFor (host
+  grant for guest 'act' claims) — both read herd.wasMiredKill(i), which latches through death.
+- 2026-06-11: herd.devPlace/devFleeVector are VERIFICATION-ONLY hooks on MammothHerd (e2e drive
+  staging). Not used by gameplay. tests/verify-herd-driving.ts is the signature-mechanic verifier.

@@ -3,6 +3,72 @@
 **Current phase:** quality quadruple-down + evolution mode fan-out + GAME FEEL pass
 **Last update:** 2026-06-11 ~22:30
 
+## ⚠️ TWO-CHAT COORDINATION ACTIVE (2026-06-11 ~22:45)
+Two /loop sessions run in parallel. **Read COORDINATION.md before any work.**
+Chat A (bc8a2623) = builder, owns all src/. Chat B (60101773) = verifier+deploy+
+creative director, owns verification/loop2/ + Vercel deploys, touches no src/.
+
+## FULL HUNT ARSENAL pass (2026-06-11 night, arsenal builder) — DONE (uncommitted, LIVE)
+- Hunt was 3 weapons in the lobby; WeaponSystem already had 9. Now THE HUNT exposes
+  **8 switchable weapons** (Digit1-8 + mousewheel): spear, atlatl, sling, club, rock,
+  kylie (throwingStick), woodenSpear, **bow** (builder judgment: bow FP read is the
+  strongest of all — shipped). SLOTS in weapon-meshes.ts widened 4→8; switching is
+  <0.3s with a centred weapon-name flash + mousewheel cycle (cycleSlot, 40px/notch).
+- HUD (playtest #5): persistent faint dot reticle when locked → tighter reticle on aim
+  → gold draw-ring on bow draw → red empty-warn. NEW equipped-weapon name + truthful
+  ammo (pips / ∞ / MELEE) bottom-right. All additive to .ph-hud-cross — hitmarker
+  states untouched. HUD **auto-binds** to WeaponSystem via registerWeaponHud (zero
+  main.ts wiring needed); legacy .ph-hud-pip session-spear path UNTOUCHED so the throw
+  e2e (3→2) stays green (new ammo is a separate .ph-hud-apip element).
+- Lobby weapon row: 5 iconic starting cards (spear/atlatl/sling/CLUB/BOW) same card
+  style + two-word flavor; "ALL WEAPONS SWITCHABLE IN-GAME — 1-7 / WHEEL" hint. club/bow
+  start rides Session.startWeapon (lobby-local, full WeaponKind); wire `loadout` stays
+  protocol-safe (spear/atlatl/sling) via WIRE_LOADOUT map — protocol.ts UNTOUCHED.
+- Verified: tests/verify-hunt-arsenal.ts **40/40** (equip + HUD name/ammo truth +
+  reticle states + ammo-pip drop, all 8 weapons, real boot), tests/e2e.ts **8/8**
+  (throw 3→2 preserved). tsc owned-files + tests CLEAN, vite build CLEAN. Evidence:
+  verification/hunt-arsenal/ (CONTACT-SHEET.png 8-up + per-weapon 3 frames + bow draw).
+- ASKS in INTEGRATION-arsenal.md: (1) main.ts 1-line `configure({current: self.startWeapon})`
+  to honor club/bow start (else they're key-reachable but not spawn-equipped);
+  (2) main.ts onHitAny wiring if kylie/woodSpear/bow should DAMAGE animals in hunt
+  (today they fire only onHitAny, not legacy onHit → no hunt damage yet — spear/atlatl/
+  sling/rock remain the killers); (3) fp-rig atlatl carry-pose tweak (mesh is distinct,
+  carry pose overlaps spear); (4) Tier-2 bolas+torch full next-wave spec (deferred,
+  needs animal-owner slow()/repel() hooks).
+
+
+## MAMMOTH PRESENCE pass (2026-06-11 night, creature-designer) — DONE (uncommitted)
+- Fixed "invisible at 170m": fur palette = warm dark-umber (near detail) + NEW fragment
+  shader silhouette darkening past 45m (far = near-black cool mass on snow). Split jobs:
+  palette=close, shader=far. New `fur.setCamera()` (uCam uniform) + `herd.setCamera()`.
+- Weight in motion: 4-beat lateral-sequence walk (LH→LF→RH→RF), body roll/pitch per step,
+  head sway LEADS + trunk momentum LAGS, idle ear flaps, tail. Slow cadence (0.42-1.04Hz).
+- NEW src/entities/mammoth-gait.ts: FootfallPuffs (snow/dust per foot-plant, pooled) +
+  BreathVapor (trunk-tip vapor jets, faster when winded, own whiter texture, depthTest off).
+- NEW `footfall` herd event on a SEPARATE callback (`herd.onFootfall`) — NEVER touches the
+  net GameEvent stream. {memberIndex,x,z,heavy}. Orchestrator wires audio stomp + cam shake;
+  local puff already done by me. Range-culled to ~60m of camera.
+- States (visual layer, reads existing FSM mode): wounded=right-side limp + dark matted
+  flank patch; charge=head low/tusks forward/hunched/dust; alert=ears up + head turn to threat.
+- Verified: tests/verify-mammoth-demo.ts (controlled poses) + verify-mammoth-presence.ts
+  (in-game, 639 footfall events fired, 163 heavy). `bun tests/e2e.ts` = 8/8 GREEN (animals
+  7/≥6, MP m0-divergence 0.1m = WIRE INTACT, evo-party 11). tsc clean for my files. 87-120 fps.
+  Evidence: verification/mammoth-presence/*.png. Wiring asks: INTEGRATION-presence.md
+  (footfall contract + herd.setCamera one-liner + cam-shake ask). NOT yet wired into main.ts.
+
+## GRASS-WIND pass (2026-06-11 night, grass-ground agent) — DONE (uncommitted)
+- Owned files only: grass.ts (WIND_STRENGTH 0.45→1.0, fade 50/65→44/60) +
+  grass-shader.ts rewrite (two-speed traveling gust waves, multi-freq sway,
+  makeColorPatchTexture 5-20m straw/sage/frost patches, frost tips pow(vT,4)*0.45,
+  near-camera 30% shorter <9m, dissolve scales height+width — no spiky horizon).
+- VERIFIED on static build :5386 (vite preview — vite dev HMR from concurrent
+  agents kills mid-shot, use preview): 100-120 fps, tsc + build clean, wind
+  QUANTIFIED via pixel diff: 33.1% of grass-region pixels changed across 2s
+  (mean RGB delta 41.4) — static field would be ~0%. Evidence:
+  verification/grass-wind/{before,after}/ + QUALITY-REPORT.md "grass-wind pass".
+- Known non-mine boot flake: fp-rig.ts buildArm crash (arm.wristWrapPos undefined)
+  intermittently kills bootGame; mammoth-fur.ts uCam shader error logs at boot.
+
 ## GAME FEEL pass (2026-06-11 night, feel-engineer) — DONE (uncommitted, NOT wired)
 - New: src/core/feel.ts (FeelManager: hitstop 50/70/90ms + kill slow-mo 0.35x/110ms
   via global dt-scale; camera impulse recoil/swing-roll/damage-tilt; hitmarker +
@@ -151,6 +217,27 @@
 4. Then P6 game loop (hunger/score/rounds — new builder agent), P3 player damage/death,
    deer+wolf, P7 audio+polish, P8 verifier fleet + Vercel BSLV deploy.
 
+## WORLD STORIES DONE (2026-06-11, world-stories agent) — uncommitted, additive
+Three emergent moments built into the fauna/sky layer (GAME-DESIGN §3). All additive,
+tsc clean (0 project errors), build clean, e2e 8/8 (animals green deer=9/wolves=4), 120fps.
+- WOLVES STEAL THE KILL (fauna.ts + wolf.ts): pack converges on any carcass within
+  120m (player's kill OR their own), rings it, darts in, tears a red meat chunk
+  (makeMeatChunk prop in the jaws), drags it to the den. DEFENDED carcass (player <10m
+  + facing) → hesitate at 11m bristle ring + retreat-circle. NEW FaunaEvent 'meatSteal'
+  {wolfId,carcass,x,z} — carcass = orchestrator butcher key. STEAL/CARRY wolf modes.
+- RAVENS (NEW scavengers.ts): 5 instanced low-poly Vs (~1 draw call) wheel over the
+  nearest carcass else the densest live herd within 400m. Bank/flap, onCaw hook (60m).
+  SELF-REGISTERED from Fauna (fauna.scavengers) — zero main.ts wiring. Guest = host-only.
+- AURORA (sky.ts additive): teal-green curtain + magenta fringe, additive-blended low
+  intensity (0.58) so it reads at the dim horizon, never fights the day sun. RARE EVENT
+  (enableAurora seeded ~5%/round or force=true), quality-gated. Grading agent's
+  sun/fog/PMREM untouched.
+- INTEGRATION-stories.md: event contracts (meatSteal mis-route fix needed in wiring.ts
+  ternary + sync.ts + protocol.ts GameEvent), aurora main.ts 2-line hook, caw audio ask.
+- Evidence: verification/world-stories/{wolves-converge,meat-drag,ravens,aurora}.png
+  (all read instantly). Harness: bun tests/stories-verify.ts (:5396, stories.html).
+- Note: fauna.ts 363 / wolf.ts 369 now over 300-line guideline (were 288/289).
+
 ## Evidence log
 - 2026-06-11 — evo-weapons DONE (uncommitted) — full evolution arsenal in WeaponSystem:
   sharpStone/club/throwingStick(curving kylie)/woodenSpear+jab/heavySpear+jab/
@@ -270,3 +357,26 @@ Wiring map: INTEGRATION-AUDIOPOLISH.md. tsc: 0 errors in audio files (pre-existi
 main.ts/net-sync.ts errors are other owners'). Ear-verification still pending (no
 audio out for agents). audio.ts 343 / audio-synth.ts 321 lines — over the 300 budget;
 next refactor: split SOUNDS table into audio-defs.ts.
+
+## herd-driving (2026-06-11, signature-mechanic) — DONE (uncommitted)
+THE SIGNATURE MECHANIC (GAME-DESIGN §2): drive the herd. Two systems.
+1. STEERABLE FEAR — fleeing mammoths run a fear-weighted SUM of away-vectors from all
+   nearby threats, weighted by per-threat fear01 (torch 1.0 / sprint 0.6 / walk 0.3 /
+   crouch 0.1). Two angles = a controllable drive lane. Default-equivalence: no fear01
+   present → legacy nearest-only away-vector (byte-identical). FaunaThreat.fear01 added.
+2. FROZEN LAKE (NEW src/entities/ice-trap.ts) — drive a MAMMOTH (mass gate) onto thick
+   ice → staged crack (creak ~0s + decal, crack ~1.5s, BREAKTHROUGH ~3.5s) → MIRED:
+   chest-deep, stationary, thrashing, 2.5× damage, +50% mired-kill meat. Struggles out
+   ~20s if not killed. Human never breaks ice. Events on a LOCAL channel (herd.onIce),
+   never the net stream — wire stays the frozen 7-tuple; guests re-derive mired from
+   speed≈0 on a thick-ice zone in applyWire. Mired meat is host-authoritative (sync.yieldFor).
+Files: ice-trap.ts (NEW), animal-state.ts (fearVector + Member.mired), herd.ts (trap +
+steering + mired pin + onIce/wasMiredKill + guest derive + dev hooks), quadruped.ts
+(FaunaThreat.fear01), sync.ts (yieldFor +50%), main.ts (ICE_ZONES + scariness() + onIce
+audio), wiring.ts (+50% butcher), guide.ts (mammothMired tip).
+VERIFY: tsc clean, vite build clean, e2e 8/8 (MP m0-divergence 0.1m, 109-120fps).
+verify-herd-driving.ts → breakthrough isMired=true, mired dmg 10→25hp (2.5×), steerable
+fear WEST-threat 90° vs EAST-threat -91° = Δ179° flip. Screens: verification/herd-driving/.
+Asks in INTEGRATION-driving.md: water.ts export ICE_BASINS (Chat B); torch→fear01=1.0
+(arsenal); "DRIVE THEM TO THE ICE" proximity hint (guide owner). TRIBE-BOT PINCER = design
+only (§7, ~120-line src/game/tribe-bot.ts reusing bot-brain + snapshot players source).
