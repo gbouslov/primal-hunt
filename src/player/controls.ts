@@ -27,13 +27,13 @@ const DIP_TIME = 0.18; // s
 const HARD_LANDING = 12; // m/s -> onHardLanding fires
 const SEVERE_LANDING = 19; // m/s -> severe flag
 const STAMINA_MAX = 100;
-const SPRINT_DRAIN = 12; // stamina/s
+const SPRINT_DRAIN = 6.5; // stamina/s — ~15s full sprint (was 12 = ~8s; user playtest: chases unwinnable)
 const JUMP_COST = 8;
-const REGEN_REST = 16; // stamina/s when idle, after REST_DELAY
-const REGEN_WALK = 8; // stamina/s while walking
+const REGEN_REST = 24; // stamina/s when idle, after REST_DELAY
+const REGEN_WALK = 13; // stamina/s while walking
 const REST_DELAY = 1; // s
 const SPRINT_MIN = 10; // stamina required to *start* sprinting
-const EXHAUST_RECOVER = 20; // stamina needed to leave exhausted (forced-walk) state
+const EXHAUST_RECOVER = 14; // stamina to leave exhausted — shorter lockout
 const LOW_STAMINA = 25; // 'low' state + breathing-sway threshold
 const UPHILL_PENALTY = 0.55; // speed *= 1 - penalty*grade
 const DOWNHILL_BOOST = 0.18; // speed *= 1 + boost*grade

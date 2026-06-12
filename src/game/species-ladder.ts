@@ -66,7 +66,7 @@ export const SPECIES_LADDER: readonly SpeciesRung[] = [
     trait: 'STEALTH · SWIFT', blurb: "Lucy's kin — small, quick, alive against all odds.",
     weapon: 'rock', melee: 'none',
     heightScale: 0.62, speedScale: 1.18, hpMod: 0, armorHits: 0,
-    furCoverage: 1.0, stoop: 1.0, hitboxScale: 0.62,
+    furCoverage: 1.0, stoop: 1.0, hitboxScale: 0.82, // visual stays 0.62; PvP floor raised — 0.62 was nearly unhittable (user playtest)
     flavor: 'Small. Quick. Alive against all odds. The grass towers; a stone fits your hand.',
   },
   {

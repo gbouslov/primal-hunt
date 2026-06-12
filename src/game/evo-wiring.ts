@@ -47,7 +47,7 @@ const EVO_WEAPON: Record<EvoWeaponKind, WeaponKind> = {
   throwstick: 'throwingStick', woodspear: 'woodenSpear', stonespear: 'spear',
   heavyspear: 'heavySpear', atlatl: 'atlatl', bow: 'bow',
 };
-const ERR_MAX_RAD = 0.087; // ±5° error cone at rung 1, shrinking to 0
+const ERR_MAX_RAD = 0.035; // ±2° error cone at rung 1, shrinking to 0 (was ±5° — aimed shots missed invisibly, felt like broken physics; user playtest 2026-06-12)
 const SPEED_MUL_MIN = 0.85; // rung-1 shoulders
 const CAMP = { x: 0, z: 8 };
 const SNOWLINE_Y = 62;
