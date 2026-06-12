@@ -3,7 +3,7 @@
 //   bun tests/ship.ts --deploy   → gates, then clean-worktree build + prod deploy + live check
 // Gates (first failure stops the run):
 //   1. tsc --noEmit clean        2. vite build clean
-//   3. bun tests/e2e.ts 10/10    4. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
+//   3. bun tests/e2e.ts 11/11    4. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
 // Judgment steps (screenshot verdicts) stay human/orchestrator — this script is the
 // deterministic half of the loop's "EVERY ITERATION" checklist.
 import { spawnSync } from 'node:child_process';
@@ -13,7 +13,7 @@ const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const WORKTREE = '/tmp/ph-deploy-a';
 const PROD_ALIAS = 'https://primal-hunt-bslv.vercel.app';
 const PERF_BENCH = 'verification/loop2/perf-bench.ts';
-const E2E_EXPECTED = 10;
+const E2E_EXPECTED = 11;
 const SPAWN_P5_FLOOR = 70;
 const LOCK = '/tmp/ph-bench.lock';
 const LOCK_STALE_MS = 10 * 60_000;

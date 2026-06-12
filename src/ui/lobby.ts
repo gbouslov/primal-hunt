@@ -45,8 +45,8 @@ const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
     blurb: 'Same steppe for everyone today. Ten minutes to post the biggest saga.',
   },
   hunt: {
-    title: 'THE HUNT', tag: 'CO-OP · SURVIVAL',
-    blurb: 'Feed the tribe. Mammoths, wolves and the cold all want you dead.',
+    title: 'THE HUNT', tag: 'CO-OP · DRIVE THE HERD',
+    blurb: 'You are the steppe\'s hunter. Push mammoths onto cracking ice, butcher the kill, feed the fire.',
   },
 };
 

@@ -33,7 +33,8 @@ const AIM_TIP = 'HOLD [F] OR [RMB] TO AIM — RELEASE [LMB] TO THROW';
 const OBJECTIVE: Record<SessionMode, string> = {
   coop: 'BUILD THE FEAST — the FEAST METER (top) starts empty and only climbs. '
     + 'Hunt animals → BUTCHER carcasses [HOLD E] for MEAT → press [Q] to feed the '
-    + 'fire. Each meat earns WELL-FED. Grow the biggest feast before SUNDOWN.',
+    + 'fire. Drive mammoths onto frozen lakes for cracked-ice kills. Each meat earns '
+    + 'WELL-FED. Grow the biggest feast before SUNDOWN.',
   versus: 'FEAST RACE — your tribe against theirs. Hunt animals → BUTCHER '
     + 'carcasses [HOLD E] for MEAT → feed your fire [Q]. Biggest feast when the '
     + 'horn sounds at sundown wins.',

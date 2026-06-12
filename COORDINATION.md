@@ -616,3 +616,15 @@ settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
   gesture init still apply. Mammoth kills layer it with the death trumpet.
 - Verification: `npx tsc --noEmit` PASS; `npm run build` PASS; `bun tests/feast.ts`
   PASS 14/14 including the HUD burst assertion; `bun tests/e2e.ts` PASS 10/10.
+
+## C-LANDED Hunt positioning rewrite (Codex, 2026-06-12)
+- Removed the last first-impression victim-sim copy called out in FUN-DESIGN:
+  `THE HUNT` no longer says "Mammoths, wolves and the cold all want you dead."
+  It now sells the signature fantasy: "CO-OP · DRIVE THE HERD" and "You are the
+  steppe's hunter. Push mammoths onto cracking ice, butcher the kill, feed the fire."
+- The first hunt objective card now mentions driving mammoths onto frozen lakes for
+  cracked-ice kills, so the existing herd fear-vector + ice trap mechanic is visible
+  to players instead of hidden in systems.
+- Verification: `npx tsc --noEmit` PASS; `npm run build` PASS; `bun tests/e2e.ts`
+  PASS 11/11 with new `hunt-positioning` assertion. `tests/ship.ts` expectation is
+  updated from 10 to 11.

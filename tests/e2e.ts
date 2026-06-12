@@ -66,6 +66,22 @@ async function testBootAndSolo(browser: Browser): Promise<Page | null> {
       ? 'PASS' : 'FAIL',
     `first=${headline.firstMode} primary=${headline.primary} copy=${headline.copy}`);
 
+  const huntCopy = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.ph-card')];
+    const hunt = cards.find((c) => c.querySelector('.ph-card-title')?.textContent?.trim() === 'THE HUNT');
+    return {
+      tag: hunt?.querySelector('.ph-card-tag')?.textContent?.trim() ?? '',
+      blurb: hunt?.querySelector('.ph-card-blurb')?.textContent?.trim() ?? '',
+    };
+  });
+  const huntSellsFantasy = /DRIVE THE HERD/i.test(huntCopy.tag)
+    && /hunter/i.test(huntCopy.blurb)
+    && /cracking ice/i.test(huntCopy.blurb)
+    && /feed the fire/i.test(huntCopy.blurb)
+    && !/want you dead/i.test(huntCopy.blurb);
+  record('hunt-positioning', huntSellsFantasy ? 'PASS' : 'FAIL',
+    `tag=${huntCopy.tag} copy=${huntCopy.blurb}`);
+
   await clickButton(page, 'HUNT ALONE');
   try {
     await waitForWorld(page, 8_000);
