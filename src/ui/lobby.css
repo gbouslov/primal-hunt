@@ -445,6 +445,34 @@
   text-shadow: 0 3px 12px rgba(201, 111, 46, 0.4);
 }
 
+.ph-party-invite {
+  display: grid;
+  gap: 6px;
+  margin: -4px 0 14px;
+  padding: 9px 12px;
+  background: rgba(10, 12, 15, 0.58);
+  border: 1px solid rgba(201, 111, 46, 0.28);
+}
+
+.ph-party-link {
+  justify-self: center;
+  color: #fff1d0;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-decoration: none;
+}
+
+.ph-party-link:hover { color: #ffffff; }
+
+.ph-party-link-hint {
+  color: #9fb8c8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  overflow-wrap: anywhere;
+}
+
 .ph-roster { margin-bottom: 20px; }
 
 .ph-team-mode { font-size: 12px; letter-spacing: 0.32em; color: #7fae6b; margin-bottom: 12px; }

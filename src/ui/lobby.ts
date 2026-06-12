@@ -105,6 +105,8 @@ const LOOK_KEY = 'ph-look-v1';
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I/L/O — unambiguous on screen
 const randomCode = (): string =>
   Array.from({ length: 4 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
+const cleanPartyCode = (raw: string | null): string =>
+  (raw ?? '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K, cls?: string, text?: string,
@@ -184,6 +186,7 @@ export class Lobby {
   private gameMode: GameMode = 'evolution';
   private dailyChallenge: DailyChallengeTarget | null = null;
   private evoChallenge: EvolutionChallengeTarget | null = null;
+  private inviteCode: string | null = null;
   private hunterName = '';
   private net: NetRoom | null = null;
   private readonly members = new Map<string, LobbyMember>();
@@ -206,6 +209,7 @@ export class Lobby {
     GameAudio.get().attachGestureInit();
     this.renderTitle();
     this.syncPreview();
+    if (this.inviteCode) queueMicrotask(() => this.enterParty(this.inviteCode!));
   }
 
   // ---- look state ----
@@ -248,6 +252,9 @@ export class Lobby {
     if (this.dailyChallenge) this.gameMode = 'daily';
     this.evoChallenge = parseEvolutionChallenge(location.search);
     if (this.evoChallenge && mode === 'evolution') this.gameMode = 'evolution';
+    const params = new URLSearchParams(location.search);
+    const invite = cleanPartyCode(params.get('party') ?? params.get('join') ?? params.get('code'));
+    if (invite.length === 4) this.inviteCode = invite;
   }
 
   private saveLook(): void {
@@ -484,7 +491,9 @@ export class Lobby {
   // ---- party screen ----
 
   private enterParty(code: string): void {
-    const net = new NetRoom(code);
+    const cleanCode = cleanPartyCode(code);
+    if (cleanCode.length !== 4) { this.flash('PARTY CODE IS 4 LETTERS'); return; }
+    const net = new NetRoom(cleanCode);
     this.net = net;
     this.ready = false;
     this.members.clear();
@@ -514,10 +523,11 @@ export class Lobby {
     if (!this.net) return;
     this.main.innerHTML = '';
     const panel = el('div', 'ph-panel');
-    panel.append(el('div', 'ph-kicker', 'HUNTING PARTY · SHARE THIS CODE'));
+    panel.append(el('div', 'ph-kicker', this.inviteCode ? 'HUNTING PARTY · INVITE ACCEPTED' : 'HUNTING PARTY · SHARE THIS CODE'));
     const code = el('div', 'ph-code');
     for (const ch of this.net.code) code.append(el('span', 'ph-code-letter', ch));
     panel.append(code, el('div', 'ph-rule'));
+    panel.append(this.buildPartyInvite());
 
     this.roster = el('div', 'ph-roster');
     panel.append(this.roster);
@@ -544,6 +554,7 @@ export class Lobby {
     leave.onclick = () => {
       void this.net?.leave();
       this.net = null;
+      this.inviteCode = null;
       this.members.clear();
       this.renderTitle();
       this.syncPreview();
@@ -554,6 +565,37 @@ export class Lobby {
     panel.append(this.partyFoot);
     this.main.append(panel);
     this.renderRoster();
+  }
+
+  private partyInviteUrl(): URL {
+    const u = new URL('/', location.origin);
+    u.searchParams.set('party', this.net?.code ?? '');
+    u.searchParams.set('mode', this.gameMode);
+    return u;
+  }
+
+  private buildPartyInvite(): HTMLElement {
+    const wrap = el('div', 'ph-party-invite');
+    const url = this.partyInviteUrl();
+    const link = el('a', 'ph-party-link', 'COPY PARTY LINK');
+    link.href = url.href;
+    link.onclick = async (ev) => {
+      ev.preventDefault();
+      click();
+      try {
+        if (navigator.share) await navigator.share({
+          title: 'Join my Primal Hunt party',
+          text: `Join my Primal Hunt party: ${this.net?.code ?? ''}`,
+          url: url.href,
+        });
+        else await navigator.clipboard.writeText(url.href);
+        this.flash('PARTY LINK COPIED');
+      } catch {
+        this.flash(url.href);
+      }
+    };
+    wrap.append(link, el('div', 'ph-party-link-hint', url.href.replace(location.origin, '')));
+    return wrap;
   }
 
   private renderRoster(): void {

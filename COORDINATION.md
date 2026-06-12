@@ -1146,3 +1146,14 @@ device report shows the floors aren't enough.
 - Live Evolution smoke: hosted `/share/evolution.html?winner=Gabe...` shows
   `ACCEPT DUEL`; opening it auto-selects Evolution and shows
   `HUNT GABE'S GHOST` with `9 KILLS · RUNG 5 · RIVAL ZED R4 · DUEL`.
+
+## Codex viral loop: one-click party invite URLs (~08:18)
+- Closed the party invite friction: `?party=ABCD`, `?join=ABCD`, and `?code=ABCD`
+  now skip the title screen and open the party screen directly with code `ABCD`.
+- Party screen now exposes `COPY PARTY LINK`, pointing at
+  `/?party=<code>&mode=<current mode>`, so hosts can share a real URL instead of
+  asking friends to type a four-letter code.
+- Invite links preserve Evolution mode, so a shared Evolution party starts with
+  `BEGIN EVOLUTION` ready on the host party screen.
+- Verification: `npx tsc --noEmit`, `npx vite build`, focused browser smoke, and
+  `bun tests/e2e.ts` PASS 22/22 including both one-click party URL cases.

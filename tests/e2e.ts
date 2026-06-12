@@ -33,8 +33,9 @@ async function main(): Promise<number> {
       for (const n of ['animals', 'tribe-mates', 'wolf-respect', 'red-deer-stampede', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
     await testEvolutionMode(browser); // 12 (cheap, before MP relay traffic)
-    await testMultiplayer(browser); // 13 — FLAKY-tolerant, 2 retries
-    await testEvolutionParty(browser); // 14 — FLAKY-tolerant (trystero relays)
+    await testOneClickPartyUrls(browser); // 13 (cheap lobby-only invite URLs)
+    await testMultiplayer(browser); // 14 — FLAKY-tolerant, 2 retries
+    await testEvolutionParty(browser); // 15 — FLAKY-tolerant (trystero relays)
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
@@ -445,6 +446,69 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
       ? 'PASS' : 'FAIL',
     `killer=${revenge.death?.name ?? 'n/a'} target=${revenge.death?.revengeTarget ?? 'n/a'} banner=${revenge.kicker} ${revenge.title}`);
   await page.close();
+}
+
+// ---- 7b: one-click party URLs (lobby-only, no relay peers required) ----
+
+async function testOneClickPartyUrls(browser: Browser): Promise<void> {
+  const cases = [
+    { name: 'one-click-party-url', url: '?party=ABCD', mode: null },
+    { name: 'one-click-join-url-evolution', url: '?mode=evolution&join=ABCD', mode: 'evolution' },
+  ];
+
+  for (const c of cases) {
+    const page = await browser.newPage();
+    const errors = collectErrors(page);
+    try {
+      await page.goto(`${URL_ROOT}${c.url}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      await page.waitForSelector('.ph-code-letter', { timeout: 8_000 }).catch(() => {});
+      const probe = await page.evaluate(() => {
+        const visible = (el: Element): boolean => {
+          const style = getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+        };
+        const strings = [...document.querySelectorAll('a, input, textarea, button, [data-invite-url]')]
+          .filter(visible)
+          .flatMap((el) => {
+            const html = el as HTMLInputElement | HTMLAnchorElement | HTMLElement;
+            return [
+              html.textContent ?? '',
+              'value' in html ? html.value : '',
+              html instanceof HTMLAnchorElement ? html.href : '',
+              html.getAttribute('data-invite-url') ?? '',
+            ];
+          })
+          .map((s) => s.trim())
+          .filter(Boolean);
+        return {
+          code: [...document.querySelectorAll('.ph-code-letter')].map((e) => e.textContent ?? '').join(''),
+          titleActions: [...document.querySelectorAll('button')]
+            .filter(visible)
+            .map((b) => b.textContent?.trim() ?? '')
+            .filter((text) => /^(HUNT ALONE|CREATE PARTY|JOIN PARTY)$/.test(text)),
+          startText: document.querySelector('.ph-start')?.textContent?.trim() ?? '',
+          invite: strings.find((s) => /[?&]party=ABCD\b/.test(s) || /\bparty=ABCD\b/.test(s)) ?? '',
+          allInviteText: strings.join(' | '),
+        };
+      });
+      const errorsClean = errors.filter((e) => !/Audio|user gesture/i.test(e));
+      const ok = probe.code === 'ABCD'
+        && probe.titleActions.length === 0
+        && /\bparty=ABCD\b/.test(probe.invite)
+        && (!c.mode || /\bmode=evolution\b/.test(probe.invite))
+        && errorsClean.length === 0;
+      record(c.name, ok ? 'PASS' : 'FAIL',
+        `code=${probe.code || 'missing'} titleActions=[${probe.titleActions.join(',')}] start="${probe.startText}" `
+        + `invite=${probe.invite || 'missing'}${c.mode ? ' mode=evolution-required' : ''}`
+        + `${errorsClean.length ? ` errors=${errorsClean.slice(0, 2).join(' | ')}` : ''}`
+        + `${!probe.invite && probe.allInviteText ? ` visible=${probe.allInviteText.slice(0, 160)}` : ''}`);
+    } catch (e) {
+      record(c.name, 'FAIL', (e as Error).message);
+    } finally {
+      await page.close().catch(() => {});
+    }
+  }
 }
 
 // ---- 6: multiplayer (trystero nostr — internet required, FLAKY-tolerant) ----
