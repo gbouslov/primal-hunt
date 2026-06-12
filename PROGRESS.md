@@ -132,3 +132,4 @@
   keys 1-4). 120 fps @1280x800, zero console errors, tsc clean (own files). Evidence:
   verification/p1/terrain2-{spawn,river,debris,camp}.png. main.ts wiring NOT applied —
   exact lines in INTEGRATION-terrain.md (integrator-owned).
+COLOR-STORY NOTE: world reads too tan/desert in bare harness — quality-verifier must grade for cold steppe palette (bluer rock, snowier ridges) with full stack integrated
