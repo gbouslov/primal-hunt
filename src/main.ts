@@ -87,6 +87,9 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
   // Herd grazes within sight of camp — players must FIND animals without a map,
   // so the first herd is visible from the spawn rise (user feedback 2026-06-11).
   const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED, spawnCenter: { x: 130, z: -100 } });
+  // First-10-seconds hook: spawn facing the herd; one distant trumpet places it (loop below).
+  player.setFacing(Math.atan2(-(130 - player.position.x), -(-100 - player.position.z)));
+  let introTrumpet = -1; // <0 waits for first pointer lock, then counts down on wall-clock dt
   const fauna = new Fauna(engine.scene, terrain);
   const sync: SyncPair = net ? createSync(net, herd, fauna) : { host: null, guest: null };
 
@@ -246,6 +249,11 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     breath.update(realDt, winded);
     if (player.groundSpeed > 7) breath.exhale(0.5); // sprint exhale (rate-limited by pool)
     if (input.locked) settings.noteLocked();
+    if (introTrumpet < 0 && input.locked) introTrumpet = 1.2;
+    else if (introTrumpet > 0) {
+      introTrumpet -= realDt;
+      if (introTrumpet <= 0) { introTrumpet = 0; audio.play('trumpet', { x: 130, z: -100 }); }
+    }
   };
 
   if (!net) {

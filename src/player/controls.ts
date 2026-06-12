@@ -133,6 +133,12 @@ export class PlayerControls {
     return this.yaw;
   }
 
+  /** One-shot spawn orientation (e.g. face the herd). Not for per-frame steering. */
+  setFacing(yaw: number, pitch = 0): void {
+    this.yaw = yaw;
+    this.pitch = pitch;
+  }
+
   get viewPitch(): number {
     return this.pitch;
   }
