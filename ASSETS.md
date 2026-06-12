@@ -125,3 +125,19 @@ All 20 texture maps confirmed `JPEG image data` via `file`; both GLBs confirmed 
 - **Animation library** (`LICENSE.md`, recorded verbatim in repo clone): free personal **and commercial** use, modification allowed, BUT (a) *only with Ready Player Me avatars* — satisfied, our bodies are genuine RPM avatars — and (b) no redistribution of the animations as a library. Shipping clips inside the game binary/page serving (use) is the standard industry reading of how every RPM web game worked; re-hosting the clip pack for other devs would violate. Risk: LOW; owner (Wolf3D OÜ → Netflix) discontinued the platform.
 - **Bodies:** RPM ToS is defunct with the service. m_a ships inside RPM's own MIT-era sample repos; m_b/f_a sit in public MIT-licensed tutorial repos (wass08). Avatars were always free for use in games built on RPM. Risk: LOW, but if Netflix ever objects, swap GLBs — the pipeline (loader/garments/anim) is body-agnostic.
 - Verdict URLs: github.com/readyplayerme/animation-library (LICENSE.md), variety.com/2025/digital/news/netflix-acquires-ready-player-me-games-avatar-creation-1236612915/ (shutdown 2026-01-31).
+
+## Photoscan world props + textures (Chat B swarm, 2026-06-11/12) — all CC0
+Models at public/assets/models/*.glb, gltfpack-simplified (-si 0.02-0.15, 4-10k tris each):
+- boulder_01 by Rob Tuytel, Poly Haven, CC0 — polyhaven.com/a/boulder_01
+- namaqualand_boulder_03 by Dimitrios Savva, Poly Haven, CC0 — polyhaven.com/a/namaqualand_boulder_03
+- stone_01 by Rob Tuytel, Poly Haven, CC0 — polyhaven.com/a/stone_01
+- rock_moss_set_01 by Christophe Seux, Poly Haven, CC0 — polyhaven.com/a/rock_moss_set_01
+- dead_tree_trunk by Christophe Seux, Poly Haven, CC0 — polyhaven.com/a/dead_tree_trunk
+- dead_tree_trunk_02 by Christophe Seux, Poly Haven, CC0 — polyhaven.com/a/dead_tree_trunk_02
+- dry_branches_medium_01 by Christophe Seux, Poly Haven, CC0 — polyhaven.com/a/dry_branches_medium_01
+Textures:
+- pine_bark (diff/nor_gl/arm 1k) by Dimitrios Savva, Poly Haven, CC0 — polyhaven.com/a/pine_bark
+- snow_02 (diff/nor_gl 2k) by Rob Tuytel, Poly Haven, CC0 — polyhaven.com/a/snow_02 (reused for lake-ice sastrugi)
+Scout manifest of vetted next-wave assets (verified URLs, licenses, sizes): see the
+swarm scout output archived in verification/loop2/ — Kenney nature kit + ambientCG
+ice/snow sets are the approved follow-ups.
