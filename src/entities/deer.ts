@@ -214,25 +214,29 @@ export class Deer implements DeathPosable {
         BEAM.map((p) => new THREE.Vector3(p.x * side, p.y, p.z)),
       ), beamRadius);
       this.shadowMesh(beamGeo, bone, this.neck);
-      // Palm frame at the swept-back beam tip. The shovel is built wide along local
-      // X and is tilted so its broad face cups UP-and-FORWARD — head-on you see the
-      // full breadth (the iconic Megaloceros read), and the blade still sweeps out
-      // and back. Local: x = blade width (outward), y = depth toward the tines.
+      // Palm frame at the swept-back beam tip.
+      // palmGeo is flat in local Z (±0.05), wide in local X (±0.50), tall in local Y (±0.40).
+      // rotation.y ≈ -π/2 maps local X → world -Z (backward): the blade's WIDTH sweeps
+      // rearward over the shoulder (shows as a broad slab from the side). The thin local Z
+      // maps → world +X (lateral outward), so from directly in front the palm is edge-on
+      // and the tines read as a crown fringe rather than flat ovals.
+      // rotation.x = 0.36 rakes the top of the blade backward (real Megaloceros silhouette).
       const palm = new THREE.Group();
-      palm.position.set(1.30 * side, 1.40, -0.42);
-      // Splay outward (z) + only a moderate back-cup (x) so the broad face presents
-      // toward a front-high viewer AND sweeps back in profile — readable from both.
-      palm.rotation.set(-0.50, -0.34 * side, 1.05 * side);
+      palm.position.set(1.32 * side, 1.40, -0.46);
+      palm.rotation.set(0.36, (-Math.PI * 0.5 + 0.22) * side, 0);
       this.neck.add(palm);
       const blade = this.shadowMesh(palmGeo, bone, palm);
-      blade.scale.set(1.18, 1.08, 1); // a touch larger for span
-      // 5 finger tines off the trailing rim of the shovel (local +y), fanning out.
+      // Wide shovel: scale X large (spans backward in world Z), Y short (shallow profile).
+      // From side: reads as a broad horizontal slab sweeping back. From front: edge sliver.
+      blade.scale.set(1.55, 0.72, 1);
+      // 5 finger tines rising from the top rim of the shovel (local y = +0.40*0.72 ≈ 0.29).
+      // Span along local X (world backward direction) from inner (forward) to outer (back).
       for (let k = 0; k < 5; k++) {
-        const u = k / 4; // 0 inner → 1 outer along the blade width
-        const finger = this.shadowMesh(fingerCurve(0.95 + u * 0.8), bone, palm);
-        finger.position.set((-0.36 + u * 0.84) * side, 0.36, -0.02); // along the far (y) rim
-        finger.rotation.z = (-0.5 + u * 0.5) * side; // splay inner→outer like fingers
-        finger.rotation.x = -0.10;
+        const u = k / 4;
+        const finger = this.shadowMesh(fingerCurve(0.85 + u * 0.65), bone, palm);
+        finger.position.set((-0.50 + u * 1.00) * side, 0.28, 0); // match narrower y scale
+        finger.rotation.z = (-0.35 + u * 0.35) * side;
+        finger.rotation.x = 0.10;
       }
       const brow = new THREE.Mesh(browGeo, bone); // brow tine forward over the eyes
       brow.position.set(0.12 * side, 0.74, 0.44);
