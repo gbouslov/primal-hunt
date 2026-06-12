@@ -343,14 +343,22 @@ export class GameAudio {
     if (!pos) return { pan: 0, gain: 1 };
     const dx = pos.x - this.listener.x;
     const dz = pos.z - this.listener.z;
+    if (!Number.isFinite(dx) || !Number.isFinite(dz)) return null;
     const d = Math.hypot(dx, dz);
-    if (d > maxDist) return null;
+    const finiteMax = Number.isFinite(maxDist);
+    if (finiteMax && d > maxDist) return null;
     const att = Math.min(1, REF_DIST / Math.max(d, 0.001));
-    const edge = Math.min(1, (maxDist - d) / (maxDist * 0.15)); // soft outer fade
+    const edge = finiteMax
+      ? Math.min(1, Math.max(0, (maxDist - d) / (maxDist * 0.15))) // soft outer fade
+      : 1;
     if (d < 1) return { pan: 0, gain: 1 };
     // listener right vector for yaw (three.js convention: yaw=0 faces -Z)
     const pan = (dx * Math.cos(this.listener.yaw) - dz * Math.sin(this.listener.yaw)) / d;
-    return { pan: Math.max(-0.85, Math.min(0.85, pan)), gain: att * edge };
+    const gain = att * edge;
+    return {
+      pan: Number.isFinite(pan) ? Math.max(-0.85, Math.min(0.85, pan)) : 0,
+      gain: Number.isFinite(gain) ? gain : 0,
+    };
   }
 
   private voice(gain: number, pan: number): AudioNode {

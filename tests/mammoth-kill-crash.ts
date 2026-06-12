@@ -1,5 +1,6 @@
 // Focused regression: killing a mammoth in the real hunt must not crash the page.
-// Exercises herd.takeDamage -> kill event -> HUD/audio/session/butcher prompt chain.
+// Exercises real pointer-lock weapon input -> projectile collision -> herd.takeDamage
+// -> kill event -> HUD/audio/session/butcher prompt chain.
 
 import type { Browser } from 'puppeteer-core';
 import {
@@ -27,23 +28,48 @@ async function main(): Promise<void> {
     await waitForWorld(page, 20_000);
     await sleep(2_500);
 
-    const killed = await page.evaluate(async () => {
+    const staged = await page.evaluate(async () => {
       const ph = (window as any).__ph;
       const p = ph.player.position;
-      const yaw = ph.player.viewYaw ?? 0;
-      const tx = p.x + Math.sin(yaw) * 13;
-      const tz = p.z + Math.cos(yaw) * 13;
+      const yaw = 0;
+      ph.player.setFacing?.(yaw, 0);
+      ph.weapons.configure?.({ current: 'spear' });
+      // Camera forward for the FP controller is (-sin(yaw), -cos(yaw)).
+      const fx = -Math.sin(yaw);
+      const fz = -Math.cos(yaw);
+      const tx = p.x + fx * 5;
+      const tz = p.z + fz * 5;
+      ph.herd.takeDamage(0, 90, { x: fx, z: fz }); // leave 10hp: one body spear is lethal.
       ph.herd.devPlace?.(0, tx, tz, yaw + Math.PI);
       await new Promise((r) => requestAnimationFrame(r));
-      const m = ph.herd.state()[0];
-      ph.herd.takeDamage(0, 9999, { x: m[2] - p.x, z: m[3] - p.z });
+      return { hp: ph.herd.state()[0]?.[6], x: tx, z: tz, weapon: ph.weapons.currentWeapon };
+    });
+
+    await page.mouse.click(640, 400);
+    const locked = await page
+      .waitForFunction(() => document.pointerLockElement !== null, { timeout: 3_000 })
+      .then(() => true).catch(() => false);
+    if (!locked) throw new Error(`pointer lock unavailable for real weapon kill path: ${JSON.stringify(staged)}`);
+
+    await page.keyboard.down('KeyF');
+    await sleep(120);
+    await page.mouse.down();
+    await sleep(80);
+    await page.mouse.up();
+    await page.keyboard.up('KeyF');
+    await sleep(1_200);
+
+    const killed = await page.evaluate(async () => {
+      const ph = (window as any).__ph;
       for (let i = 0; i < 260; i++) await new Promise((r) => requestAnimationFrame(r));
       const promptText = document.body.innerText
         .split('\n')
         .find((line) => /MAMMOTH|BUTCHER|FEAST|TRIBE|FALLS/i.test(line)) ?? '';
       return {
         isDead: ph.herd.isDead?.(0) === true,
+        hp: ph.herd.state()[0]?.[6],
         canvas: !!document.querySelector('canvas'),
+        weapon: ph.weapons.currentWeapon,
         mode: ph.mode ?? ph.session?.snapshot?.()?.mode ?? '',
         session: ph.session?.snapshot?.() ?? null,
         promptText,

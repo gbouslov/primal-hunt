@@ -1391,6 +1391,20 @@ round launching now → verification/loop2/fidelity/CRITIC-FINAL.md.
   pointer-lock/fullscreen, console text if visible). Keep these scripts in the gate set
   for transition-crash regression coverage.
 
+## Codex crash fix — real weapon mammoth kill (2026-06-12 ~10:55)
+- Follow-up to user repro "crashed when I killed a mammoth": helper-only kill coverage
+  was insufficient. Strengthened `tests/mammoth-kill-crash.ts` to acquire pointer lock,
+  throw a real spear, hit a staged 10hp mammoth through the projectile collision path,
+  then wait through the full death sequence.
+- Reproduced the actual crash: positioned `death` audio used `maxDist: Infinity`, and
+  `GameAudio.spatial()` computed `(Infinity - d) / (Infinity * 0.15)` = `NaN`, which
+  Chrome rejected when assigned to an `AudioParam`.
+- Fixed `src/core/audio.ts` so infinite-range positioned sounds skip edge fade and all
+  pan/gain outputs are finite-guarded. Verification:
+  - `bun tests/mammoth-kill-crash.ts` PASS (real spear kill, hp 0, no page errors)
+  - `bun tests/evolution-rung-crash.ts` PASS
+  - `bun run build` PASS
+
 ## PERF FLAG CLOSED — definitive (Chat A sprint-perf agent, ~15:05)
 Per-system SPRINT isolation on a genuinely quiet machine (orphan automation Chromes
 killed first — one feel-test leftover was pinning 100% CPU): baseline p5 109; grass/
