@@ -204,9 +204,15 @@ export class GrassSystem {
       const z = z0 + rng() * GRASS_TILE;
       const h = t.height(x, z);
       if (h < GRASS_H_MIN || h > GRASS_H_MAX) continue;
-      // central-difference gradient — same stencil as Terrain.slope, but keeps direction
-      const gx = (t.height(x + e, z) - t.height(x - e, z)) / (2 * e);
-      const gz = (t.height(x, z + e) - t.height(x, z - e)) / (2 * e);
+      // Forward-difference gradient reusing the center height h: 3 height() calls
+      // per attempt instead of 5. terrain.height() is the dominant cost of a retile
+      // burst (3 fbm calls each), and retiles fire on every tile crossing — i.e.
+      // most often during fast traversal (SPRINT). Forward vs central difference
+      // only diverges on terrain curvature over the 2.5m stencil (negligible on the
+      // smooth steppe); the lean it feeds is jittered ±0.22 anyway, so blades look
+      // identical at gameplay distance. Headroom insurance for slow launch-day GPUs.
+      const gx = (t.height(x + e, z) - h) / e;
+      const gz = (t.height(x, z + e) - h) / e;
       if (gx * gx + gz * gz > GRASS_SLOPE_MAX * GRASS_SLOPE_MAX) continue;
       const i = j.placed++;
       o[i * 3] = x;
