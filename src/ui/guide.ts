@@ -12,6 +12,7 @@ export type GuideOpts = { mode: SessionMode };
 
 const CARD_MS = 6000; // objective card hold before fade
 const TIP_MS = 4000; // contextual tip hold
+const FIRST_TIP_DELAY_MS = CARD_MS + 900; // let the objective card clear first
 
 // [BRACKETS] render as ember key-caps via setRich().
 const TIPS: Record<GuideEvent, string> = {
@@ -119,7 +120,7 @@ export class Guide {
     if (!document.pointerLockElement || this.unlocked) return;
     this.unlocked = true;
     this.show();
-    window.setTimeout(() => this.drainTips(), 1200);
+    window.setTimeout(() => this.drainTips(), FIRST_TIP_DELAY_MS);
   };
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.code === 'KeyH' && !e.repeat) this.toggleControls();

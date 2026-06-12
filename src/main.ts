@@ -126,10 +126,20 @@ function bootGame(
   if (sync.guest) session.setNetRole('guest');
   const hud = new HUD();
   hud.bind(session); // vitals/hunger/timer/pips/meat/death overlay auto-update
-  hud.toast(net ? `PARTY CODE: ${net.code}` : isDaily
-    ? 'DAILY HUNT — FIRST RUN COUNTS'
-    : 'FEED THE FIRE — Q BUILDS THE FEAST', 4000);
   const guide = new Guide({ mode: isDaily ? 'daily' : 'coop' }); // objective card + one-shot tips
+  const bootToast = net ? `PARTY CODE: ${net.code}` : isDaily
+    ? 'DAILY HUNT — FIRST RUN COUNTS'
+    : 'FEED THE FIRE — Q BUILDS THE FEAST';
+  const showBootToast = (): void => { hud.toast(bootToast, 4000); };
+  if (net) showBootToast(); // party code is actionable immediately
+  else {
+    const onFirstLock = (): void => {
+      if (!document.pointerLockElement) return;
+      document.removeEventListener('pointerlockchange', onFirstLock);
+      window.setTimeout(showBootToast, 7200);
+    };
+    document.addEventListener('pointerlockchange', onFirstLock);
+  }
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
   const feel = new FeelManager();

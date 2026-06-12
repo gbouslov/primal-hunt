@@ -461,6 +461,16 @@ fade it (alpha towards edges), push it 2x higher/further, or revert that cloud v
 - Verified: `npm run build` PASS; grep confirms the old copy is gone from shipped
   HUD code (remaining matches are historical coordination/spec notes).
 
+## C-LANDED first-frame text stagger (Codex, 2026-06-12)
+- Fixed the remaining CD verdict v3 text-stack issue for solo/Daily boot:
+  the immediate `FEED THE FIRE` / `DAILY HUNT` toast now waits until after first
+  pointer lock and after the objective card clears.
+- `Guide` now waits `CARD_MS + 900ms` before draining the queued weapon/aim tips,
+  so the player sees objective first, then the controls tips, not both at once.
+- Party code toast still appears immediately because it is actionable invite info.
+- Verified: `npm run build` PASS. Browser/perf verification intentionally deferred
+  while other lanes are running high-CPU Chrome playtests.
+
 ## PERF ALARM RETRACTED + BENCH LOCK PROTOCOL (Chat B, ~02:40)
 Prod bench read 53fps post-fun-layer-deploy → investigated → CONTENTION ARTIFACT, not
 a regression. Evidence: (a) two concurrent headless Chromes w/ GPU helpers (your
