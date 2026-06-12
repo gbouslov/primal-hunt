@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { Input } from '../core/input';
+import {
+  blendNums, DEFAULT_PROFILE, profileNums, type ProfileNums, type SpeciesProfile,
+} from './species-profile';
 import { Terrain, WORLD_SIZE } from '../world/terrain';
 
 // ---- movement tunables ------------------------------------------------------
@@ -44,6 +47,10 @@ const BOB_WALK = 0.05;
 const BOB_SPRINT = 0.075;
 const BREATH_SWAY = 0.018; // m camera sway at zero stamina
 const BOUND = WORLD_SIZE / 2 - 12;
+// ---- species feel (EVOLUTION-MODE.md canon) ---------------------------------
+const PROFILE_BLEND_S = 0.8; // s — evolve growth: eye/speed/stoop ease time
+const LOPE_BOB_FREQ = 0.4; // +40% bob frequency at full lope
+const LOPE_SWAY = 0.04; // m lateral camera sway at full lope
 
 export type StaminaState = 'ok' | 'low' | 'exhausted';
 
@@ -58,8 +65,14 @@ export class PlayerControls {
   onStaminaState?: (state: StaminaState) => void;
   /** Fires on landings above 12 m/s; severe above 19 m/s. Damage table is main.ts's business. */
   onHardLanding?: (impactSpeed: number, severe: boolean) => void;
+  /** Fires the frame a jump launches — wire species grunts here. */
+  onJump?: () => void;
 
   private velocity = new THREE.Vector3();
+  private prof: ProfileNums = profileNums(DEFAULT_PROFILE);
+  private profFrom: ProfileNums = profileNums(DEFAULT_PROFILE);
+  private profTo: ProfileNums = profileNums(DEFAULT_PROFILE);
+  private profBlendT = 1; // 0..1 blend progress; 1 = settled
   private yaw = Math.PI;
   private pitch = 0;
   private grounded = true;
@@ -101,12 +114,31 @@ export class PlayerControls {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
-  /** 0 or +6 — add to base FOV in main.ts (camera fov is owned there, lerp it). */
+  /** Sprint kick (0/+6) + species FOV bias — add to base FOV in main.ts (owned there, lerp it). */
   get targetFovBias(): number {
-    return this.sprinting && this.groundSpeed > 4 ? 6 : 0;
+    return (this.sprinting && this.groundSpeed > 4 ? 6 : 0) + this.prof.fov;
+  }
+
+  /**
+   * Species feel (EVOLUTION-MODE.md canon): eases eye height, speed caps, jump,
+   * bob style, stoop tilt and FOV bias toward the new profile over 0.8s — the
+   * smooth ease IS the visible evolve growth. Hunt mode never calls this, so
+   * the identity default keeps legacy behavior exactly.
+   */
+  applySpeciesProfile(p: SpeciesProfile): void {
+    this.profFrom = { ...this.prof };
+    this.profTo = profileNums(p);
+    this.profBlendT = 0;
+  }
+
+  private blendProfile(dt: number): void {
+    if (this.profBlendT >= 1) return;
+    this.profBlendT = Math.min(1, this.profBlendT + dt / PROFILE_BLEND_S);
+    blendNums(this.profFrom, this.profTo, this.profBlendT, this.prof);
   }
 
   update(dt: number): void {
+    this.blendProfile(dt);
     const [mdx, mdy] = this.input.consumeMouse();
     this.yaw -= mdx * 0.0022;
     this.pitch = THREE.MathUtils.clamp(this.pitch - mdy * 0.0022, -1.45, 1.45);
@@ -141,7 +173,8 @@ export class PlayerControls {
     if (key && !this.prevKeyC) this.crouchToggled = !this.crouchToggled;
     this.prevKeyC = key;
     this.isCrouched = this.crouchToggled || this.input.down('ControlLeft');
-    const target = this.isCrouched ? EYE_CROUCH : EYE_STAND; // stand-up always allowed
+    // stand-up always allowed; prof.eye eases over 0.8s = the visible evolve growth
+    const target = (this.isCrouched ? EYE_CROUCH : EYE_STAND) * this.prof.eye;
     this.eyeHeight += (target - this.eyeHeight) * Math.min(1, CROUCH_LERP * dt);
   }
 
@@ -153,7 +186,7 @@ export class PlayerControls {
   }
 
   private accelerate(wishX: number, wishZ: number, hasInput: boolean, dt: number): void {
-    let cap = this.isCrouched ? CROUCH_SPEED : this.sprinting ? SPRINT : WALK;
+    let cap = (this.isCrouched ? CROUCH_SPEED : this.sprinting ? SPRINT : WALK) * this.prof.speed;
     if (this.grounded && hasInput) {
       const g = this.gradeAlong(wishX, wishZ);
       cap *= g > 0 ? 1 - UPHILL_PENALTY * Math.min(g, 1) : 1 + DOWNHILL_BOOST * Math.min(-g, 1);
@@ -202,14 +235,15 @@ export class PlayerControls {
     this.prevSpace = space;
     this.jumpBufferT -= dt;
     this.coyoteT = this.grounded ? COYOTE_TIME : this.coyoteT - dt;
-    const fullyCrouched = this.eyeHeight <= FULL_CROUCH_EYE;
+    const fullyCrouched = this.eyeHeight <= FULL_CROUCH_EYE * this.prof.eye;
     if (this.jumpBufferT > 0 && this.coyoteT > 0 && !fullyCrouched && !this.sliding) {
-      this.velocity.y = JUMP;
+      this.velocity.y = JUMP * this.prof.jump;
       this.grounded = false;
       this.coyoteT = 0;
       this.jumpBufferT = 0;
       this.stamina = Math.max(0, this.stamina - JUMP_COST);
       this.restT = 0;
+      this.onJump?.();
     }
   }
 
@@ -277,10 +311,14 @@ export class PlayerControls {
   private applyCamera(dt: number): void {
     const moving = this.grounded && this.groundSpeed > 0.5;
     const standF = THREE.MathUtils.clamp(
-      (this.eyeHeight - EYE_CROUCH) / (EYE_STAND - EYE_CROUCH), 0, 1); // 0 = crouched, no bob
-    this.bobPhase = moving ? this.bobPhase + dt * (this.sprinting ? 11.5 : 8) : 0;
+      (this.eyeHeight - EYE_CROUCH * this.prof.eye) /
+      ((EYE_STAND - EYE_CROUCH) * this.prof.eye), 0, 1); // 0 = crouched, no bob
+    const freq = (this.sprinting ? 11.5 : 8) * (1 + LOPE_BOB_FREQ * this.prof.lope);
+    this.bobPhase = moving ? this.bobPhase + dt * freq : 0;
     const amp = (this.sprinting ? BOB_SPRINT : BOB_WALK) * standF;
     const bob = moving ? Math.sin(this.bobPhase) * amp : 0;
+    // quick-lope lateral sway: half bob frequency, along the camera right axis
+    const sway = moving ? Math.sin(this.bobPhase * 0.5) * LOPE_SWAY * this.prof.lope * standF : 0;
 
     let dip = 0;
     if (this.dipT >= 0) {
@@ -294,6 +332,10 @@ export class PlayerControls {
     const breath = Math.sin(this.breathPhase) * BREATH_SWAY * winded;
 
     this.camera.position.copy(this.position).y += bob + dip + breath;
-    this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
+    this.camera.position.x += Math.cos(this.yaw) * sway;
+    this.camera.position.z += -Math.sin(this.yaw) * sway;
+    // prof.stoop tilts the view down — knuckle-walker hunch on early rungs
+    this.camera.quaternion.setFromEuler(
+      new THREE.Euler(this.pitch - this.prof.stoop, this.yaw, 0, 'YXZ'));
   }
 }

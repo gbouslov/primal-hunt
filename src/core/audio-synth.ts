@@ -248,6 +248,47 @@ export function loseDrone(ctx: AudioContext, out: AudioNode, t: number): void {
   }
 }
 
+// ---- species feel (EVOLUTION-MODE.md "VOICE" + "EVOLVE MOMENT") -------------
+
+/** Exertion grunt morphing ape→human. formant01: 0 = ape (90-130Hz, breathy),
+ *  1 = modern human (180-220Hz, cleaner). Hook on jump/throw/hurt. */
+export function speciesGrunt(
+  ctx: AudioContext, out: AudioNode, t: number, formant01: number,
+): void {
+  const k = Math.min(1, Math.max(0, formant01));
+  const f0 = rnd(90 + 90 * k, 130 + 90 * k);
+  const dur = 0.24 - 0.07 * k; // apes grunt longer
+  blip(ctx, out, t, {
+    type: 'sawtooth', f0, f1: f0 * 0.62, dur, gain: 0.3,
+    lpf: 480 + 720 * k, attack: 0.012, // closed vocal tract opens up the ladder
+  });
+  // breath layer — heavy ape huff fading toward a clean human "hup"
+  noiseBurst(ctx, out, t, {
+    type: 'bandpass', freq: 520 + 480 * k, q: 0.5,
+    dur: dur * 0.85, gain: 0.04 + 0.14 * (1 - k), attack: 0.008,
+  });
+}
+
+/** Evolve moment (~1.5s): rising vocal sweep + heartbeat double-thumps. */
+export function evolveSting(ctx: AudioContext, out: AudioNode, t: number): void {
+  blip(ctx, out, t, {
+    type: 'sawtooth', f0: 130, f1: 540, dur: 1.15, gain: 0.26, lpf: 1500, attack: 0.09,
+  });
+  blip(ctx, out, t, { type: 'sine', f0: 65, f1: 270, dur: 1.15, gain: 0.22, attack: 0.09 });
+  // two lub-dubs under the sweep
+  for (const [dt, gain] of [[0.12, 0.7], [0.4, 0.45], [0.92, 0.75], [1.2, 0.5]] as const) {
+    blip(ctx, out, t + dt, { type: 'sine', f0: 60, f1: 36, dur: 0.13, gain });
+  }
+}
+
+/** Demotion (~0.5s): descending sag — the ladder pulls you back down. */
+export function demoteSting(ctx: AudioContext, out: AudioNode, t: number): void {
+  blip(ctx, out, t, {
+    type: 'sawtooth', f0: 420, f1: 105, dur: 0.45, gain: 0.3, lpf: 1100, attack: 0.01,
+  });
+  blip(ctx, out, t, { type: 'sine', f0: 175, f1: 48, dur: 0.5, gain: 0.28, attack: 0.01 });
+}
+
 /** Distant corvid: 1–3 raspy descending caws. */
 export function corvidCaw(ctx: AudioContext, out: AudioNode, t: number): void {
   const n = 1 + Math.floor(Math.random() * 3);

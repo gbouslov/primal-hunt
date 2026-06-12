@@ -1,6 +1,7 @@
 import {
-  type Recipe, noiseBuffer, corvidCaw, deathSting, fleshHit, footGrass, footSnow,
-  hurtGrunt, loseDrone, pickupTick, squelch, stomp, thunk, trumpet, uiClick, whoosh, winHorn,
+  type Recipe, noiseBuffer, corvidCaw, deathSting, demoteSting, evolveSting, fleshHit,
+  footGrass, footSnow, hurtGrunt, loseDrone, pickupTick, speciesGrunt, squelch, stomp,
+  thunk, trumpet, uiClick, whoosh, winHorn,
 } from './audio-synth';
 
 // ---- tunables --------------------------------------------------------------
@@ -106,6 +107,29 @@ export class GameAudio {
     this.stepSide = -this.stepSide;
     const out = this.voice(1, this.stepSide * 0.12);
     (surface === 'snow' ? footSnow : footGrass)(this.ctx, out, now + 0.01);
+  }
+
+  // ---- species feel (evolution mode) ----------------------------------------
+
+  /** Exertion grunt: formant01 0 = ape (low, breathy) → 1 = modern human.
+   *  Local player omits pos; remote players pass world XZ for panning. */
+  grunt(formant01: number, pos?: Pos2): void {
+    if (!this.ctx) return;
+    const sp = this.spatial(pos, 60);
+    if (!sp) return;
+    speciesGrunt(this.ctx, this.voice(sp.gain, sp.pan), this.ctx.currentTime + 0.01, formant01);
+  }
+
+  /** Evolve moment: rising vocal sweep + heartbeat (local, unpositioned). */
+  evolveSting(): void {
+    if (!this.ctx) return;
+    evolveSting(this.ctx, this.voice(1, 0), this.ctx.currentTime + 0.01);
+  }
+
+  /** Demotion: short descending sag (local, unpositioned). */
+  demoteSting(): void {
+    if (!this.ctx) return;
+    demoteSting(this.ctx, this.voice(1, 0), this.ctx.currentTime + 0.01);
   }
 
   // ---- ambient bed ----------------------------------------------------------
