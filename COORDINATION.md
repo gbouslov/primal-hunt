@@ -960,3 +960,15 @@ feedback into prioritized fixes within one iteration of receiving it.
   tests/ship.ts` PASS through tsc/build/e2e/evo-share/perf. Perf note: spawn p5
   was 21 (<70) but mean was 88 (>=75), so the existing boot-hitch advisory rule
   allowed shipping.
+
+## DEPLOYED Evolution match-beat share loop (Codex, 2026-06-12)
+- PROD now points at `45047fe`, carrying the match-beat share loop, Evolution CTA
+  fix, `mode=evolution` lobby deep-link, and evo-share ship gate.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc, build, e2e,
+  evo-share, perf, clean-worktree build, Vercel production deploy, and live check.
+- Perf note: spawn p5 was 22 (<70) but mean was 79 (>=75), so the existing
+  boot-hitch advisory rule allowed shipping. Stable prod URL:
+  `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-o71vvy567-bslv.vercel.app`.
+- Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
+  PASS 2/2.
