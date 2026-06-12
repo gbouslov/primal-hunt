@@ -76,16 +76,16 @@ export class Terrain {
   private groundColor(x: number, z: number, h: number, out: THREE.Color): void {
     const s = this.slope(x, z);
     const vary = this.fbm(this.noiseB, x * 0.011, z * 0.011, 2) * 0.5 + 0.5;
-    const grass = tmpA.setRGB(0.32 + 0.10 * vary, 0.36 + 0.08 * vary, 0.20 + 0.04 * vary);
-    const rock = tmpB.setRGB(0.40 + 0.06 * vary, 0.38 + 0.05 * vary, 0.35 + 0.04 * vary);
+    const grass = tmpA.setRGB(0.27 + 0.05 * vary, 0.32 + 0.05 * vary, 0.27 + 0.05 * vary);
+    const rock = tmpB.setRGB(0.33 + 0.04 * vary, 0.36 + 0.04 * vary, 0.42 + 0.04 * vary);
     const snow = tmpC.setRGB(0.88, 0.90, 0.94);
 
     out.copy(grass);
-    out.lerp(rock, smoothstep(0.35, 0.75, s)); // steep = rock
-    const snowAmt = smoothstep(52 + vary * 14, 78 + vary * 14, h) * (1 - smoothstep(0.65, 1.05, s));
+    out.lerp(rock, smoothstep(0.28, 0.65, s)); // steep = rock
+    const snowAmt = smoothstep(40 + vary * 12, 62 + vary * 12, h) * (1 - smoothstep(0.65, 1.05, s));
     out.lerp(snow, snowAmt);
-    const patch = smoothstep(0.7, 0.86, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5);
-    out.lerp(snow, patch * 0.35 * (1 - smoothstep(0.3, 0.6, s))); // lowland snow patches
+    const patch = smoothstep(0.64, 0.8, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5);
+    out.lerp(snow, patch * 0.5 * (1 - smoothstep(0.3, 0.6, s))); // lowland snow patches
   }
 
   /** vec4 splat weights (grass, rock, snow, mud) — mirrors groundColor's bands. */
@@ -94,7 +94,7 @@ export class Terrain {
     const vary = this.fbm(this.noiseB, x * 0.011, z * 0.011, 2) * 0.5 + 0.5;
     let grass = 1, rock = 0, mud = 0;
 
-    const rockW = smoothstep(0.35, 0.75, s); // steep = rock
+    const rockW = smoothstep(0.28, 0.65, s); // steep = rock
     grass *= 1 - rockW;
     rock = rockW;
 
@@ -109,10 +109,10 @@ export class Terrain {
     mud = mudW;
 
     // High-altitude snow + lowland snow patches (same thresholds as groundColor).
-    const snowHi = smoothstep(52 + vary * 14, 78 + vary * 14, h) * (1 - smoothstep(0.65, 1.05, s));
+    const snowHi = smoothstep(40 + vary * 12, 62 + vary * 12, h) * (1 - smoothstep(0.65, 1.05, s));
     const patch =
-      smoothstep(0.7, 0.86, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5) *
-      0.35 * (1 - smoothstep(0.3, 0.6, s));
+      smoothstep(0.64, 0.8, this.fbm(this.noise, x * 0.004 + 55, z * 0.004 + 55, 2) * 0.5 + 0.5) *
+      0.5 * (1 - smoothstep(0.3, 0.6, s));
     const snowW = 1 - (1 - snowHi) * (1 - patch); // sequential-lerp equivalent
     grass *= 1 - snowW;
     rock *= 1 - snowW;

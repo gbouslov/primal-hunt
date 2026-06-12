@@ -2,7 +2,7 @@
 // integrator (split out of main.ts to respect the 300-line budget). Pure
 // orchestration: no scene-graph mutation beyond the player teleport.
 
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { GameAudio } from '../core/audio';
 import type { Input } from '../core/input';
 import type { Terrain } from '../world/terrain';
@@ -10,7 +10,9 @@ import type { PlayerControls } from '../player/controls';
 import type { MammothHerd } from '../entities/herd';
 import type { Fauna, FaunaEvent } from '../entities/fauna';
 import type { HUD } from '../ui/hud';
-import type { GameEvent } from '../net/protocol';
+import type { Guide } from '../ui/guide';
+import type { BloodVFX } from '../world/blood';
+import type { ActMsg, GameEvent } from '../net/protocol';
 import { FAUNA_ID_OFFSET } from '../net/sync';
 import { HuntSession, TRAMPLE_DAMAGE, BUTCHER_RANGE } from './session';
 
@@ -23,6 +25,12 @@ const FAUNA_YIELD = {
   deer: { meat: 3, max: 2 },
   wolf: { meat: 1, max: 1 },
 } as const;
+const SNOW_VISUAL_Y = 52; // blood tints vivid where the splat snow ramp starts
+const WOUND_HP = [30, 30, 25]; // hp below this (and > 0) bleeds — mammoth/deer/wolf
+const UP = new THREE.Vector3(0, 1, 0); // butcher gore-puff direction
+/** World bearing in degrees (0 = north = -Z, 90 = east) — matches hud compass math. */
+const bearingDeg = (dx: number, dz: number): number =>
+  (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
 
 export interface WiringDeps {
   camera: THREE.PerspectiveCamera;
@@ -34,16 +42,25 @@ export interface WiringDeps {
   fauna: Fauna;
   session: HuntSession;
   hud: HUD;
+  guide: Guide;
+  blood: BloodVFX;
 }
 
 export class GameWiring {
   /** Threat-id of the local player ('self' solo; net.selfId in net mode). */
   selfId = 'self';
+  /** Net hookup (main.ts): guest → host act requests; null solo. */
+  sendAct: ((act: ActMsg) => void) | null = null;
+  /** True while this peer is a guest (main.ts flips false on host promotion). */
+  isGuest = false;
   private qLatch = false;
   private stepPhase = 0;
+  private growlT = 1.5; // wolf-proximity growl pacing
 
   constructor(private readonly d: WiringDeps) {
-    const { session, hud, player, terrain, audio } = d;
+    const { session, hud, player, terrain, audio, guide } = d;
+    // One-shot starvation tip (Guide.notify self-deduplicates per session).
+    session.on('update', (s) => { if (s.hunger < 40) guide.notify('lowHunger'); });
     // Session never moves the player — the caller teleports on respawn.
     session.on('respawn', (camp) => {
       player.position.x = camp.x;
@@ -64,7 +81,10 @@ export class GameWiring {
     };
     // No HUD stamina-mode / audio breath API yet — surface the lockout only.
     player.onStaminaState = (s) => {
-      if (s === 'exhausted') hud.toast('EXHAUSTED', 1500);
+      if (s === 'exhausted') {
+        hud.toast('EXHAUSTED', 1500);
+        guide.notify('lowStamina');
+      }
     };
   }
 
@@ -77,11 +97,13 @@ export class GameWiring {
         session.playerHit(TRAMPLE_DAMAGE);
         hud.flashDamage();
         audio.play('hurt');
+        this.d.guide.notify('damaged');
       } else audio.play('stomp', { x, z }); // someone else got hit nearby
     } else if (type === 'kill') {
       hud.addKill(`MAMMOTH ${idx + 1} FELLED`);
       hud.toast('A MAMMOTH FALLS — BUTCHER IT (E)', 3000);
       audio.play('trumpet', { x, z }); // death bellow
+      this.d.guide.notify('killAnimal');
     } else {
       audio.play('trumpet', { x, z }); // alarm
     }
@@ -96,14 +118,23 @@ export class GameWiring {
       this.animalEvent('kill', e.animalId, c?.x ?? p.x, c?.z ?? p.z);
     } else if (e.type === 'trample' || e.type === 'alert') {
       this.animalEvent(e.type, e.memberIndex, e.x, e.z);
+    } else if (e.type === 'meat') {
+      session.applyRemote(e, this.selfId);
+      if (e.byPlayer === this.selfId) {
+        if (this.isGuest) hud.toast(`+${e.amount} MEAT`, 1400); // host-granted harvest
+      } else hud.addKill(`TRIBE +${e.amount} MEAT`);
+    } else if (e.type === 'feed') {
+      if (e.byPlayer !== this.selfId) hud.toast('THE TRIBE EATS', 1100);
+    } else if (e.type === 'hunger') {
+      session.applyRemote(e, this.selfId);
     } else if (e.type === 'bite') {
-      // No wolf growl/bite sample exists yet — fleshHit/hurt stand in (see gaps).
+      audio.play('biteSnap', { x: e.x, z: e.z });
       if (e.targetId === this.selfId) {
         session.playerHit(e.dmg);
         hud.flashDamage();
         audio.play('hurt');
-        audio.play('fleshHit', { x: e.x, z: e.z });
-      } else audio.play('fleshHit', { x: e.x, z: e.z }); // someone else got bitten
+        this.d.guide.notify('damaged');
+      }
     } else if (e.type === 'faunakill') {
       hud.addKill(`${e.kind.toUpperCase()} FELLED`);
       hud.toast(`${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
@@ -147,31 +178,105 @@ export class GameWiring {
     // Charge rumble (host/solo only — guest members never enter CHARGE mode).
     const c = herd.charger(player.position.x, player.position.z);
     audio.chargeLoop(!!c, c ?? undefined);
+    this.animalBeds(dt); // gallop / mammoth-breath / wolf-growl from animal wires
     session.setSprinting(
       (input.down('ShiftLeft') || input.down('ShiftRight')) && player.groundSpeed > 0.5);
     session.update(dt); // fires HUD vitals/hunger/timer via hud.bind()
     hud.setCompass(player.viewYaw);
+    this.markers(); // herd/deer centroid pips on the compass tape
+    this.bloodTrail(); // wounded animals drip every ~2m (host, solo AND guests)
     this.butcher(dt);
     // KeyQ = feed (edge-triggered; Input has no pressed-once API).
     if (input.down('KeyQ')) {
       if (!this.qLatch) {
         this.qLatch = true;
-        hud.toast(session.feed() ? 'THE TRIBE EATS' : 'NO MEAT', 1100);
+        const ate = session.feed(); // guest feed() = optimistic bump; host confirms
+        if (ate && this.isGuest) this.sendAct?.({ act: 'feed' });
+        hud.toast(ate ? 'THE TRIBE EATS' : 'NO MEAT', 1100);
       }
     } else this.qLatch = false;
   }
 
+  /** Positional audio beds derived from animal wires (no new entity APIs):
+   *  fleeing-deer gallop, grazing-mammoth breath, near-wolf growls. */
+  private animalBeds(dt: number): void {
+    const { herd, fauna, player, audio } = this.d;
+    const px = player.position.x, pz = player.position.z;
+    let gal: [number, number] | null = null, galD = Infinity;
+    let graze: [number, number] | null = null, grazeD = Infinity;
+    let wolf: [number, number] | null = null, wolfD = Infinity;
+    for (const w of herd.state()) { // speed01 < 0.15 ≈ GRAZE
+      if (w[6] <= 0 || w[5] >= 0.15) continue;
+      const d = Math.hypot(w[2] - px, w[3] - pz);
+      if (d < grazeD) { grazeD = d; graze = [w[2], w[3]]; }
+    }
+    for (const w of fauna.state()) {
+      if (w[6] <= 0) continue;
+      const d = Math.hypot(w[2] - px, w[3] - pz);
+      if (w[1] === 1 && w[5] > 0.6 && d < galD) { galD = d; gal = [w[2], w[3]]; } // fleeing deer
+      if (w[1] === 2 && d < wolfD) { wolfD = d; wolf = [w[2], w[3]]; }
+    }
+    audio.gallopLoop(!!gal && galD < 120, gal ? { x: gal[0], z: gal[1] } : undefined);
+    audio.mammothIdleLoop(!!graze && grazeD < 35, graze ? { x: graze[0], z: graze[1] } : undefined);
+    if (wolf && wolfD < 18) { // pack is on you — growls every few seconds
+      this.growlT -= dt;
+      if (this.growlT <= 0) {
+        this.growlT = 3 + Math.random() * 3;
+        audio.play('wolfGrowl', { x: wolf[0], z: wolf[1] });
+      }
+    } else this.growlT = Math.max(this.growlT, 1.5);
+  }
+
+  /** Compass animal markers: centroid bearings of the live herd + deer. */
+  private readonly bearings: number[] = [];
+  private markers(): void {
+    const { herd, fauna, player, hud } = this.d;
+    this.bearings.length = 0;
+    let hx = 0, hz = 0, hn = 0;
+    for (const w of herd.state()) if (w[6] > 0) { hx += w[2]; hz += w[3]; hn++; }
+    let dx = 0, dz = 0, dn = 0;
+    for (const w of fauna.state()) if (w[1] === 1 && w[6] > 0) { dx += w[2]; dz += w[3]; dn++; }
+    const p = player.position;
+    if (hn) this.bearings.push(bearingDeg(hx / hn - p.x, hz / hn - p.z));
+    if (dn) this.bearings.push(bearingDeg(dx / dn - p.x, dz / dn - p.z));
+    hud.setMarkers(this.bearings);
+  }
+
+  /** Wounded-prey drip every ~2m of travel (INTEGRATION-blood §3). */
+  private readonly lastDrip = new Map<string, { x: number; z: number }>();
+  private bloodTrail(): void {
+    const { herd, fauna, blood } = this.d;
+    // AnimalWire = [id, kind, x, z, yaw, speed01, hp]; kind 0 mammoth, 1 deer, 2 wolf
+    for (const w of [...herd.state(), ...fauna.state()]) {
+      const key = `${w[1]}-${w[0]}`;
+      if (w[6] <= 0 || w[6] >= WOUND_HP[w[1]]) { this.lastDrip.delete(key); continue; }
+      const p = this.lastDrip.get(key);
+      const moved = p ? Math.hypot(w[2] - p.x, w[3] - p.z) : Infinity;
+      if (moved >= 2) {
+        blood.trailDrip(w[2], w[3]);
+        this.lastDrip.set(key, { x: w[2], z: w[3] });
+      }
+    }
+  }
+
   /** E-hold harvest loop on the nearest harvestable carcass within range. */
   private butcher(dt: number): void {
-    const { session, hud, input } = this.d;
+    const { session, hud, input, blood, terrain } = this.d;
     const c = this.harvestableCarcass();
     if (c) {
       hud.prompt('HOLD E — BUTCHER');
       if (input.down('KeyE')) {
         if (session.butcherHold(c.key, dt, c.meat, c.max) >= 1) {
-          hud.toast(`+${c.meat} MEAT`, 1400);
+          if (this.isGuest) {
+            this.sendAct?.({ act: 'butcher', carcass: c.key, tribe: session.tribe });
+            hud.toast('CLAIMING…', 800); // host's 'meat' event confirms (+N MEAT)
+          } else hud.toast(`+${c.meat} MEAT`, 1400);
           this.d.audio.play('squelch');
           this.d.audio.play('pickup');
+          this.d.guide.notify('meatGained');
+          const snowy = terrain.height(c.pos.x, c.pos.z) > SNOW_VISUAL_Y;
+          blood.decal(c.pos.x, c.pos.z, 1.1 + Math.random() * 0.5, snowy);
+          blood.spray(c.pos, UP, 0.45, snowy); // gore puff per completed stage
         }
       } else session.butcherStop();
     } else {
@@ -182,7 +287,7 @@ export class GameWiring {
 
   /** First in-range harvestable carcass: mammoths first, then deer/wolves.
    *  Session butcher keys: mammoth = member index; fauna = FAUNA_ID_OFFSET + id. */
-  private harvestableCarcass(): { key: number; meat: number; max: number } | null {
+  private harvestableCarcass(): { key: number; meat: number; max: number; pos: THREE.Vector3 } | null {
     const { player, session, herd, fauna } = this.d;
     const r2 = BUTCHER_RANGE * BUTCHER_RANGE;
     const inRange = (c: THREE.Vector3): boolean => {
@@ -193,13 +298,13 @@ export class GameWiring {
     for (let i = 0; i < count; i++) {
       if (!herd.isDead(i) || !session.canButcher(i)) continue;
       const c = herd.carcassPosition(i);
-      if (c && inRange(c)) return { key: i, meat: 6, max: 3 }; // session defaults
+      if (c && inRange(c)) return { key: i, meat: 6, max: 3, pos: c }; // session defaults
     }
     for (const w of fauna.state()) { // [id, kind, ...] — kind 1 = deer, 2 = wolf
       const id = w[0], y = w[1] === 1 ? FAUNA_YIELD.deer : FAUNA_YIELD.wolf;
       if (!fauna.isDead(id) || !session.canButcher(FAUNA_ID_OFFSET + id, y.max)) continue;
       const c = fauna.carcassPosition(id);
-      if (c && inRange(c)) return { key: FAUNA_ID_OFFSET + id, meat: y.meat, max: y.max };
+      if (c && inRange(c)) return { key: FAUNA_ID_OFFSET + id, meat: y.meat, max: y.max, pos: c };
     }
     return null;
   }

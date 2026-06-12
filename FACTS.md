@@ -51,3 +51,10 @@
 - 2026-06-11: whole-project `bunx tsc --noEmit` is NOT clean mid-fleet-round-5:
   src/main.ts TS6133 (BloodVFX unused) + src/net/sync.ts ×7 (TS2345/TS18048) belong to
   integrator-3/net-gaps. Per-file grep is the only honest builder gate right now.
+- 2026-06-11: rolldown-vite chunk split verified post-integration: eager set ~426 kB gz
+  (index 89 + three 163.3 + postfx 152.1 + trystero 21.5); ez-tree 2,986 kB gz is a
+  LAZY chunk (vegetation.ts dynamic import) — rubric 1.5MB met for the eager set.
+- 2026-06-11: TS computed-key object `{ [wk]: n }` with `wk: WeaponKind` IS assignable
+  to `Partial<Record<WeaponKind, number>>` (used by weapons.configure ammoOverrides).
+- 2026-06-11: species-ladder.ts is FIVE rungs (ladder-v2 rewrite); EVOLUTION_TIERS in
+  weapon-meshes.ts is stale 11-entry data — map `rungData(rung).weapon` instead.

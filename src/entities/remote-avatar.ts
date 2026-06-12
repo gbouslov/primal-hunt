@@ -1,38 +1,79 @@
 import * as THREE from 'three';
-import type { PlayerState } from '../net/protocol';
+import type { Anim, CavemanAppearance, PlayerState } from '../net/protocol';
+import { Caveman } from './caveman';
+import { RealisticAvatar } from './realistic-avatar';
 
-const SPECIES_COLOR: Record<string, number> = {
-  sapiens: 0xc4906a,
-  neanderthal: 0x9a5f3f,
+/** Common surface of RealisticAvatar / Caveman (identical by design). */
+type AvatarBody = {
+  group: THREE.Group;
+  eyeHeight: number;
+  setLook(yaw: number, pitch: number): void;
+  update(dt: number, time: number, anim: Anim, speed01: number): void;
 };
 
-/** Placeholder remote-player body until P4 procedural avatars land. */
+const SPRINT_SPEED = 8; // m/s ≈ speed01 1 — mirrors the local controller's sprint cap
+
+/**
+ * Remote-player / bot body: rigged RealisticAvatar built from the peer's
+ * appearance, with the procedural Caveman as the automatic fallback if the
+ * GLB pipeline fails (INTEGRATION-avatar.md fallback policy).
+ * apply() feeds wire samples; update() must run every frame for animation.
+ */
 export class RemoteAvatar {
   group = new THREE.Group();
-  private body: THREE.Mesh;
+  /** Non-null while the rigged body is in use — SpeciesMorph hooks onto this. */
+  realistic: RealisticAvatar | null;
+  /** Resolves once the body is final (rigged loaded OR fallback swapped in). */
+  ready: Promise<void>;
 
-  constructor(scene: THREE.Scene, species: string, name: string) {
-    const color = SPECIES_COLOR[species] ?? SPECIES_COLOR.sapiens;
-    this.body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.34, 0.95, 4, 12),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.85 }),
-    );
-    this.body.position.y = 0.95;
-    this.body.castShadow = true;
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.19, 12, 10),
-      new THREE.MeshStandardMaterial({ color: 0xb88a64, roughness: 0.9 }),
-    );
-    head.position.y = 1.78;
-    head.castShadow = true;
-    this.group.add(this.body, head, makeNameTag(name));
+  private body: AvatarBody;
+  private anim: Anim = 'idle';
+  private pitch = 0;
+  private speed01 = 0;
+  private last = new THREE.Vector3();
+  private hasLast = false;
+
+  constructor(scene: THREE.Scene, appearance: Partial<CavemanAppearance>, name: string) {
+    const av = new RealisticAvatar(appearance);
+    this.realistic = av;
+    this.body = av;
+    this.group.add(av.group, makeNameTag(name));
     scene.add(this.group);
+    this.ready = av.ready.catch(() => {
+      // GLB 404 / decode failure → identical-API procedural Caveman.
+      this.group.remove(av.group);
+      const fallback = new Caveman(appearance);
+      this.realistic = null;
+      this.body = fallback;
+      this.group.add(fallback.group);
+    });
   }
 
-  /** s.y is eye height; the group origin is at the feet. */
+  /** s.y is EYE height; the group origin is at the feet (gender/species aware). */
   apply(s: PlayerState): void {
-    this.group.position.set(s.x, s.y - 1.7, s.z);
+    this.group.position.set(s.x, s.y - this.body.eyeHeight, s.z);
     this.group.rotation.y = s.yaw;
+    this.anim = s.anim;
+    this.pitch = s.pitch;
+  }
+
+  /** Per-frame: derives speed01 from movement, drives clips + look pose. */
+  update(dt: number, time: number): void {
+    if (dt > 0) {
+      const d = this.hasLast
+        ? Math.hypot(this.group.position.x - this.last.x, this.group.position.z - this.last.z)
+        : 0;
+      const inst = Math.min(d / dt / SPRINT_SPEED, 1);
+      this.speed01 += (inst - this.speed01) * Math.min(1, dt * 10);
+      this.last.copy(this.group.position);
+      this.hasLast = true;
+    }
+    this.body.setLook(0, this.pitch);
+    this.body.update(dt, time, this.anim, this.speed01);
+  }
+
+  setVisible(v: boolean): void {
+    this.group.visible = v;
   }
 
   dispose(scene: THREE.Scene): void {

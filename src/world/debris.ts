@@ -52,6 +52,7 @@ export class Debris {
       map: tex('rock_face_03', 'diff', true),
       normalMap: tex('rock_face_03', 'nor_gl'),
       roughness: 0.92,
+      color: 0x9cc0f0, // hue-corrects the warm red-brown rock texture to cold granite
     });
     const bone = new THREE.MeshStandardMaterial({ color: 0xd6cfbe, roughness: 0.8 });
 
@@ -124,7 +125,7 @@ export class Debris {
     geo.computeVertexNormals();
     const mat = rock.clone();
     const mesh = this.inst(geo, mat, 160);
-    const gray = new THREE.Color(0xb3aea4);
+    const gray = new THREE.Color(0xa8aeb6); // cool grey (was warm 0xb3aea4)
     const moss = new THREE.Color(0x67753f);
     const c = new THREE.Color();
     for (let i = 0; i < 160; i++) {

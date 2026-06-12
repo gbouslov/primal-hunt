@@ -5,15 +5,26 @@ import { Terrain } from './world/terrain';
 import { SkySystem } from './world/sky';
 import { buildVegetation } from './world/vegetation';
 import { GrassSystem } from './world/grass';
+import { CloudSystem } from './world/clouds';
+import { WeatherSystem } from './world/weather';
+import { IceWater } from './world/water';
+import { Debris } from './world/debris';
+import { Camp } from './world/camp';
+import { BloodVFX } from './world/blood';
 import { PlayerControls } from './player/controls';
-import { Lobby } from './ui/lobby';
+import { Lobby, type Session } from './ui/lobby';
+import { setAvatarCtor, SKIN_RAMPS } from './ui/char-preview';
+import { RealisticAvatar } from './entities/realistic-avatar';
 import { NetRoom, RemotePlayerBuffer } from './net/room';
 import { encodePlayer, decodePlayer } from './net/protocol';
-import type { AnimalKind, GameEvent, PlayerProfile, PlayerState } from './net/protocol';
+import type { AnimalKind, GameEvent, GameMode, PlayerProfile, PlayerState } from './net/protocol';
+import { startEvolution } from './game/evo-wiring';
 import { previewTeams } from './net/protocol';
 import { createSync, promoteToHost, type SyncPair } from './net/sync';
 import { HuntSession } from './game/session';
 import { HUD } from './ui/hud';
+import { Guide } from './ui/guide';
+import { showLoading, hideLoading } from './ui/loading';
 import { GameWiring } from './game/wiring';
 import { GameAudio } from './core/audio';
 import { RemoteAvatar } from './entities/remote-avatar';
@@ -24,32 +35,61 @@ import { FPRig } from './player/fp-rig';
 import { WeaponSystem, type ProjectileKind } from './player/weapons';
 import { WORLD_SEED } from './core/rng';
 
-new Lobby(({ net, self }) => bootGame(net, self));
+setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
+new Lobby(({ net, self, mode }) => showLoading().then(() => { bootGame(net, self, mode); hideLoading(); }));
 
-function bootGame(net: NetRoom | null, self: PlayerProfile): void {
+function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): void {
   const engine = new Engine(document.getElementById('app')!);
   const input = new Input(engine.renderer.domElement);
   const terrain = new Terrain();
   engine.scene.add(terrain.mesh);
-  const sky = new SkySystem(engine.scene);
-  buildVegetation(engine.scene, terrain);
+  // Renderer enables the PMREM sky environment (IBL) — INTEGRATION-atmosphere.
+  const sky = new SkySystem(engine.scene, engine.renderer);
+  void buildVegetation(engine.scene, terrain); // async: trees pop in once the lazy ez-tree chunk lands
   const grass = new GrassSystem(engine.scene, terrain);
+  const clouds = new CloudSystem(engine.scene, sky.sunDirection);
+  const weather = new WeatherSystem(engine.scene); // reads scene.fog — construct AFTER sky
+  new IceWater(engine.scene, terrain, engine.renderer); // static, no update()
+  new Debris(engine.scene, terrain); // static, no update()
+  const camp = new Camp(engine.scene, terrain);
+  const blood = new BloodVFX(engine.scene, terrain);
+  const player = new PlayerControls(engine.camera, input, terrain);
+  // Shared per-frame world systems — both modes call this from their loops.
+  const worldFrame = (dt: number, time: number): void => {
+    grass.update(dt, time, player.position);
+    sky.update(player.position);
+    clouds.update(dt, player.position);
+    weather.update(dt, player.position);
+    camp.update(dt); // ember flicker, ~free
+    blood.update(dt, engine.camera.position);
+  };
+  if (mode === 'evolution') {
+    // FFA gun-game vs 11 bots — solo/host-local for now (lobby gates net entry).
+    startEvolution({ engine, input, terrain, player, blood, self, worldFrame });
+    return;
+  }
+
   // Herd grazes within sight of camp — players must FIND animals without a map,
   // so the first herd is visible from the spawn rise (user feedback 2026-06-11).
   const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED, spawnCenter: { x: 130, z: -100 } });
   const fauna = new Fauna(engine.scene, terrain);
-  const player = new PlayerControls(engine.camera, input, terrain);
   const sync: SyncPair = net ? createSync(net, herd, fauna) : { host: null, guest: null };
 
   const session = new HuntSession({ mode: 'coop', tribe: self.species });
+  // Shared hunt state: host session is authoritative; guests mirror via applyRemote.
+  if (sync.host) sync.host.attachSession(session);
+  if (sync.guest) session.setNetRole('guest');
   const hud = new HUD();
   hud.bind(session); // vitals/hunger/timer/pips/meat/death overlay auto-update
   hud.toast(net ? `PARTY CODE: ${net.code}` : 'FEED THE TRIBE — Q EATS MEAT', 4000);
+  const guide = new Guide({ mode: 'coop' }); // objective card + one-shot tips
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
   const wiring = new GameWiring({
-    camera: engine.camera, audio, input, terrain, player, herd, fauna, session, hud,
+    camera: engine.camera, audio, input, terrain, player, herd, fauna, session, hud, guide, blood,
   });
+  wiring.sendAct = net ? (a) => net.sendAct(a) : null;
+  wiring.isGuest = !!sync.guest;
   // Threat-id of the local player: 'self' solo, peer id with net (stable across
   // host migration — wolf 'bite' events target this id).
   const selfThreatId = net ? net.selfId : 'self';
@@ -87,14 +127,20 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       onStick: (point, kind, remaining) => {
         if (kind === 'spear' || kind === 'dart') session.setSpears(remaining);
         audio.play('thunk', { x: point.x, z: point.z });
+        guide.notify('nearSpear'); // teach walk-over recovery
       },
       onHit: (targetId, zone, point, kind) => {
         audio.play('fleshHit', { x: point.x, z: point.z });
+        if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });
         // targetId scheme: 'mammoth-N' (member index) | 'deer-G' | 'wolf-G' (fauna global id).
         const [animal, idxStr] = targetId.split('-');
         const idx = Number(idxStr);
         const dmg = DAMAGE[kind][animal as AnimalKind][zone];
         const dir = engine.camera.getWorldDirection(new THREE.Vector3());
+        // Cosmetic splash fires optimistically on guests too (host confirms hp).
+        const snowy = terrain.height(point.x, point.z) > 52;
+        blood.spray(point, dir, dmg / 30, snowy);
+        blood.decal(point.x, point.z, 0.35 + (dmg / 30) * 0.9, snowy);
         if (sync.guest) {
           // Guest: report only. Authoritative hp/kill comes back in the next snapshot.
           sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z }, dmg, animal as AnimalKind);
@@ -109,6 +155,7 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
         audio.play('pickup');
       },
       onSwitch: () => audio.play('uiClick'),
+      onMeleeSwing: () => audio.play('meleeWhoosh'),
       onDust: () => {},
       onDistract: () => {},
     },
@@ -119,6 +166,13 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
     },
   );
   weapons.setIntersect((from, to) => hitTest.intersect(from, to));
+  weapons.configure({ current: self.loadout }); // lobby weapon-of-choice = starting weapon
+  guide.notify('weaponReady'); // queued until first pointer lock; chains the aim tip
+  // FP arms match the customized hunter (INTEGRATION-lobby2 ripple).
+  const skin = new THREE.Color(
+    SKIN_RAMPS[self.appearance.species][Math.min(4, Math.max(0, self.appearance.skinTone))]);
+  fpRig.setSkinTone(skin);
+  fpRig.setSpeciesLook({ furCoverage: 0, armScale: 1, skinTone: skin }); // hunt look: bare arms
   let rigBob = 0;
   const threats: FaunaThreat[] = []; // herd reads x/z/id; fauna also reads yaw/hp
   const remoteThreats = new Map<string, FaunaThreat>(); // sampled remote players (host-only use)
@@ -145,8 +199,7 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
     weapons.update(dt);
     rigBob = player.groundSpeed > 0.5 ? rigBob + dt * (2.8 + player.groundSpeed) : 0;
     fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
-    grass.update(dt, time, player.position);
-    sky.update(player.position);
+    worldFrame(dt, time);
     wiring.frame(dt); // session tick, HUD, butcher/feed loops
   };
 
@@ -170,6 +223,7 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
     yaw: player.viewYaw,
     pitch: player.viewPitch,
     anim: player.groundSpeed > 6 ? 'run' : player.groundSpeed > 0.4 ? 'walk' : 'idle',
+    hp: selfHp, // rides PlayerWire[7] — wolf courage + future PvP read real health
     species: self.species,
     name: self.name,
   });
@@ -190,25 +244,31 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   net.onHostChange = (newHost: string, _prevHost: string) => {
     if (newHost === net.selfId && sync.guest) {
       // We were elected: stamp last snapshot state into the herd, start simulating.
-      sync.host = promoteToHost(net, herd, sync.guest, fauna);
+      sync.host = promoteToHost(net, herd, sync.guest, fauna, session); // inherits shared state
       sync.host.onEvent = onGameEvent;
       sync.guest = null;
+      wiring.isGuest = false;
     }
     // Other guests do nothing: GuestSync detects the new sender automatically.
   };
   net.onLobby((msg, from) => {
     if (msg.kind === 'hello') {
-      profiles.set(from, { id: from, name: msg.member.name, species: msg.member.species });
+      // Full member: name/species + appearance/loadout for the rigged avatar.
+      profiles.set(from, { ...msg.member, id: from });
       // Rival species in the roster flips the round to versus (safe pre-roundEnd).
       const teams = previewTeams([...profiles.values()].map((p) => ({ ...p, ready: true })));
       session.setMode(teams.coop ? 'coop' : 'versus');
+      guide.setMode(teams.coop ? 'coop' : 'versus');
     } else if (msg.kind === 'pstate') {
       let r = remotes.get(from);
       if (!r) {
         const p = profiles.get(from);
         r = {
           buf: new RemotePlayerBuffer(),
-          avatar: new RemoteAvatar(engine.scene, p?.species ?? 'sapiens', p?.name ?? 'Hunter'),
+          avatar: new RemoteAvatar(
+            engine.scene,
+            p?.appearance ?? { species: p?.species ?? 'sapiens' },
+            p?.name ?? 'Hunter'),
           lastT: 0,
           since: 0,
         };
@@ -221,7 +281,7 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       }
     }
   });
-  const helloMsg = { kind: 'hello' as const, member: { id: self.id, name: self.name, species: self.species, ready: true } };
+  const helloMsg = { kind: 'hello' as const, member: { ...self, ready: true } };
   net.sendLobby(helloMsg);
 
   engine.start((dt, time) => {
@@ -243,9 +303,10 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
       const s = r.buf.sample(r.lastT + r.since);
       if (s) {
         r.avatar.apply(s);
-        // Mammoths react to guests too; yaw lets wolves flank them (hp unknown).
-        remoteThreats.set(id, { x: s.x, z: s.z, id, yaw: s.yaw });
+        // Mammoths react to guests too; yaw + hp let wolves flank and pick on the wounded.
+        remoteThreats.set(id, { x: s.x, z: s.z, id, yaw: s.yaw, hp: s.hp });
       }
+      r.avatar.update(dt, time); // clips/look need every frame, not just samples
     }
   });
 }

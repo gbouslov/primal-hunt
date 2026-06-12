@@ -24,6 +24,21 @@
   wolf-growl audio) in INTEGRATION-DONE.md "fauna wiring pass". NOT browser-verified.
 - 8 agents running: avatar-pipeline, integrator-2, env-terrain, env-atmosphere,
   ux-guide, bots, evo-weapons, evo-mode.
+- integrator-3 DONE (uncommitted, 2026-06-11 night): EVERYTHING wired into the game —
+  (1) atmosphere (sky IBL via renderer, clouds, snow/gusts, god-rays quality line) +
+  water/debris/camp; (2) RemoteAvatar = RealisticAvatar w/ Caveman fallback,
+  appearance/loadout ripple (starting weapon, FP skin tone), setAvatarCtor for prod
+  lobby preview; (3) Guide tips + compass animal pips (hud.setMarkers additive);
+  (4) blood (onHit spray/decal, wounded trails, butcher gore); (5) NETGAPS sec1/2/4
+  (shared hunger/scores/butcher dedup via act channel, hp on PlayerWire[7], session
+  handoff on migration); (6) SHELL sec3/4 (lazy ez-tree — eager bundle 3.36MB→~426kB gz,
+  loading overlay); (7) audio-polish touchpoints (biteSnap/boneCrunch/melee/bow +
+  gallop/idle/growl beds from wires); (8) EVOLUTION MODE: lobby THE HUNT|EVOLUTION
+  cards → Session.mode, solo vs 11 bots fully playable (evo-wiring.ts + pvp-hittest.ts:
+  per-rung arsenal/feel/morphs, EvoHUD, EvolveFX, bot combat via botAttackRoll).
+  Net evolution gated in lobby (NETGAPS sec3 unconsumed) — gaps in INTEGRATION-DONE.md
+  "pass 3" + cross-agent asks in INTEGRATION-NEEDS.md. tsc exit 0 + build 325ms.
+  NOT browser-verified.
 
 ## State
 - DONE+committed (86abcc4): P0 world, postfx (N8AO/SMAA/bloom/ACES), PBR terrain
@@ -163,3 +178,15 @@ COLOR-STORY NOTE: world reads too tan/desert in bare harness — quality-verifie
 Committed this round: 73ab852 weapons arsenal, a5ba905 species-feel+bots, 4a90c5e blood,
 1df1424 species-morph, ec57dfc terrain pass, 7e59972 spawn discoverability.
 After fleet lands: orchestrator smoke test in browser → deploy → user replay.
+
+## audio-polish (2026-06-11, fleet round 5)
+DONE. 13 new one-shots (wolfGrowl/wolfBark/biteSnap/deerSnort/iceCreak/iceCrack/
+bowDraw/bowLoose/arrowWhoosh/meleeWhoosh/clubThud/punch/boneCrunch — all positional
++ per-name minGap rate limits), 3 per-frame loops (gallopLoop 4-beat hooves,
+mammothIdleLoop breath bed <30m, iceAmbient random creak scheduler), evolveSting now
+layers a choir riser, squelch retuned wetter, win/lose saw→triangle. New files:
+src/core/audio-synth2.ts, src/core/audio-loops.ts; demo buttons added to /audio.html.
+Wiring map: INTEGRATION-AUDIOPOLISH.md. tsc: 0 errors in audio files (pre-existing
+main.ts/net-sync.ts errors are other owners'). Ear-verification still pending (no
+audio out for agents). audio.ts 343 / audio-synth.ts 321 lines — over the 300 budget;
+next refactor: split SOUNDS table into audio-defs.ts.

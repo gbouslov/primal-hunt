@@ -5,9 +5,9 @@ const UV_METERS = 6; // world meters per texture tile (primary scale)
 const SCALE2 = 0.23; // secondary anti-tiling UV scale multiplier (~26 m tile)
 const SCALE2_OFFSET = 0.37; // UV offset for the secondary scale (decorrelates)
 const SCALE_MIX_FREQ = 0.021; // 1/m — noise frequency driving the 2-scale mix
-const MACRO_TINT = 0.45; // vertex-color macro tint influence (0..1) — darkens/greens the pale withered_grass albedo
+const MACRO_TINT = 0.55; // vertex-color macro tint influence (0..1) — darkens/cools the pale withered_grass albedo
 const MACRO_NORM = 1.8; // vertex-color normalizer (palette mid-gray ≈ 0.5)
-const NORMAL_SCALE = 1.35; // normal map strength — tuned up for 14° sun
+const NORMAL_SCALE = 1.05; // normal map strength — lowered to kill grazing-angle crosshatch glitter
 const ANISOTROPY = 8;
 const DUAL_SCALE_NORMALS = true; // false → 16 samples/fragment instead of 20
 const MACRO_VAR_FREQ = 0.013; // 1/m — per-layer two-tint variation (~75 m patches)
@@ -139,10 +139,12 @@ vec3 phA1 = phDual( rockDiff, vMapUv, phK );
 vec3 phA2 = phDual( snowDiff, vMapUv, phK );
 vec3 phA3 = phDual( mudDiff,  vMapUv, phK );
 float phM = phNoise( vWorldPos.xz * ${f(MACRO_VAR_FREQ)} + vec2( 7.31, 2.17 ) );
-phA0 *= mix( vec3( 1.05, 1.02, 0.88 ), vec3( 0.80, 0.86, 0.72 ), phM ); // straw <-> olive
-phA1 *= mix( vec3( 1.06, 1.04, 1.00 ), vec3( 0.76, 0.78, 0.83 ), phM ); // pale <-> wet slate
+// Hue-corrective tints: source textures are warm (grass 173/148/122, rock
+// 131/105/81 sRGB means) — red is cut and blue boosted to land cold-steppe.
+phA0 *= mix( vec3( 0.64, 0.83, 0.94 ), vec3( 0.42, 0.62, 0.74 ), phM ); // cold straw <-> sage-grey
+phA1 *= mix( vec3( 0.58, 1.00, 1.85 ), vec3( 0.42, 0.75, 1.45 ), phM ); // granite <-> wet blue slate
 phA2 *= mix( vec3( 1.03, 1.02, 1.00 ), vec3( 0.88, 0.92, 1.00 ), phM ); // sunlit <-> shadowed blue
-phA3 *= mix( vec3( 1.10, 1.02, 0.90 ), vec3( 0.72, 0.70, 0.68 ), phM ); // dry <-> soaked
+phA3 *= mix( vec3( 0.72, 0.90, 1.26 ), vec3( 0.50, 0.66, 1.05 ), phM ); // cold earth <-> soaked grey
 vec4 phH = vec4(
 	dot( phA0, vec3( 0.3333 ) ),
 	dot( phA1, vec3( 0.3333 ) ) * 1.3 + 0.1,

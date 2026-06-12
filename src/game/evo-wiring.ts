@@ -1,0 +1,347 @@
+import * as THREE from 'three';
+import type { Engine } from '../core/engine';
+import type { Input } from '../core/input';
+import type { Terrain } from '../world/terrain';
+import type { PlayerControls } from '../player/controls';
+import type { BloodVFX } from '../world/blood';
+import type { PlayerState } from '../net/protocol';
+import type { Session } from '../ui/lobby';
+import { GameAudio } from '../core/audio';
+import { FPRig } from '../player/fp-rig';
+import { WeaponSystem } from '../player/weapons';
+import { DEFS, type WeaponKind } from '../player/weapon-meshes';
+import { buildProfileFromRung } from '../player/species-profile';
+import { EvolveFX } from '../player/evolve-fx';
+import { RemoteAvatar } from '../entities/remote-avatar';
+import { SpeciesMorph } from '../entities/species-morph';
+import { HUD } from '../ui/hud';
+import { EvoHUD } from '../ui/evo-hud';
+import { SKIN_RAMPS } from '../ui/char-preview';
+import { ARENA_RADIUS, EvolutionMode, pvpDamage, SLOT_COUNT } from './evolution';
+import { BotManager } from './bots';
+import { maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type Rung } from './species-ladder';
+import { PvPHitTest, type PvPTarget } from './pvp-hittest';
+
+// EVOLUTION MODE glue (solo / host-local): EvolutionMode + 11 bots + EvoHUD +
+// per-rung arsenal + species feel + PvP hit spheres. Fully offline playable.
+// Net mirroring (INTEGRATION-NETGAPS §3) is NOT wired yet — lobby gates the
+// mode to solo, so no desync is reachable. See INTEGRATION-DONE "pass 3" gaps.
+
+/** Ladder weapon ids → WeaponSystem kinds (robust to ladder reshapes). */
+const EVO_WEAPON: Record<EvoWeaponKind, WeaponKind> = {
+  rock: 'rock', sharpstone: 'sharpStone', club: 'club', sling: 'sling',
+  throwstick: 'throwingStick', woodspear: 'woodenSpear', stonespear: 'spear',
+  heavyspear: 'heavySpear', atlatl: 'atlatl', bow: 'bow',
+};
+const ERR_MAX_RAD = 0.087; // ±5° error cone at rung 1, shrinking to 0
+const SPEED_MUL_MIN = 0.85; // rung-1 shoulders
+const CAMP = { x: 0, z: 8 };
+const BASE_FOV = 72;
+const SNOWLINE_Y = 62;
+
+export interface EvoBootCtx {
+  engine: Engine;
+  input: Input;
+  terrain: Terrain;
+  player: PlayerControls;
+  blood: BloodVFX;
+  self: Session['self'];
+  /** Shared world systems update (grass/sky/clouds/weather/camp/blood). */
+  worldFrame: (dt: number, time: number) => void;
+}
+
+export function startEvolution(c: EvoBootCtx): void {
+  const { engine, input, terrain, player, blood, self, worldFrame } = c;
+  const audio = GameAudio.get();
+  audio.attachGestureInit();
+  const hud = new HUD();
+  hud.showHuntChrome(false); // vitals/compass/killfeed only — no hunger/spears
+  const evoHud = new EvoHUD();
+  evoHud.setLocalId(self.id);
+  const fx = new EvolveFX();
+  const fpRig = new FPRig(engine.camera, engine.scene);
+  const skin = new THREE.Color(
+    SKIN_RAMPS[self.appearance.species][Math.min(4, Math.max(0, self.appearance.skinTone))]);
+
+  const seed = Date.now() >>> 0;
+  const evo = new EvolutionMode({ seed, terrain, camp: CAMP });
+  const bots = new BotManager(terrain, {
+    count: SLOT_COUNT - 1, // fill to 12 with the solo human
+    seed,
+    arena: { cx: CAMP.x, cz: CAMP.z, r: ARENA_RADIUS },
+  });
+  const names = new Map<string, string>([[self.id, self.name]]);
+  for (const p of bots.profiles()) names.set(p.id, p.name);
+  evo.setRoster([
+    { id: self.id, name: self.name, isBot: false },
+    ...bots.profiles().map((p) => ({ id: p.id, name: p.name, isBot: true })),
+  ]);
+  const nameOf = (id: string): string => names.get(id) ?? id;
+
+  let myRung: Rung = 1;
+  let myHp = maxHpAt(1);
+  let selfDead = false;
+  const formant = (r: Rung): number => (r - 1) / (RUNG_COUNT - 1);
+  const pvp = new PvPHitTest();
+  const dirTmp = new THREE.Vector3();
+
+  // ---- per-rung self feel: camera/locomotion + FP arms + arsenal ----
+  const applySelfRung = (rung: Rung): void => {
+    const d = rungData(rung);
+    player.applySpeciesProfile(buildProfileFromRung(rung)); // 0.8s ease IS the growth
+    fpRig.setSpeciesLook({
+      furCoverage: d.furCoverage, armScale: Math.max(0.85, d.heightScale), skinTone: skin,
+    });
+    const wk = EVO_WEAPON[d.weapon];
+    weapons.configure({
+      allowed: [wk],
+      current: wk,
+      ammoOverrides: { [wk]: DEFS[wk].maxCarry },
+      accuracyErrorRad: ERR_MAX_RAD * (1 - formant(rung)),
+      throwSpeedMul: SPEED_MUL_MIN + (1 - SPEED_MUL_MIN) * formant(rung),
+    });
+  };
+
+  // ---- damage out of the local player (projectiles + melee → bots) ----
+  const hitTarget = (
+    targetId: string, zone: 'head' | 'body', mul: number, melee: boolean, point: THREE.Vector3,
+  ): void => {
+    if (evo.frozen || selfDead || evo.isInvulnerable(targetId) || !evo.isAlive(targetId)) return;
+    const dmg = Math.max(1, Math.round(pvpDamage(myRung, zone) * mul));
+    engine.camera.getWorldDirection(dirTmp);
+    const snowy = terrain.height(point.x, point.z) > 52;
+    blood.spray(point, dirTmp, dmg / 60, snowy);
+    blood.decal(point.x, point.z, 0.3 + (dmg / 60) * 0.8, snowy);
+    const { dead } = bots.applyDamage(targetId, dmg, { x: dirTmp.x, z: dirTmp.z }, self.id);
+    if (dead) {
+      hud.addKill(`YOU FELLED ${nameOf(targetId).toUpperCase()}`);
+      audio.play('boneCrunch', { x: point.x, z: point.z });
+      evo.registerKill(self.id, targetId, melee);
+    }
+  };
+
+  // ---- damage into the local player ----
+  const hurtSelf = (dmg: number, killerId: string | null, melee: boolean): void => {
+    if (selfDead || dmg <= 0 || evo.isInvulnerable(self.id)) return;
+    myHp -= dmg;
+    hud.flashDamage();
+    audio.play('hurt');
+    audio.grunt(formant(myRung));
+    if (myHp > 0) return;
+    myHp = 0;
+    selfDead = true;
+    hud.setDeathVisible(true, 'THE LADDER RECLAIMS YOU — RESPAWNING…');
+    audio.play('death');
+    if (killerId) evo.registerKill(killerId, self.id, melee);
+    else evo.registerDeath(self.id);
+  };
+
+  // ---- weapons (evolution arsenal; intersects PvP spheres, not animals) ----
+  const weapons = new WeaponSystem(
+    engine.camera, terrain, engine.scene, engine.renderer.domElement,
+    {
+      onThrow: (kind) => {
+        audio.grunt(formant(myRung));
+        if (kind === 'arrow') { audio.play('bowLoose'); audio.play('arrowWhoosh'); }
+        else audio.play('whoosh');
+      },
+      onStick: (point) => audio.play('thunk', { x: point.x, z: point.z }),
+      onHitAny: (targetId, zone, point, kind, power) => {
+        audio.play('fleshHit', { x: point.x, z: point.z });
+        if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });
+        hitTarget(targetId, zone, kind === 'arrow' ? 0.5 + 0.5 * power : 1, false, point);
+      },
+      onMeleeSwing: () => audio.play('meleeWhoosh'),
+      onMeleeHit: (targetId, point, weapon) => {
+        audio.play(weapon === 'club' ? 'clubThud' : 'punch', { x: point.x, z: point.z });
+        hitTarget(targetId, 'body', 1, rungData(myRung).melee !== 'none', point);
+      },
+      onSwitch: () => audio.play('uiClick'),
+      onPickup: () => audio.play('pickup'),
+    },
+    {
+      isAimKeyDown: () => input.down('KeyF'),
+      isActive: () => input.locked && !evo.frozen && !selfDead,
+      isKeyDown: (code: string) => input.down(code),
+    },
+  );
+  weapons.setIntersect((from, to) => pvp.intersect(from, to));
+  weapons.setMeleeIntersect((o, d, r, a) => pvp.melee(o, d, r, a));
+
+  // ---- bots rendered via the remote-avatar path (host's own screen) ----
+  const avatars = new Map<string, RemoteAvatar>();
+  const rungs = new Map<string, Rung>();
+  for (const p of bots.profiles()) {
+    const av = new RemoteAvatar(engine.scene, p.appearance ?? { species: p.species }, p.name);
+    avatars.set(p.id, av);
+    rungs.set(p.id, 1);
+    void av.ready.then(() => {
+      if (av.realistic) SpeciesMorph.apply(av.realistic, rungs.get(p.id) ?? 1);
+    });
+  }
+  const morphTo = (id: string, rung: Rung): void => {
+    const from = rungs.get(id) ?? 1;
+    rungs.set(id, rung);
+    const av = avatars.get(id);
+    if (av?.realistic) SpeciesMorph.transition(av.realistic, from, rung, 0.8);
+  };
+
+  // ---- EvolutionMode events ----
+  evo.on('evolve', ({ id, rung }) => {
+    bots.setTier(id, rung);
+    if (id !== self.id) { morphTo(id, rung); return; }
+    myRung = rung;
+    myHp = maxHpAt(rung); // a new body, whole again
+    applySelfRung(rung);
+    fx.evolve();
+    audio.evolveSting();
+    evoHud.showEvolve(rung);
+  });
+  evo.on('demote', ({ id, rung }) => {
+    bots.setTier(id, rung);
+    if (id !== self.id) { morphTo(id, rung); return; }
+    myRung = rung;
+    applySelfRung(rung);
+    fx.demote();
+    audio.demoteSting();
+    evoHud.showDemote(rung);
+  });
+  evo.on('respawn', ({ id, x, z, rung }) => {
+    if (id === self.id) {
+      player.position.set(x, terrain.height(x, z) + 1.7, z);
+      myRung = rung;
+      myHp = maxHpAt(rung);
+      selfDead = false;
+      hud.setDeathVisible(false);
+      applySelfRung(rung);
+    } else {
+      bots.setTier(id, rung);
+      bots.respawnAt(id, x, z);
+    }
+  });
+  evo.on('boundary', ({ id, dmg }) => {
+    if (id === self.id) {
+      hud.toast('TURN BACK — THE HUNT-HORN SOUNDS', 900);
+      hurtSelf(dmg, null, false);
+    } else {
+      const { dead } = bots.applyDamage(id, dmg, { x: 0, z: 0 });
+      if (dead) evo.registerDeath(id);
+    }
+  });
+  evo.on('update', (s) => evoHud.setStandings(s));
+  evo.on('win', ({ id, standings }) => evoHud.showWin(id, standings, () => location.reload()));
+  evo.on('restart', () => location.reload());
+  evo.on('phase', ({ phase }) => {
+    if (phase === 'live') hud.toast('EVOLVE — TWO KILLS CLIMB A RUNG', 3000);
+  });
+
+  // ---- bot attacks: brain decides WHEN, evolution.ts rolls IF (canon) ----
+  const lastStates = new Map<string, PlayerState>();
+  bots.onEvent((e) => {
+    if (e.type === 'botDeath') {
+      if (e.by !== self.id) hud.addKill(`${nameOf(e.botId).toUpperCase()} FELL`);
+      return;
+    }
+    if (e.type !== 'botAttack' || evo.frozen || evo.isInvulnerable(e.targetId)) return;
+    const b = lastStates.get(e.botId);
+    if (!b) return;
+    const onSelf = e.targetId === self.id;
+    if (onSelf && selfDead) return;
+    const t = onSelf ? null : lastStates.get(e.targetId);
+    if (!onSelf && !t) return;
+    const tx = onSelf ? player.position.x : t!.x;
+    const tz = onSelf ? player.position.z : t!.z;
+    const tEyeY = onSelf ? player.position.y : t!.y;
+    const tSpeed = onSelf ? player.groundSpeed : 2; // bot speeds not tracked — fair middle
+    const rung = evo.rungOf(e.botId);
+    const d = Math.hypot(tx - b.x, tz - b.z);
+    const crouched = tEyeY - terrain.height(tx, tz) < 1.4;
+    const { hit, zone } = evo.botAttackRoll(rung, d, tSpeed, crouched);
+    if (!hit) return;
+    const melee = rungData(rung).melee === 'only';
+    const dmg = pvpDamage(rung, zone);
+    if (onSelf) {
+      hurtSelf(dmg, e.botId, melee);
+    } else {
+      const { dead } = bots.applyDamage(e.targetId, dmg, { x: tx - b.x, z: tz - b.z }, e.botId);
+      if (dead) evo.registerKill(e.botId, e.targetId, melee);
+    }
+  });
+
+  // ---- frame loop ----
+  const positions = new Map<string, { x: number; z: number }>();
+  const targets: PvPTarget[] = [];
+  const humans: PlayerState[] = [];
+  let rigBob = 0;
+  let stepPhase = 0;
+  let prevDraw = 0;
+  player.onJump = () => audio.grunt(formant(myRung));
+  applySelfRung(1);
+  hud.toast('11 RIVALS · LAST SPECIES STANDING', 4000);
+
+  const myState = (): PlayerState => ({
+    id: self.id, x: player.position.x, y: player.position.y, z: player.position.z,
+    yaw: player.viewYaw, pitch: player.viewPitch,
+    anim: player.groundSpeed > 6 ? 'run' : player.groundSpeed > 0.4 ? 'walk' : 'idle',
+    species: self.species, name: self.name, hp: myHp,
+  });
+
+  engine.start((dt, time) => {
+    const live = !evo.frozen && !selfDead;
+    if (live) {
+      player.update(dt);
+      weapons.update(dt);
+    } else {
+      input.consumeMouse(); // discard deltas so unfreezing doesn't snap the view
+    }
+    if (weapons.drawPhase > 0 && prevDraw === 0) audio.play('bowDraw');
+    prevDraw = weapons.drawPhase;
+    rigBob = player.groundSpeed > 0.5 ? rigBob + dt * (2.8 + player.groundSpeed) : 0;
+    fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
+
+    humans.length = 0;
+    if (live) humans.push(myState());
+    if (!evo.frozen) bots.update(dt, time, humans);
+    lastStates.clear();
+    positions.clear();
+    targets.length = 0;
+    for (const s of bots.states()) { // dead bots are omitted until respawn
+      lastStates.set(s.id, s);
+      positions.set(s.id, { x: s.x, z: s.z });
+      targets.push({
+        id: s.id, x: s.x, eyeY: s.y, z: s.z,
+        scale: rungData(evo.rungOf(s.id)).hitboxScale,
+      });
+      const av = avatars.get(s.id);
+      if (av) { av.setVisible(true); av.apply(s); }
+    }
+    for (const [id, av] of avatars) {
+      if (!lastStates.has(id)) av.setVisible(false);
+      av.update(dt, time);
+    }
+    if (!selfDead) positions.set(self.id, { x: player.position.x, z: player.position.z });
+    pvp.refresh(targets);
+    evo.update(dt, positions);
+    evoHud.setPhase(evo.phase, evo.phaseTimeLeft);
+
+    // FOV stretch + listener + footsteps (hunt-glue equivalent, no session)
+    const targetFov = BASE_FOV + player.targetFovBias;
+    if (Math.abs(engine.camera.fov - targetFov) > 0.01) {
+      engine.camera.fov += (targetFov - engine.camera.fov) * Math.min(1, 6 * dt);
+      engine.camera.updateProjectionMatrix();
+    }
+    audio.setListener(player.position.x, player.position.z, player.viewYaw);
+    audio.startAmbient();
+    stepPhase += player.groundSpeed * dt * 2.1;
+    if (stepPhase > 1) {
+      stepPhase = 0;
+      if (live && player.groundSpeed > 0.5) {
+        const snow = terrain.height(player.position.x, player.position.z) > SNOWLINE_Y;
+        audio.footstep(snow ? 'snow' : 'grass');
+      }
+    }
+    hud.setCompass(player.viewYaw);
+    hud.setVitals((myHp / maxHpAt(myRung)) * 100, player.stamina);
+    worldFrame(dt, time);
+  });
+}

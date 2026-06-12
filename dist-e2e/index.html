@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primal Hunt — ice-age hunting, together.</title>
+  <meta name="description" content="Hunt mammoths across a procedural ice-age steppe with your tribe. Browser-based co-op hunting — no install, no servers, just a party code." />
+  <meta name="theme-color" content="#0a0e12" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta property="og:title" content="Primal Hunt — ice-age hunting, together." />
+  <meta property="og:description" content="Hunt mammoths across a procedural ice-age steppe with your tribe. Browser co-op, no install." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/favicon.svg" />
+  <meta name="twitter:card" content="summary" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0e12; }
+    #app { width: 100%; height: 100%; }
+    #hud { position: fixed; inset: 0; pointer-events: none; font-family: ui-monospace, monospace; }
+    #crosshair {
+      position: absolute; left: 50%; top: 50%; width: 6px; height: 6px;
+      margin: -3px 0 0 -3px; border-radius: 50%;
+      background: rgba(255,255,255,0.65); box-shadow: 0 0 4px rgba(0,0,0,0.8);
+    }
+    #stats {
+      position: absolute; top: 10px; left: 10px; color: #cfe3cf;
+      font-size: 12px; text-shadow: 0 1px 2px #000;
+    }
+    #intro {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 14px;
+      background: rgba(6,10,14,0.72); color: #e8e2d4; pointer-events: auto;
+      transition: opacity 0.4s; cursor: pointer;
+    }
+    #intro h1 { font-size: 42px; letter-spacing: 8px; font-weight: 600; }
+    #intro p { font-size: 14px; color: #b9b0a0; }
+    #intro.hidden { opacity: 0; pointer-events: none; }
+  </style>
+  <script type="module" crossorigin src="/assets/index-DXrWEY9N.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/trystero-BxViPoSu.js">
+  <link rel="modulepreload" crossorigin href="/assets/three-D-wYqCRC.js">
+  <link rel="modulepreload" crossorigin href="/assets/postfx-Bgx6I8FK.js">
+  <link rel="stylesheet" crossorigin href="/assets/index-ByezbUaK.css">
+</head>
+<body>
+  <div id="app"></div>
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="stats"></div>
+    <div id="intro">
+      <h1>PRIMAL HUNT</h1>
+      <p>Click to enter the steppe — WASD move · SHIFT sprint · SPACE jump · mouse look</p>
+    </div>
+  </div>
+</body>
+</html>

@@ -34,7 +34,7 @@ const SPECS: VariantSpec[] = [
 ];
 
 const BARK_TINT = 0x8a7a66; // greyer dead-winter bark
-const LEAF_TINT = new THREE.Color(0x93b285); // taiga green (multiplied with needle map; sRGB→linear darkens it ~3x)
+const LEAF_TINT = new THREE.Color(0x86a690); // cold blue-green spruce (multiplied with needle map; sRGB→linear darkens it ~3x)
 const SNOW_TINT = new THREE.Color(0xdce6ec); // light snow dusting on upper canopy
 
 function applySpec(tree: Tree, s: VariantSpec): void {
@@ -77,7 +77,7 @@ function addLeafColors(geo: THREE.BufferGeometry): void {
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const t = (pos.getY(i) - bb.min.y) / span;
-    const snow = THREE.MathUtils.smoothstep(t, 0.7, 1) * 0.3; // subtle dusting, top only
+    const snow = THREE.MathUtils.smoothstep(t, 0.6, 1) * 0.45; // visible frost on upper canopy
     c.copy(LEAF_TINT).lerp(SNOW_TINT, snow);
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;

@@ -111,7 +111,7 @@ void main() {
   if (!gl_FrontFacing) n = -n;
 
   vec3 albedo = mix(uRoot, uTip, pow(vT, 1.35));
-  albedo *= mix(vec3(0.72, 0.9, 0.58), vec3(1.1, 1.0, 0.72), vVar); // green<->dry per blade
+  albedo *= mix(vec3(0.72, 0.84, 0.70), vec3(1.06, 1.0, 0.84), vVar); // cold sage<->frosted dry per blade
 
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
   float wrap = clamp((dot(n, uSunDir) + 0.4) / 1.4, 0.0, 1.0);          // soft wrap diffuse
@@ -146,8 +146,8 @@ export function createGrassMaterial(opts: GrassMaterialOpts): THREE.ShaderMateri
       uWindDir: { value: opts.windDir.clone() },
       uWindStrength: { value: opts.windStrength },
       uFade: { value: new THREE.Vector2(opts.fadeStart, opts.fadeEnd) },
-      uRoot: { value: new THREE.Color(0.13, 0.16, 0.07) }, // blends into terrain greens
-      uTip: { value: new THREE.Color(0.37, 0.33, 0.17) }, // dry steppe straw (muted)
+      uRoot: { value: new THREE.Color(0.12, 0.14, 0.1) }, // blends into cold terrain sage
+      uTip: { value: new THREE.Color(0.33, 0.32, 0.23) }, // frosted steppe straw (cold, muted)
       uSunDir: { value: sunDir },
       uSunColor: { value: new THREE.Color(0xfff0dd).multiplyScalar(1.35) },
       uSkyAmb: { value: new THREE.Color(0xb9c9e2).multiplyScalar(0.55) },

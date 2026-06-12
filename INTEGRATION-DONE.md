@@ -172,3 +172,133 @@ succeeds (443ms).
   anyway.
 - `deerkill` lacks attacker position context for guests' positional audio —
   event carries x/z but no sound is played for it (silent kill-feed entry).
+
+---
+
+# INTEGRATION-DONE — pass 3 (2026-06-11, integrator #3)
+
+Files touched: `src/main.ts`, `src/game/wiring.ts`, `src/core/engine.ts` (1 line),
+`src/ui/hud.ts` (additive only), `src/ui/lobby.ts` (mode-select only),
+`src/entities/remote-avatar.ts` (rewrite), `src/world/vegetation.ts` (SHELL §3
+2-line lazy-import diff only). New files: `src/game/evo-wiring.ts`,
+`src/game/pvp-hittest.ts`. `bunx tsc --noEmit` exit 0 (whole project);
+`bun run build` succeeds in 325ms — eager set ~426 kB gz (index 89 + three 163 +
+postfx 152 + trystero 21.5), ez-tree 2,986 kB gz now a LAZY chunk.
+
+## Wired
+
+### 1. Atmosphere + world (INTEGRATION-atmosphere / -terrain)
+- `SkySystem(scene, renderer)` → PMREM sky IBL on. `CloudSystem` + `WeatherSystem`
+  (after sky, reads fog) constructed + updated per frame. `IceWater`/`Debris`
+  static; `Camp` with `camp.update(dt)` ember flicker.
+- `engine.setQuality('low')` now also drops god rays (`setGodRaysEnabled`).
+- Common per-frame world updates extracted to a `worldFrame(dt,time)` closure
+  shared by hunt and evolution loops.
+
+### 2. Avatars (INTEGRATION-avatar / -lobby2 ripple)
+- `remote-avatar.ts` rewritten: `RealisticAvatar` from the peer's
+  `appearance`, automatic `Caveman` fallback when `.ready` rejects. Gender/species-
+  aware eye height; per-frame `update(dt,time)` drives clips; speed01 derived
+  from displacement; `setLook(0, pitch)`; exposes `.realistic` for SpeciesMorph
+  and `.setVisible()` for dead-bot hiding.
+- main.ts: `setAvatarCtor(RealisticAvatar)` at boot (prod lobby preview),
+  `profiles` store full member (appearance+loadout), helloMsg sends full self,
+  remote avatars get the wire appearance, avatar.update called every frame.
+- `weapons.configure({ current: self.loadout })` = lobby weapon-of-choice spawns
+  equipped. `fpRig.setSkinTone` + `setSpeciesLook({fur 0, arm 1})` from the
+  SKIN_RAMPS swatch — FP arms match the customized hunter.
+
+### 3. Guide + compass markers (INTEGRATION-guide)
+- Guide constructed in hunt boot; wiring hooks: lowHunger (<40), lowStamina
+  (exhausted), damaged (trample + bite), killAnimal, meatGained, nearSpear
+  (onStick), weaponReady (after weapons), setMode on roster flip.
+- `hud.setMarkers(bearingsDeg)` additive API — amber diamond pips on the compass
+  tape; `wiring.markers()` feeds live herd + deer centroid bearings per frame.
+
+### 4. Blood (INTEGRATION-blood)
+- onHit → spray + ground decal (snowy >52m), optimistic on guests; wounded-trail
+  sampler `bloodTrail()` in `wiring.frame` (drip per ~2m below WOUND_HP, host,
+  solo AND guests via applyWire state); butcher success → growing gore decal +
+  0.45 upward spray; `blood.update` in worldFrame.
+
+### 5. NETGAPS §1/§2/§4 (shared hunt state + hp wire)
+- §1a-1g applied verbatim: `attachSession`/`setNetRole('guest')`, wiring
+  `sendAct`/`isGuest`, meat/feed/hunger GameEvent branches, guest feed + butcher
+  act-forwarding ('CLAIMING…' until the host's 'meat' grant), promotion passes
+  session + flips isGuest. §1h skipped (FAUNA_YIELD kept — cosmetic cleanup).
+- §2: `myState()` carries hp; remote threats carry `s.hp` (wolf courage).
+
+### 6. SHELL §3 + §4
+- vegetation.ts: ez-tree behind `import('./trees')`, `buildVegetation` async
+  (trees pop in ~a frame after the lazy chunk lands). main.ts `void`s the call.
+- `showLoading()/hideLoading()` wrap bootGame.
+
+### 7. Audio polish touchpoints (INTEGRATION-AUDIOPOLISH)
+- bite → `biteSnap` at location (+hurt for self); head hits → `boneCrunch`;
+  melee swing → `meleeWhoosh`; club/fist connect → `clubThud`/`punch` (evolution);
+  bow → `bowDraw` (draw start), `bowLoose` + `arrowWhoosh` (release).
+- `wiring.animalBeds()`: gallopLoop (nearest deer wire speed01>0.6),
+  mammothIdleLoop (nearest mammoth speed01<0.15 within 35m), wolfGrowl every
+  3-6s while a live wolf is within 18m — all derived from animal wires, no new
+  entity APIs.
+
+### 8. EVOLUTION MODE (lobby cards → full solo loop)
+- Lobby title screen: THE HUNT | EVOLUTION cards (reuses ph-card styling),
+  persisted in `ph-look-v1`; `Session.mode`; host start msg sends `mode`; guests
+  honor `msg.mode ?? 'hunt'`. CREATE/JOIN gated with "EVOLUTION IS SOLO VS 11
+  BOTS — ONLINE SOON" while evolution is picked.
+- `src/game/evo-wiring.ts` `startEvolution()`: EvolutionMode (5-rung ladder-v2
+  consumed via RUNG_COUNT/rungData — no hardcoded counts) + BotManager (11 bots)
+  + EvoHUD (ladder/banners/countdown/win screen) + HUD (vitals/compass/killfeed,
+  hunt chrome hidden, death overlay) + EvolveFX + evolve/demote stings + grunt
+  formant on jump/throw/hurt.
+- Per-rung self feel: `applySpeciesProfile(buildProfileFromRung)` (0.8s growth),
+  `fpRig.setSpeciesLook` (pelt recedes, arms rescale, own skin tone),
+  `weapons.configure` per rung via `EVO_WEAPON` (ladder EvoWeaponKind →
+  WeaponSystem kind), error cone ±5°→0 and throw speed 0.85→1 up the ladder,
+  ammo refilled per rung.
+- PvP: `src/game/pvp-hittest.ts` — head sphere 0.25r at eye + vertical body
+  capsule (0.34r), scaled by ladder hitboxScale; projectiles via setIntersect,
+  melee via 3-ray-fan setMeleeIntersect. Bots damaged through
+  `bots.applyDamage` → `evo.registerKill` (melee kills demote per canon: ladder
+  melee !== 'none' for self, === 'only' for bots).
+- Bot attacks: `botAttack` event → `evo.botAttackRoll(rung, dist, speed,
+  crouched)` → `pvpDamage` → self hp ledger or bot damage. Boundary ticks hurt
+  self/bots; deaths → registerDeath. Respawns teleport + heal to maxHpAt(rung).
+- Bots render via the RemoteAvatar path from `bots.states()` (dead = hidden);
+  `SpeciesMorph.apply(rung 1)` on load, `.transition(from, to, 0.8s)` on
+  evolve/demote — others SEE your rung. Win → EvoHUD walk-off + restart
+  (location.reload). Fully offline playable: solo = you + 11 bots.
+
+## Stubbed / gaps (honest list)
+- **Net evolution NOT playable.** Lobby gates EVOLUTION to solo, so no desync is
+  reachable. The whole NETGAPS §3 surface (broadcastEvent mirrors, onPvpHit host
+  resolution, reportPvpHit guest claims, setPlayersSource bot wires, 1Hz
+  standings msg, guest mirror boot path) is landed in src/net but UNCONSUMED.
+  Lifting = wire §3 in evo-wiring + a guest-lite boot path + remove the 2 lobby
+  gates. Noted in INTEGRATION-NEEDS.md.
+- Evolution warmup/death freezes mouse look entirely (PlayerControls has no
+  look-only update); accumulated deltas are discarded so unfreeze doesn't snap.
+- Bot-vs-bot `botAttackRoll` target speed approximated at 2 m/s (bot states
+  don't carry speed); self uses real groundSpeed.
+- SpeciesMorph only attaches to RealisticAvatar — Caveman-fallback bots show no
+  rung morph (ladder HUD still tracks them).
+- `projectileThreats` not fed to `bots.update` — bots don't duck incoming fire.
+- `iceAmbient` not wired (no `water.onIce(x,z)` API — water owner);
+  `deerSnort` not wired (no fauna alert event — fauna owner).
+- Audio beds infer modes from wire speed01 (graze <0.15, flee >0.6, growl =
+  proximity) — close enough but not mode-exact.
+- Evolution demote keeps current hp (heal happens on evolve/respawn only) —
+  design choice, revisit in tuning.
+- `EVOLUTION_TIERS` in weapon-meshes.ts is stale (11 entries vs 5-rung ladder);
+  evo-wiring deliberately uses `rungData().weapon` instead. Weapons owner may
+  delete it.
+- Line budgets: main.ts 312, wiring.ts 311, evo-wiring.ts 347 — over the 300
+  guideline; next refactor split candidates noted in PROGRESS.
+- NOT browser-verified (integrator has no browser). Verifier checklist:
+  atmosphere (sun disc az 205°, rays behind trees, gone on quality low; snow +
+  60-120s gusts; IBL blue shadow fill), rigged remote avatars + lobby preview in
+  PROD build, compass pips track herd/deer, blood trails after wounding a deer,
+  guide tips fire once each, full evolution match solo (warmup → climb → morphs
+  on bots → win walk-off → restart), 2-tab hunt: butcher dedup + Q-feed sync +
+  guest avatar appearance.

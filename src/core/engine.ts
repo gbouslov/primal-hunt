@@ -50,6 +50,7 @@ export class Engine {
     this.renderer.setPixelRatio(q === 'high' ? base : base / 2);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.postfx.setAOEnabled(q === 'high');
+    this.postfx.setGodRaysEnabled(q === 'high');
     this.postfx.setSize(window.innerWidth, window.innerHeight);
   }
 

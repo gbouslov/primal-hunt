@@ -31,6 +31,7 @@ const CSS = `
 .ph-hud-pt{display:inline-block;width:${CELL}px;text-align:center;line-height:24px;font-size:11px;letter-spacing:.18em;color:#9aa3ab}
 .ph-hud-pt.is-card{color:#ece4d2;font-weight:700}
 .ph-hud-tick{position:absolute;left:50%;top:0;width:1px;height:100%;background:#e0a35c}
+.ph-hud-mark{position:absolute;top:8px;width:7px;height:7px;background:#c97e3a;border:1px solid rgba(20,14,8,.8);transform:translateX(-50%) rotate(45deg);box-shadow:0 0 6px rgba(224,163,92,.55);pointer-events:none}
 .ph-hud-prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);min-width:220px;text-align:center;font-size:15px;letter-spacing:.3em;color:#ece4d2;text-shadow:0 2px 8px rgba(0,0,0,.85)}
 .ph-hud-promptbar{height:2px;margin:7px auto 0;width:0%;background:#e0a35c}
 .ph-hud-toasts{position:absolute;top:84px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
@@ -95,6 +96,11 @@ export class HUD {
   private readonly vignette: HTMLDivElement;
   private readonly death: HTMLDivElement;
   private readonly deathSub: HTMLDivElement;
+  private readonly topEl: HTMLDivElement;
+  private readonly gearEl: HTMLDivElement;
+  private readonly compassEl: HTMLDivElement;
+  private readonly marks: HTMLDivElement[] = []; // compass animal-cluster pips
+  private headingDeg = 0; // last setCompass heading, for marker placement
 
   constructor() {
     if (!document.getElementById('ph-hud-style')) {
@@ -121,6 +127,8 @@ export class HUD {
     gear.append(el('div', 'ph-hud-label', 'SPEARS'), pipRow, this.meat);
 
     const top = el('div', 'ph-hud-top');
+    this.topEl = top;
+    this.gearEl = gear;
     top.append(el('div', 'ph-hud-label', 'TRIBE HUNGER'));
     this.hungerWrap = el('div', 'ph-hud-hunger');
     this.hungerFill = el('div', 'ph-hud-fill');
@@ -129,6 +137,7 @@ export class HUD {
     top.append(this.hungerWrap, this.timer);
 
     const compass = el('div', 'ph-hud-compass');
+    this.compassEl = compass;
     this.tape = el('div', 'ph-hud-tape');
     for (let i = 0; i < 24; i++) {
       const label = PTS[i % 8];
@@ -182,8 +191,47 @@ export class HUD {
   /** yaw in radians, three.js convention (0 faces −Z = north, +yaw turns left). */
   setCompass(yaw: number): void {
     const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
+    this.headingDeg = deg;
     const x = COMPASS_W / 2 - (8 + deg / 45) * CELL - CELL / 2;
     this.tape.style.transform = `translateX(${x.toFixed(1)}px)`;
+  }
+
+  /** Animal-cluster pips on the compass tape. Bearings in degrees (0 = north).
+   *  Call every frame after setCompass; pips off-tape are hidden. */
+  setMarkers(bearingsDeg: number[]): void {
+    while (this.marks.length < bearingsDeg.length) {
+      const m = el('div', 'ph-hud-mark');
+      this.marks.push(m);
+      this.compassEl.append(m);
+    }
+    for (let i = 0; i < this.marks.length; i++) {
+      const m = this.marks[i];
+      if (i >= bearingsDeg.length) { m.style.display = 'none'; continue; }
+      const delta = ((bearingsDeg[i] - this.headingDeg + 540) % 360) - 180;
+      const x = COMPASS_W / 2 + (delta / 45) * CELL;
+      if (x < 5 || x > COMPASS_W - 5) { m.style.display = 'none'; continue; }
+      m.style.display = '';
+      m.style.left = `${x.toFixed(1)}px`;
+    }
+  }
+
+  /** Evolution mode drives vitals directly (no HuntSession bound). 0-100 each. */
+  setVitals(hp: number, stamina: number): void {
+    this.hpFill.style.width = `${Math.max(0, Math.min(100, hp))}%`;
+    this.stFill.style.width = `${Math.max(0, Math.min(100, stamina))}%`;
+  }
+
+  /** Hide hunt-only chrome (hunger/timer + spears/meat) for evolution mode. */
+  showHuntChrome(show: boolean): void {
+    this.topEl.style.display = show ? '' : 'none';
+    this.gearEl.style.display = show ? '' : 'none';
+  }
+
+  /** Direct death-overlay control for modes without a bound HuntSession. */
+  setDeathVisible(v: boolean, sub?: string): void {
+    this.death.style.display = v ? '' : 'none';
+    if (sub) this.deathSub.textContent = sub;
+    if (v) this.flashDamage();
   }
 
   prompt(text: string | null): void {

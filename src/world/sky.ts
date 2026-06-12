@@ -14,8 +14,8 @@ const SUN_INTENSITY_HIGH = 2.4; // lerp hits the tuned 2.2 at the 14° default
 const ENV_INTENSITY = 0.55; // scene.environment (PMREM-from-Sky IBL) strength
 const HEMI_WITH_ENV = 0.25; // hemisphere drops to shadow-fill once IBL exists
 const HEMI_NO_ENV = 0.7; // pre-IBL tuned value; kept if no renderer is passed
-const FOG_COLOR = 0xb6c4d6;
-const FOG_DENSITY = 0.0005; // mountains at 400-600m stay visible through haze
+const FOG_COLOR = 0xb4c3d8; // cold blue-grey haze
+const FOG_DENSITY = 0.0006; // mountains at 400-600m stay visible through cold haze
 // ------------------------------------------------------------------------------
 
 /** Atmospheric sky, sun light with player-following shadow frustum, fog, and
@@ -39,8 +39,8 @@ export class SkySystem {
     scene.add(this.sky);
 
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 5.5;
-    u.rayleigh.value = 1.8;
+    u.turbidity.value = 4.0; // crisper cold-steppe blue (was 5.5 — warm hazy)
+    u.rayleigh.value = 2.1;
     u.mieCoefficient.value = 0.004;
     u.mieDirectionalG.value = 0.85;
 

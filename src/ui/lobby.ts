@@ -7,7 +7,7 @@ import './lobby.css';
 import { NetRoom, selfId } from '../net/room';
 import { previewTeams } from '../net/protocol';
 import type {
-  CavemanAppearance, LobbyMember, LobbyMsg, PlayerProfile, Species, WeaponKind,
+  CavemanAppearance, GameMode, LobbyMember, LobbyMsg, PlayerProfile, Species, WeaponKind,
 } from '../net/protocol';
 import { CharPreview, HAIR_DEFS, SKIN_RAMPS, WARPAINTS } from './char-preview';
 import type { PreviewMember } from './char-preview';
@@ -16,6 +16,18 @@ import { GameAudio } from '../core/audio';
 export type Session = {
   net: NetRoom | null;
   self: PlayerProfile & { appearance: CavemanAppearance; loadout: WeaponKind };
+  mode: GameMode;
+};
+
+const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
+  hunt: {
+    title: 'THE HUNT', tag: 'CO-OP · SURVIVAL',
+    blurb: 'Feed the tribe. Mammoths, wolves and the cold all want you dead.',
+  },
+  evolution: {
+    title: 'EVOLUTION', tag: 'FFA · SOLO VS 11 BOTS',
+    blurb: 'Gun-game ladder: climb five species, two kills a rung. A bow ends it.',
+  },
 };
 
 const SPECIES: Record<Species, { title: string; tag: string; blurb: string }> = {
@@ -93,6 +105,7 @@ export class Lobby {
   private hairIdx = 1;
   private paintIdx = 0;
   private loadout: WeaponKind = 'spear';
+  private gameMode: GameMode = 'hunt';
   private hunterName = '';
   private net: NetRoom | null = null;
   private readonly members = new Map<string, LobbyMember>();
@@ -144,6 +157,7 @@ export class Lobby {
       if (typeof s.hairIdx === 'number') this.hairIdx = Math.min(3, Math.max(0, s.hairIdx | 0));
       if (typeof s.paintIdx === 'number') this.paintIdx = Math.min(2, Math.max(0, s.paintIdx | 0));
       if (s.loadout === 'spear' || s.loadout === 'atlatl' || s.loadout === 'sling') this.loadout = s.loadout;
+      if (s.mode === 'hunt' || s.mode === 'evolution') this.gameMode = s.mode;
       if (typeof s.name === 'string') this.hunterName = s.name.slice(0, 14);
     } catch { /* fresh defaults */ }
   }
@@ -151,7 +165,8 @@ export class Lobby {
   private saveLook(): void {
     localStorage.setItem(LOOK_KEY, JSON.stringify({
       species: this.species, gender: this.gender, skinTone: this.skinTone,
-      hairIdx: this.hairIdx, paintIdx: this.paintIdx, loadout: this.loadout, name: this.hunterName,
+      hairIdx: this.hairIdx, paintIdx: this.paintIdx, loadout: this.loadout,
+      mode: this.gameMode, name: this.hunterName,
     }));
   }
 
@@ -190,6 +205,19 @@ export class Lobby {
     name.onchange = () => this.syncPreview();
     panel.append(name);
 
+    // Mode select: THE HUNT | EVOLUTION (reuses the species-card styling).
+    const modeCards = el('div', 'ph-cards');
+    (Object.keys(MODES) as GameMode[]).forEach((gm) => {
+      const c = el('button', `ph-card${this.gameMode === gm ? ' is-picked' : ''}`);
+      c.append(el('div', 'ph-card-title', MODES[gm].title));
+      c.append(el('div', 'ph-card-tag', MODES[gm].tag));
+      c.append(el('div', 'ph-card-blurb', MODES[gm].blurb));
+      c.onclick = () => this.pick(() => { this.gameMode = gm; });
+      parallax(c);
+      modeCards.append(c);
+    });
+    panel.append(modeCards);
+
     const cards = el('div', 'ph-cards');
     (Object.keys(SPECIES) as Species[]).forEach((sp) => {
       const c = el('button', `ph-card${this.species === sp ? ' is-picked' : ''}`);
@@ -202,10 +230,14 @@ export class Lobby {
     });
     panel.append(cards, this.buildCustomize());
 
-    const solo = el('button', 'ph-btn ph-btn-primary', 'HUNT ALONE');
+    const evoPicked = this.gameMode === 'evolution';
+    const solo = el('button', 'ph-btn ph-btn-primary', evoPicked ? 'BEGIN EVOLUTION' : 'HUNT ALONE');
     solo.onclick = () => { click(); this.begin(null); };
     const create = el('button', 'ph-btn', 'CREATE PARTY');
-    create.onclick = () => { click(); this.enterParty(randomCode()); };
+    create.onclick = () => {
+      if (this.gameMode === 'evolution') { this.flash('EVOLUTION IS SOLO VS 11 BOTS — ONLINE SOON'); return; }
+      click(); this.enterParty(randomCode());
+    };
 
     const joinRow = el('div', 'ph-join-row');
     const code = el('input', 'ph-input ph-code-input');
@@ -214,6 +246,7 @@ export class Lobby {
     code.oninput = () => { code.value = code.value.toUpperCase().replace(/[^A-Z]/g, ''); };
     const join = el('button', 'ph-btn', 'JOIN PARTY');
     const tryJoin = (): void => {
+      if (this.gameMode === 'evolution') { this.flash('EVOLUTION IS SOLO VS 11 BOTS — ONLINE SOON'); return; }
       if (code.value.length !== 4) { this.flash('PARTY CODE IS 4 LETTERS'); return; }
       click(); this.enterParty(code.value);
     };
@@ -304,7 +337,13 @@ export class Lobby {
   }
 
   private handleLobby(msg: LobbyMsg, from: string): void {
-    if (msg.kind === 'start') { if (!this.started) this.begin(this.net); return; }
+    if (msg.kind === 'start') {
+      if (!this.started) {
+        this.gameMode = msg.mode ?? 'hunt'; // host's pick is authoritative
+        this.begin(this.net);
+      }
+      return;
+    }
     if (msg.kind !== 'hello' && msg.kind !== 'update') return; // pstate is in-game traffic
     this.members.set(from, { ...msg.member, id: from }); // peer id is authoritative
     this.renderRoster();
@@ -336,7 +375,7 @@ export class Lobby {
     const start = el('button', 'ph-btn ph-btn-primary ph-start', 'BEGIN HUNT');
     start.onclick = () => {
       if (!this.net?.isHost) return;
-      this.net.sendLobby({ kind: 'start', seed: Date.now() });
+      this.net.sendLobby({ kind: 'start', seed: Date.now(), mode: this.gameMode });
       this.begin(this.net);
     };
     const leave = el('button', 'ph-btn ph-btn-quiet', 'LEAVE');
@@ -397,7 +436,7 @@ export class Lobby {
     this.started = true;
     this.preview.dispose();
     this.root.remove();
-    this.onStart({ net, self: this.profile() });
+    this.onStart({ net, self: this.profile(), mode: this.gameMode });
   }
 }
 

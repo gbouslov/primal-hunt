@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { Terrain, WORLD_SIZE } from './terrain';
-import { generateTreeVariants, LEAVES_CAST_SHADOW } from './trees';
+const treesReady = import('./trees'); // fetch starts at page load, resolves before world boot
 
 const TREES = 1100;
 const ROCKS = 700;
 const TUFTS = 9000;
 
 /** Instanced ez-tree taiga pines, boulders, and dry-grass tufts scattered deterministically. */
-export function buildVegetation(scene: THREE.Scene, terrain: Terrain): void {
+export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Promise<void> {
+  const { generateTreeVariants, LEAVES_CAST_SHADOW } = await treesReady;
   const rng = mulberry32(WORLD_SEED + 1);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
