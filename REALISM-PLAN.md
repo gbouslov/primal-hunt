@@ -57,3 +57,17 @@ pixel-peeping. Believable silhouette + PBR materials + skin SSS + real hair + go
 
 ## Status log
 - 2026-06-12: plan written; Wave 1 (A/B/C/D) launching as background subagents.
+
+## Status log (cont.)
+- 2026-06-12: Wave-1 SHIPPED + committed (a85b6bd). Skin SSS + PBR garments + the "glasses"
+  face bug fixed (hair cap was draping over the eyes; brow reshaped above eyeline). 24/24 e2e,
+  107-114fps. Fidelity ~30%→~50-55% (materials), face read fixed.
+- 2026-06-12: Mesh-sourcing verdict (ASSET-SOURCING.md): STAY on RPM body — it's the most
+  realistic free human; all CC0 candidates are stylized/sci-fi/faceless. Base-mesh swap is
+  OFF the table for now; the only real upgrade is a login-gated NoEdge Sketchfab mesh (Wave-3,
+  user-download + Mixamo re-rig). So realism = materials + garment silhouette + face, NOT mesh.
+- 2026-06-12: 3rd-person POV SHIPPED + committed (8daf270). Press V → chase cam + full body
+  from behind, MP-safe. Module built+verified standalone; in-game verify in progress.
+- 2026-06-12: Wave-2 launched: garment-silhouette overhaul (bury the modern t-shirt/pants/
+  sneakers under Paleolithic cloak+loincloth+hide-boots — the #1 "doesn't look archaic" fix)
+  + independent in-game verifier for TP + glasses (isolated worktree on committed HEAD).

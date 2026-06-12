@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import type { CavemanAppearance } from './caveman-parts';
 import { hairTint, skinTint } from './avatar-loader';
 import { buckskinTexture, furMat, hairMat, warpaintTexture } from './garment-textures';
-import { jag, raggedHem, bone, wpos, attach, wrapLimb } from './garment-geo';
+import {
+  jag, raggedHem, bone, wpos, attach, wrapLimb, hideBoot, hidePanel, boneNecklace,
+} from './garment-geo';
 import { applySkin } from './skin-material';
 
 // buckskinTexture attaches derived PBR maps as ad-hoc props; read them safely.
@@ -191,81 +193,81 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
   const hide = furMat('#5a4530');
   const loinHide = furMat('#6b5238');
   const peltFur = furMat(a.species === 'neanderthal' ? '#4a3826' : '#6a543a');
+  // Per-species rawness: earlier rungs wear bulky raw pelt, later rungs a trimmer
+  // worked-hide cloak (1 = afarensis shaggiest … 0 = sapiens tailored).
+  const RAW: Record<string, number> = {
+    afarensis: 1, erectus: 0.78, heidelbergensis: 0.55, neanderthal: 0.38, sapiens: 0.2,
+  };
+  const raw = RAW[a.species] ?? 0.3;
+  const mantleMat = raw > 0.5 ? peltFur : hide; // raw=pelt, worked=hide
   const shoulderW = wpos(armL).distanceTo(wpos(armR)) / 2;
   const chest = wpos(spine1).lerp(wpos(spine2), 0.6);
   const hipP = wpos(hips);
   const neckP = wpos(neck);
 
-  // BULK: thick chest/back hide wrap — wider than the body, ragged hem, so the
-  // hunter's silhouette is broad and shaggy instead of body-tight.
+  // BULK: thick chest/back hide wrap — wider than the body so the hunter reads broad.
   const bandH = (neckP.y - hipP.y) * 0.62;
-  const bandGeo = new THREE.CylinderGeometry(
-    shoulderW * 0.98, shoulderW * 1.12, bandH, 18, 4, true,
-  );
+  const bandGeo = new THREE.CylinderGeometry(shoulderW * 0.98, shoulderW * 1.12, bandH, 18, 4, true);
   bandGeo.scale(1, 1, 0.9);
   raggedHem(jag(bandGeo, 0.02), 0.08);
   attach(spine1, bandGeo, hide,
     chest.clone().setY(hipP.y + bandH * 0.58).setZ(chest.z * 0.5));
 
-  // ASYMMETRY: heavy fur mantle slung over the RIGHT shoulder + across the chest
-  // diagonally. A big lumpy half-dome cap on the shoulder, then a draping wedge.
-  const shoulderCap = new THREE.SphereGeometry(shoulderW * 0.62, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  shoulderCap.scale(1.15, 0.85, 1.0);
-  attach(spine2, jag(shoulderCap, 0.02), peltFur,
-    wpos(armR).lerp(neckP, 0.32).add(new THREE.Vector3(0.01, 0.05, 0)));
-  // diagonal mantle drape from right shoulder down to left hip, ragged bottom
-  const drape = new THREE.CylinderGeometry(shoulderW * 0.5, shoulderW * 0.78, bandH * 0.95, 14, 4, true);
-  drape.scale(1.0, 1, 0.85);
-  raggedHem(jag(drape, 0.022), 0.09);
-  const drapeM = attach(spine1, drape, peltFur,
-    chest.clone().setY(hipP.y + bandH * 0.5).setZ(chest.z * 0.5)
-      .add(new THREE.Vector3(-shoulderW * 0.12, 0, 0)));
-  drapeM.rotateZ(0.22); // tilt the drape across the torso
+  // ASYMMETRY: a BIG shaggy pelt mantle over the RIGHT shoulder jutting past the
+  // outline — the main "break the t-shirt collar/sleeve" move. Cowl ring + lumpy
+  // overhanging shoulder cap + long ragged back cape to the hip.
+  const cowl = new THREE.CylinderGeometry(shoulderW * 0.78, shoulderW * 1.05, bandH * 0.34, 16, 3, true);
+  cowl.scale(1.05, 1, 0.95);
+  raggedHem(jag(cowl, 0.022), 0.06);
+  attach(neck, cowl, mantleMat, neckP.clone().add(new THREE.Vector3(0, -bandH * 0.1, 0)));
+  // shoulder cap — overhangs the right shoulder so the sleeve line vanishes. Raw
+  // rungs get a fatter, lumpier pelt cap; worked rungs a trimmer hide pad.
+  const capR = shoulderW * (0.74 + raw * 0.26);
+  const shoulderCap = new THREE.SphereGeometry(capR, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.66);
+  shoulderCap.scale(1.35, 0.9, 1.15);
+  attach(spine2, jag(shoulderCap, 0.02 + raw * 0.012), mantleMat,
+    wpos(armR).lerp(neckP, 0.22).add(new THREE.Vector3(shoulderW * 0.12, 0.07, 0)));
+  // ragged cape sheet over the upper BACK — bowed hard so it drapes (not a plank).
+  const cape = new THREE.PlaneGeometry(shoulderW * 2.4, bandH * 0.95, 6, 7);
+  const cp = cape.attributes.position; // bow hard around the back + curl the hem fwd
+  for (let i = 0; i < cp.count; i++) cp.setZ(i, cp.getZ(i) - Math.abs(cp.getX(i)) + Math.max(0, -cp.getY(i)) * 0.4);
+  raggedHem(jag(cape, 0.026), 0.1 + raw * 0.06);
+  const capeM = attach(spine2, cape, mantleMat,
+    neckP.clone().setZ(chest.z * 0.5 - shoulderW * 0.78).setY(hipP.y + bandH * 0.92));
+  capeM.rotateZ(0.14); // slight asymmetric sling
+  const strap = new THREE.CylinderGeometry(shoulderW * 0.12, shoulderW * 0.12, bandH * 1.15, 8, 2, true); // chest strap
+  const strapM = attach(spine1, strap, hide,
+    chest.clone().setY(hipP.y + bandH * 0.6).setZ(chest.z * 0.5 + shoulderW * 0.78));
+  strapM.rotation.set(0, 0, 0.62);
 
-  // hide bundle / pack lashed to the upper back
-  const pack = new THREE.SphereGeometry(shoulderW * 0.55, 12, 9);
-  pack.scale(0.95, 1.1, 0.6);
-  attach(spine2, jag(pack, 0.018), hide,
-    chest.clone().setY(hipP.y + bandH * 0.62).setZ(chest.z * 0.5 - shoulderW * 0.72));
-
-  // LAYERED HIDE SKIRT: thick hip band + long ragged flaps front/back/sides,
-  // overlapping at staggered lengths so it reads as torn hide strips, not shorts.
-  const loinGeo = new THREE.CylinderGeometry(shoulderW * 0.72, shoulderW * 0.82, 0.16, 16, 3, true);
-  loinGeo.scale(1, 1, 0.9);
-  raggedHem(jag(loinGeo, 0.012), 0.05);
+  // LAYERED HIDE SKIRT: belted hip band + LONG overlapping ragged hide panels down
+  // the thighs (cupped to hug the leg) so the leg reads as wrapped hide, not trousers.
+  const loinGeo = new THREE.CylinderGeometry(shoulderW * 0.76, shoulderW * 0.9, 0.2, 16, 3, true);
+  loinGeo.scale(1, 1, 0.92);
+  raggedHem(jag(loinGeo, 0.012), 0.06);
   attach(hips, loinGeo, loinHide, hipP.clone());
-  const flaps: [number, number, number][] = [ // [angle, width, length]
-    [0, 0.22, 0.34], [Math.PI, 0.22, 0.30], [1.0, 0.16, 0.26], [-1.0, 0.16, 0.28],
-    [2.2, 0.14, 0.22], [-2.2, 0.14, 0.24],
+  const r = shoulderW * 0.74; // [angle, width, length] many narrow staggered strips
+  const panels: [number, number, number][] = [
+    [-0.15, 0.16, 0.42], [0.15, 0.16, 0.38], [Math.PI - 0.15, 0.16, 0.4],
+    [Math.PI + 0.15, 0.16, 0.36], [0.85, 0.15, 0.34], [-0.85, 0.15, 0.36],
+    [1.7, 0.14, 0.28], [-1.7, 0.14, 0.3], [2.4, 0.13, 0.24], [-2.4, 0.13, 0.26],
   ];
-  for (const [ang, w, ln] of flaps) {
-    const flap = new THREE.PlaneGeometry(w, ln, 3, 5);
-    raggedHem(jag(flap, 0.016), 0.06);
-    const r = shoulderW * 0.7;
-    const at = hipP.clone().add(new THREE.Vector3(Math.sin(ang) * r, -ln * 0.5 - 0.02, Math.cos(ang) * r));
-    const m = attach(hips, flap, loinHide, at);
-    m.rotateY(ang);
-  }
+  for (const [ang, w, ln] of panels) hidePanel(hips, hipP, r, ang, w, ln, loinHide);
+  // leather thong belt at the waist
+  const belt = new THREE.TorusGeometry(shoulderW * 0.82, 0.022, 7, 22);
+  belt.scale(1, 0.7, 0.95);
+  attach(hips, belt, new THREE.MeshStandardMaterial({ color: '#2a1d10', roughness: 1 }),
+    hipP.clone().add(new THREE.Vector3(0, 0.02, 0)),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
 
-  // bulky fur leg wraps (thicker than before) + forearm wraps
+  // forearm hide wraps (bracers) + full bound-hide BOOTS that bury the sneaker
   wrapLimb(root, 'LeftForeArm', 'LeftHand', 0.058, hide);
   wrapLimb(root, 'RightForeArm', 'RightHand', 0.058, hide);
-  wrapLimb(root, 'LeftLeg', 'LeftFoot', 0.082, peltFur);
-  wrapLimb(root, 'RightLeg', 'RightFoot', 0.082, peltFur);
+  const lash = new THREE.MeshStandardMaterial({ color: '#241a0e', roughness: 1 });
+  hideBoot(root, 'LeftLeg', 'LeftFoot', peltFur, lash);
+  hideBoot(root, 'RightLeg', 'RightFoot', peltFur, lash);
 
-  // bone-tooth necklace
-  const boneMat = new THREE.MeshStandardMaterial({ color: '#d8cdb6', roughness: 0.7 });
-  const cordAt = neckP.clone().add(new THREE.Vector3(0, -0.035, 0.012));
-  const cord = new THREE.TorusGeometry(0.068, 0.006, 6, 20);
-  cord.scale(1, 1, 0.7);
-  attach(spine2, cord,
-    new THREE.MeshStandardMaterial({ color: '#3d2f20', roughness: 1 }),
-    cordAt, new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2.15, 0, 0)));
-  for (const dx of [-0.03, 0, 0.03]) {
-    attach(spine2, new THREE.ConeGeometry(0.007, 0.04, 6), boneMat,
-      cordAt.clone().add(new THREE.Vector3(dx, -0.038 + Math.abs(dx) * 0.5, 0.038)),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0)));
-  }
+  boneNecklace(spine2, neckP);
 
   // neanderthal: heavy fur crown band across the forehead
   if (a.species === 'neanderthal') {
@@ -277,8 +279,7 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
       new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
   }
 
-  // warpaint: bold asymmetric decal over the face + a couple of stripes on the
-  // chest hide. depthTest off so it always sits on the surface it hugs.
+  // warpaint: bold asymmetric face decal + a daubed chest slash. depthWrite off.
   if (a.warpaint !== 'none') {
     const tex = warpaintTexture(a.warpaint);
     const mat = new THREE.MeshBasicMaterial({
@@ -287,15 +288,12 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
     const headP = wpos(head);
     attach(head, new THREE.PlaneGeometry(0.15, 0.15),
       mat, headP.clone().add(new THREE.Vector3(0, 0.012, 0.096)));
-    // diagonal paint slashes daubed across the chest wrap (asymmetric)
-    const chestPaint = new THREE.PlaneGeometry(0.16, 0.1);
-    attach(spine1, chestPaint, mat,
+    attach(spine1, new THREE.PlaneGeometry(0.16, 0.1), mat,
       chest.clone().setY(hipP.y + bandH * 0.62).setZ(chest.z * 0.5 + shoulderW * 0.9)
         .add(new THREE.Vector3(-shoulderW * 0.3, 0, 0)));
   }
 };
 
-
-// Species-morph builders live in garment-morph.ts; re-exported here so existing
+// Species-morph builders live in garment-morph.ts; re-exported so existing
 // `import { addFurShells, addHeadCharacter } from './garments'` callers are unchanged.
 export { addFurShells, addHeadCharacter } from './garment-morph';

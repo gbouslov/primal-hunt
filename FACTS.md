@@ -1,5 +1,34 @@
 # FACTS — verified technical facts only (with date verified)
 
+- 2026-06-12: REALISM Wave-2 silhouette — the "modern guy in brown" read was an
+  OUTLINE problem, fixed without touching the RPM body or skin. dressAvatar now
+  buries the silhouette under (a) a bulky asymmetric pelt MANTLE = fur cowl ring +
+  overhanging shoulder cap + bowed back cape (breaks t-shirt collar/sleeve line),
+  (b) a belted hide SKIRT of 10 narrow ragged cupped panels over the thighs
+  (kills the trouser tube), (c) full bound-hide BOOTS (hideBoot: shin wrap + foot
+  cap + 2 lashing rings, buries the RPM sneaker). New geo helpers live in
+  garment-geo.ts (hideBoot, hidePanel, boneNecklace). Per-species RAW gradient
+  (afarensis 1 … sapiens 0.2) picks pelt-vs-worked-hide mantle + cap bulk.
+  Verified: all 4 garment files <300 lines + per-file tsc clean; 24/24 e2e green;
+  120 fps @1280x800; before/after in verification/realism/wave2-silhouette/.
+
+- 2026-06-12: RAVEN GEOMETRY — `buildRavenGeo()` in `src/entities/scavengers.ts` builds a
+  ~165-tri low-poly raven (body hex-prism + bill stub + 2 cambered wing strips + 5 primary-
+  feather triangles per wing + 3-layer wedge tail). All vertex data is NaN-free (validated).
+  The single InstancedMesh (5 ravens, frustumCulled=false) costs ~1 draw call. Material uses
+  `onBeforeCompile` to patch dorsal sheen (N·Up → #2f3f52) + rim response (pow-3.2 fresnel →
+  #384060) onto MeshStandardMaterial — never pure black per ART-DIRECTION.
+- 2026-06-12: RAVEN FLIGHT — glide-flap rhythm is per-bird: Bird.inGlide / Bird.cycleT tracks
+  phase. GLIDE (1.9s) eases flapAng toward +0.08 rad. BURST (2 × 0.22s) drives flapAng via
+  asymmetric down/up stroke (55/45% of period). Banking = atan(rate²×ring/g), clamped ±35°.
+  `ravenCount()` in stories-verify.ts returns stale 0 after HMR swap (the closure captures
+  the PRE-HMR scavengers instance); visual proof via screenshot is the correct verify method.
+- 2026-06-12: RAVEN GROUND-HOP — only active for birds[0..1] when focus is a carcass AND
+  playerDist > HOP_PLAYER_FLUSH*2.5 (20m). No new update channels (uses existing per-bird
+  `hopping`/`hopT` fields on the Bird struct). Flush on playerDist < 8m. Host/solo only
+  (scavengers are cosmetic, not on the wire — per INTEGRATION-stories.md §2 design).
+
+
 - 2026-06-12: STAGED MAMMOTH DEATH is DETERMINISTIC from deadT alone (src/entities/
   mammoth-death.ts foldDeath). Host & guests both tick herd.applyDead(m,i,dt) — same deadT
   → byte-identical group rotation+position (verify-death-ingame.ts proved A===B from same
