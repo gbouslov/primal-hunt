@@ -303,6 +303,7 @@ export function startEvolution(c: EvoBootCtx): void {
     applySelfRung(rung);
     fx.demote();
     audio.demoteSting();
+    audio.grunt(0);
     evoHud.showDemote(rung);
   });
   evo.on('respawn', ({ id, x, z, rung }) => {

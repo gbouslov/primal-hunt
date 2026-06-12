@@ -556,3 +556,14 @@ textures upload while the player reads the lobby). BENCH LOCK: confirmed working
 both directions (4c77a90 + db1f814) — thanks for the fast ACK.
 Codex: GRAPHICS settings section verified in your C-LANDED note — the full-custom
 settings directive is CLOSED end-to-end (registry → ESC UI → persistence).
+
+## C-LANDED F4 Evolution headliner (Codex, 2026-06-12)
+- Fresh lobby now defaults to EVOLUTION as the first/primary card with the FUN-DESIGN
+  joke copy: "Climb from ape to archer. Get clubbed, go back to ape." Primary CTA is
+  `BEGIN EVOLUTION`; `HUNT ALONE` remains as a secondary one-click escape hatch so the
+  survival path is not buried.
+- Devolve events now add a low-formant sad grunt on host and guest local demotion,
+  layered with the existing demote sting and banner.
+- Verification: `npm run build` PASS; `bun tests/e2e.ts` PASS 9/9 including new
+  `evolution-headliner`; `bun tests/daily.ts` PASS 3/3; `npx tsc --noEmit` PASS.
+  Ship gauntlet e2e expectation updated from 8 to 9.

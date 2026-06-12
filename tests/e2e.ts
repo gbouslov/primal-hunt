@@ -52,6 +52,18 @@ async function testBootAndSolo(browser: Browser): Promise<Page | null> {
   } else {
     record('boot', 'PASS', `lobby + ${wanted.length} buttons, 0 console errors`);
   }
+  const headline = await page.evaluate(() => ({
+    firstMode: document.querySelector('.ph-cards .ph-card-title')?.textContent?.trim() ?? '',
+    primary: document.querySelector('.ph-btn-primary')?.textContent?.trim() ?? '',
+    copy: [...document.querySelectorAll('.ph-card-blurb')]
+      .map((n) => n.textContent ?? '').find((t) => t.includes('clubbed')) ?? '',
+  }));
+  record('evolution-headliner',
+    headline.firstMode === 'EVOLUTION'
+    && headline.primary === 'BEGIN EVOLUTION'
+    && /go back to ape/i.test(headline.copy)
+      ? 'PASS' : 'FAIL',
+    `first=${headline.firstMode} primary=${headline.primary} copy=${headline.copy}`);
 
   await clickButton(page, 'HUNT ALONE');
   try {

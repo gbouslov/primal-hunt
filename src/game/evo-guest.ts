@@ -180,6 +180,7 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
       const rung = e.rung as Rung;
       if (e.id === self.id) {
         myRung = rung; applySelfRung(rung); fx.demote(); audio.demoteSting(); evoHud.showDemote(rung);
+        audio.grunt(0);
       } else morphTo(e.id, rung);
     } else if (e.type === 'phit') {
       if (e.targetId === self.id) {

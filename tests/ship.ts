@@ -3,7 +3,7 @@
 //   bun tests/ship.ts --deploy   → gates, then clean-worktree build + prod deploy + live check
 // Gates (first failure stops the run):
 //   1. tsc --noEmit clean        2. vite build clean
-//   3. bun tests/e2e.ts 8/8      4. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
+//   3. bun tests/e2e.ts 9/9      4. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
 // Judgment steps (screenshot verdicts) stay human/orchestrator — this script is the
 // deterministic half of the loop's "EVERY ITERATION" checklist.
 import { spawnSync } from 'node:child_process';
@@ -13,6 +13,7 @@ const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const WORKTREE = '/tmp/ph-deploy-a';
 const PROD_ALIAS = 'https://primal-hunt-bslv.vercel.app';
 const PERF_BENCH = 'verification/loop2/perf-bench.ts';
+const E2E_EXPECTED = 9;
 const SPAWN_P5_FLOOR = 70;
 const LOCK = '/tmp/ph-bench.lock';
 const LOCK_STALE_MS = 10 * 60_000;
@@ -74,8 +75,8 @@ if (gz) console.log(`    bundle chunks: ${gz.length} (see RUBRIC 1.5MB gz budget
 // 3. e2e
 const e2e = run('e2e suite', 'bun', ['tests/e2e.ts']);
 const fails = e2e.match(/^FAIL/gm)?.length ?? 0;
-if (fails > 0 || !/TOTAL: 8 pass, 0 fail/.test(e2e)) {
-  console.log(`e2e not 8/8 — last summary:\n${e2e.split('====').pop()}`);
+if (fails > 0 || !new RegExp(`TOTAL: ${E2E_EXPECTED} pass, 0 fail`).test(e2e)) {
+  console.log(`e2e not ${E2E_EXPECTED}/${E2E_EXPECTED} — last summary:\n${e2e.split('====').pop()}`);
   process.exit(1);
 }
 

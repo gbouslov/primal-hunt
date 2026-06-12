@@ -37,8 +37,8 @@ export type Session = {
 
 const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
   evolution: {
-    title: 'EVOLUTION', tag: 'FFA · BOTS FILL TO 12',
-    blurb: 'Gun-game ladder: climb five species, two kills a rung. A bow ends it.',
+    title: 'EVOLUTION', tag: 'HEADLINER · BOTS FILL TO 12',
+    blurb: 'Climb from ape to archer. Get clubbed, go back to ape.',
   },
   daily: {
     title: 'DAILY HUNT', tag: 'SOLO · ONE RUN COUNTS',
@@ -139,7 +139,7 @@ export class Lobby {
   private hairIdx = 1;
   private paintIdx = 0;
   private startWeapon: StartWeapon = 'spear'; // lobby pick → in-game starting equip
-  private gameMode: GameMode = 'hunt';
+  private gameMode: GameMode = 'evolution';
   private hunterName = '';
   private net: NetRoom | null = null;
   private readonly members = new Map<string, LobbyMember>();
@@ -243,7 +243,8 @@ export class Lobby {
     name.onchange = () => this.syncPreview();
     panel.append(name);
 
-    // Mode select: THE HUNT | EVOLUTION (reuses the species-card styling).
+    // Mode select: EVOLUTION first. It is the signature fast/funny mode; Hunt and
+    // Daily remain one click away.
     const modeCards = el('div', 'ph-cards');
     (Object.keys(MODES) as GameMode[]).forEach((gm) => {
       const c = el('button', `ph-card${this.gameMode === gm ? ' is-picked' : ''}`);
@@ -288,6 +289,13 @@ export class Lobby {
     const solo = el('button', 'ph-btn ph-btn-primary',
       evoPicked ? 'BEGIN EVOLUTION' : dailyPicked ? "HUNT TODAY'S STEPPE" : 'HUNT ALONE');
     solo.onclick = () => { click(); this.begin(null); };
+    const quickHunt = el('button', 'ph-btn ph-btn-quiet', 'HUNT ALONE');
+    quickHunt.onclick = () => {
+      click();
+      this.gameMode = 'hunt';
+      this.saveLook();
+      this.begin(null);
+    };
     const create = el('button', 'ph-btn', 'CREATE PARTY');
     create.onclick = () => {
       click(); this.enterParty(randomCode());
@@ -309,11 +317,12 @@ export class Lobby {
 
     const actions = el('div', 'ph-actions');
     actions.append(solo);
+    if (evoPicked) actions.append(quickHunt);
     if (!dailyPicked) actions.append(create, joinRow);
     panel.append(actions);
     panel.append(el('div', 'ph-flash'));
     panel.append(el('div', 'ph-foot', this.gameMode === 'evolution'
-      ? 'FFA · UP TO 8 HUNTERS · BOTS FILL TO 12 · FIRST SAPIENS KILL WINS'
+      ? 'EVOLUTION FIRST · CLUBBED PLAYERS DEVOLVE · FIRST SAPIENS KILL WINS'
       : this.gameMode === 'daily'
         ? 'DAILY HUNT · SAME VARIABLE SEED WORLDWIDE · FIRST RUN SAVES, REPLAYS ARE PRACTICE'
       : '2–8 HUNTERS · SAME SPECIES = ONE TRIBE · MIXED = RIVAL TRIBES'));
