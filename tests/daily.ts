@@ -82,6 +82,7 @@ async function main(): Promise<number> {
       challengeHref.includes('/share/challenge.html')
       && challengeHref.includes(`date=${date}`)
       && challengeHref.includes('meat=0')
+      && challengeHref.includes('hares=0')
         ? 'PASS' : 'FAIL',
       challengeHref || 'missing challenge link');
 

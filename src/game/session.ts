@@ -83,6 +83,7 @@ export const feastTierFor = (feast: number): FeastTier => {
 export type SagaStats = {
   mammoths: number;
   deer: number;
+  hares: number; // snow hares poofed near camp
   wolves: number;
   throws: number;
   hits: number;
@@ -170,7 +171,7 @@ export class HuntSession {
   private readonly saga: SagaStats = {
     mammoths: 0, deer: 0, wolves: 0, throws: 0, hits: 0,
     deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0,
-    iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, feast: 0,
+    hares: 0, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, feast: 0,
   };
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
     { update: [], death: [], respawn: [], roundEnd: [], feastTier: [], harvest: [], fed: [] };
@@ -234,9 +235,10 @@ export class HuntSession {
     if (distM > this.saga.bestThrowM) this.saga.bestThrowM = distM;
   }
   /** Record a kill the local player landed (drives the saga tally + cheer). */
-  noteKill(kind: AnimalKind): void {
+  noteKill(kind: AnimalKind, small?: 'hare'): void {
     if (this.ended) return;
     if (kind === 'mammoth') this.saga.mammoths++;
+    else if (kind === 'deer' && small === 'hare') this.saga.hares++;
     else if (kind === 'deer') this.saga.deer++;
     else this.saga.wolves++;
   }

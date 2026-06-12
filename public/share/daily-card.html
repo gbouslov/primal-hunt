@@ -105,6 +105,7 @@
     };
     const meat = intParam('meat', 0);
     const mammoths = intParam('mammoths', 0);
+    const hares = intParam('hares', 0);
     const deaths = intParam('deaths', 0);
     const best = intParam('best', 0);
     const ice = intParam('ice', 0);
@@ -128,6 +129,7 @@
       stampede: 'RED DEER STAMPEDE',
       bolas: 'BOLAS SNARE',
       wolfSteal: 'WOLVES STOLE MEAT',
+      harePoof: 'HARE POOF',
     };
     const displayDate = new Intl.DateTimeFormat(undefined, {
       month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -139,6 +141,7 @@
       : style === 'stampede' ? 'THE HERD EXPLODED ACROSS THE STEPPE'
       : style === 'wolfSteal' ? 'WOLVES STOLE FROM THE FEAST AND GOT AWAY'
       : style === 'kylieKill' ? 'THE THROWING STICK BENT AROUND FATE'
+      : style === 'harePoof' ? `${hares || 1} SNOW HARE${(hares || 1) === 1 ? '' : 'S'} WENT POOF BY THE FIRE`
       : style === 'multiKill' ? 'TWO KILLS BEFORE THE ECHO FADED'
       : mammoths > 1 ? `${mammoths} MAMMOTHS FELL BEFORE SUNDOWN`
       : mammoths === 1 ? 'A MAMMOTH FELL AND THE FIRE ROARED'
@@ -157,6 +160,7 @@
     const shareUrl = new URL('/share/daily-card.html', location.origin);
     shareUrl.searchParams.set('meat', String(meat));
     shareUrl.searchParams.set('mammoths', String(mammoths));
+    shareUrl.searchParams.set('hares', String(hares));
     shareUrl.searchParams.set('deaths', String(deaths));
     shareUrl.searchParams.set('best', String(best));
     shareUrl.searchParams.set('ice', String(ice));
@@ -169,6 +173,7 @@
     const challengeUrl = new URL('/share/challenge.html', location.origin);
     challengeUrl.searchParams.set('meat', String(meat));
     challengeUrl.searchParams.set('mammoths', String(mammoths));
+    challengeUrl.searchParams.set('hares', String(hares));
     challengeUrl.searchParams.set('deaths', String(deaths));
     challengeUrl.searchParams.set('best', String(best));
     challengeUrl.searchParams.set('ice', String(ice));

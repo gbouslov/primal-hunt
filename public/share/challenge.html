@@ -105,6 +105,7 @@
     };
     const meat = intParam('meat', 0);
     const mammoths = intParam('mammoths', 0);
+    const hares = intParam('hares', 0);
     const deaths = intParam('deaths', 0);
     const best = intParam('best', 0);
     const ice = intParam('ice', 0);
@@ -122,6 +123,7 @@
       stampede: 'STAMPEDE',
       bolas: 'BOLAS',
       wolfSteal: 'WOLVES',
+      harePoof: 'HARE',
     };
     let dailyHash = 0x811c9dc5;
     for (const ch of `primal-hunt-${date}`) {
@@ -137,6 +139,7 @@
       : style === 'stampede' ? 'I OUTRAN THE RED DEER STAMPEDE. YOUR TURN.'
       : style === 'wolfSteal' ? 'WOLVES STOLE MY MEAT. AVENGE THE FIRE.'
       : style === 'kylieKill' ? 'I BENT A THROW AROUND FATE. YOUR TURN.'
+      : style === 'harePoof' ? `${hares || 1} HARE POOF${(hares || 1) === 1 ? '' : 'S'}. YOUR TURN.`
       : style === 'multiKill' ? 'I HIT TWO BEFORE THE ECHO FADED. YOUR TURN.'
       : best >= 25 ? `I LANDED A ${best}M THROW. YOUR TURN.`
       : 'SAME STEPPE. ONE HUNT. EVERY DAY.';
@@ -150,6 +153,7 @@
     const shareUrl = new URL('/share/challenge.html', location.origin);
     shareUrl.searchParams.set('meat', String(meat));
     shareUrl.searchParams.set('mammoths', String(mammoths));
+    shareUrl.searchParams.set('hares', String(hares));
     shareUrl.searchParams.set('deaths', String(deaths));
     shareUrl.searchParams.set('best', String(best));
     shareUrl.searchParams.set('ice', String(ice));

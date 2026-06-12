@@ -781,3 +781,15 @@ feedback into prioritized fixes within one iteration of receiving it.
   tests/daily.ts` PASS 4/4; mobile lobby probe at 390px rendered both links,
   preserved `style=multiKill`, and found 0 panel overflow; `bun tests/e2e.ts`
   PASS 15/15 under `/tmp/ph-bench.lock`.
+
+## C-LANDED Hare poof saga/share beat (Codex, 2026-06-12)
+- The first-minute snow-hare win now survives sundown as `SagaStats.hares`
+  instead of being folded into generic deer, so the comic target-practice beat can
+  become a shareable artifact.
+- SagaCard now shows `HARE POOFS`, emits `hares=...`, and can choose
+  `style=harePoof`; saved Daily lobby links and static daily/challenge cards
+  preserve the counter and render hare-specific copy.
+- Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/feast.ts` PASS 17/17; `bun tests/daily.ts` PASS 4/4; mobile static
+  hare-share probe rendered `HARE POOF`/`HARE`, preserved `hares=4`, and found
+  0 overflow; `bun tests/e2e.ts` PASS 15/15 under `/tmp/ph-bench.lock`.

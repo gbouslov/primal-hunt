@@ -171,7 +171,7 @@ export class GameWiring {
       hud.toast(hare ? '+1 MEAT ON THAT HARE — BUTCHER IT (E)' : `${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
       if (hare) audio.play('pickup');
       else audio.play('tribeRoar');
-      session.noteKill(e.kind); // saga tally (deer/wolf)
+      session.noteKill(e.kind, hare ? 'hare' : undefined); // saga tally (hare/deer/wolf)
     } else if (e.type === 'deerkill') {
       hud.addKill('WOLVES BROUGHT DOWN A DEER');
     } else if (e.type === 'meatSteal') {
