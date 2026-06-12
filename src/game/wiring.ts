@@ -19,6 +19,14 @@ import type { ActMsg, GameEvent } from '../net/protocol';
 import { FAUNA_ID_OFFSET } from '../net/sync';
 import { HuntSession, TRAMPLE_DAMAGE, BUTCHER_RANGE } from './session';
 
+/** WELL-FED buff sink — controls/weapons add these setters (INTEGRATION-feast §2b).
+ *  Structurally optional so the per-frame buff read compiles + no-ops until they land. */
+type MulSink = {
+  setSpeedMul?: (m: number) => void;
+  setStaminaRegenMul?: (m: number) => void;
+  setThrowPowerMul?: (m: number) => void;
+};
+
 const FOV_LERP = 6; // 1/s (base FOV now comes from Settings)
 const SNOWLINE_Y = 62; // terrain splat snow ramps 52-78m — cheap surface heuristic
 const STEP_RATE = 2.1; // step cadence per metre of ground speed
@@ -64,8 +72,17 @@ export class GameWiring {
 
   constructor(private readonly d: WiringDeps) {
     const { session, hud, player, terrain, audio, guide } = d;
-    // One-shot starvation tip (Guide.notify self-deduplicates per session).
-    session.on('update', (s) => { if (s.hunger < 40) guide.notify('lowHunger'); });
+    // FEAST FLIP: the feast STARTS empty, so don't fire a "low" alarm on an empty
+    // meter — prompt the feed-the-fire tip once the first meat is in hand and we're
+    // not already WELL-FED. (guide.lowHunger copy is reframed to the feast ask.)
+    session.on('update', (s) => { if (!s.wellFed && s.meat > 0) guide.notify('lowHunger'); });
+    // FEAST CELEBRATION (GAME-DESIGN §1.3/§4): tier-up cheer + tier-name toast.
+    // The fire-flare itself lives in the world/FX owner's camp system; this fires
+    // the audio sting + the LEGENDARY-FEAST banner as each 25/50/75/100 is crossed.
+    session.on('feastTier', (t) => {
+      audio.play('trumpet'); // tribe-shout sting (audio owner's `feastCheer` cue is the ideal)
+      hud.toast(t.label, 2200);
+    });
     // Session never moves the player — the caller teleports on respawn.
     session.on('respawn', (camp) => {
       player.position.x = camp.x;
@@ -73,10 +90,8 @@ export class GameWiring {
       player.position.y = terrain.height(camp.x, camp.z) + 1.7; // eye height
     });
     session.on('death', () => audio.play('death'));
-    session.on('roundEnd', (r) => {
-      audio.play(r.win ? 'win' : 'lose');
-      hud.showRoundEnd(r, () => location.reload());
-    });
+    // roundEnd UI (the cave-painting SagaCard) is mounted by the orchestrator in
+    // main.ts (INTEGRATION-feast ASK 3) so it can own the PLAY AGAIN / lobby-return.
 
     // Movement → session/HUD. Damage table per INTEGRATION-movement.
     player.onHardLanding = (speed, severe) => {
@@ -111,6 +126,7 @@ export class GameWiring {
       hud.toast('A MAMMOTH FALLS — BUTCHER IT (E)', 3000);
       audio.play('trumpet', { x, z }); // death bellow
       this.d.guide.notify('killAnimal');
+      session.noteKill('mammoth'); // saga tally (solo = always local; coop may over-count a teammate's)
     } else {
       audio.play('trumpet', { x, z }); // alarm
     }
@@ -147,9 +163,27 @@ export class GameWiring {
     } else if (e.type === 'faunakill') {
       hud.addKill(`${e.kind.toUpperCase()} FELLED`);
       hud.toast(`${e.kind === 'deer' ? 'DEER' : 'WOLF'} DOWN — BUTCHER IT (E)`, 3000);
+      session.noteKill(e.kind); // saga tally (deer/wolf)
     } else if (e.type === 'deerkill') {
       hud.addKill('WOLVES BROUGHT DOWN A DEER');
+    } else if (e.type === 'meatSteal') {
+      // Wolves tore a chunk off an undefended carcass: burn one butcher slot off
+      // that carcass (amount 0 = no tribe score) so its remaining yield drops.
+      // Same key scheme canButcher uses; grantRemoteButcher no-ops once capped.
+      session.grantRemoteButcher(e.carcass, 0, this.carcassMax(e.carcass), session.tribe);
+      hud.toast('WOLVES TOOK MEAT', 2200);
+      audio.play('wolfBark', { x: e.x, z: e.z });
     }
+  }
+
+  /** Max butcher slots for a carcass key (mammoth 3; deer 2; wolf 1). */
+  private carcassMax(key: number): number {
+    if (key < FAUNA_ID_OFFSET) return 3; // mammoth
+    const id = key - FAUNA_ID_OFFSET;
+    for (const w of this.d.fauna.state()) {
+      if (w[0] === id) return w[1] === 1 ? FAUNA_YIELD.deer.max : FAUNA_YIELD.wolf.max;
+    }
+    return FAUNA_YIELD.deer.max; // carcass already gone from the wire — assume deer cap
   }
 
   /** Solo-mode fauna events (net mode: HostSync owns fauna.onEvent instead). */
@@ -157,9 +191,11 @@ export class GameWiring {
     this.gameEvent(
       e.type === 'bite'
         ? { type: 'bite', targetId: e.targetId, dmg: e.dmg, x: e.x, z: e.z }
-        : e.type === 'kill'
-          ? { type: 'faunakill', animalId: e.id, kind: e.kind, byPlayer: '', x: e.x, z: e.z }
-          : { type: 'deerkill', x: e.x, z: e.z },
+        : e.type === 'meatSteal'
+          ? { type: 'meatSteal', carcass: e.carcass, x: e.x, z: e.z }
+          : e.type === 'kill'
+            ? { type: 'faunakill', animalId: e.id, kind: e.kind, byPlayer: '', x: e.x, z: e.z }
+            : { type: 'deerkill', x: e.x, z: e.z },
     );
   }
 
@@ -173,6 +209,16 @@ export class GameWiring {
       camera.updateProjectionMatrix();
     }
 
+    // WELL-FED buff (GAME-DESIGN §1.1): +15% move speed & stamina regen, +10% throw
+    // power while the meter's warm glow lasts. Per-frame read, mirrors the sensMul
+    // pattern. The mul setters are owned by controls/weapons; structurally optional
+    // here so this compiles + safely no-ops until those owners add them — then the
+    // buff lands automatically with no further wiring.
+    const wf = session.wellFed;
+    (player as MulSink).setSpeedMul?.(wf ? 1.15 : 1);
+    (player as MulSink).setStaminaRegenMul?.(wf ? 1.15 : 1);
+    (this.d.weapons as MulSink).setThrowPowerMul?.(wf ? 1.1 : 1);
+    hud.setWellFed(wf, session.getWellFed());
     // Audio: listener follows the player; ambient self-guards until init.
     audio.setListener(player.position.x, player.position.z, player.viewYaw);
     audio.startAmbient();

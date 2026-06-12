@@ -25,8 +25,11 @@ const CSS = `
 .ph-hud-top{position:absolute;top:16px;left:50%;transform:translateX(-50%);width:340px;text-align:center}
 .ph-hud-hunger{position:relative;height:16px;background:rgba(10,12,15,.75);border:1px solid rgba(221,211,192,.25);box-shadow:inset 0 2px 8px rgba(0,0,0,.65)}
 .ph-hud-hunger .ph-hud-fill{background:repeating-linear-gradient(90deg,#ece4d2 0 13px,#cfc4ab 13px 15px,#e6dcc7 15px 17px);box-shadow:inset 0 -5px 8px rgba(120,100,70,.45)}
-.ph-hud-hunger.is-low .ph-hud-fill{background:repeating-linear-gradient(90deg,#d9774f 0 13px,#a04a2c 13px 15px,#c96a44 15px 17px);animation:phPulse 1s infinite}
+.ph-hud-hunger.is-tier{border-color:rgba(184,116,47,.7);box-shadow:inset 0 2px 8px rgba(0,0,0,.65),0 0 12px rgba(184,116,47,.55)}
+.ph-hud-hunger.is-tier .ph-hud-fill{box-shadow:inset 0 -5px 8px rgba(184,116,47,.6)}
 @keyframes phPulse{50%{opacity:.55}}
+.ph-hud-wellfed{margin-top:6px;display:inline-block;padding:3px 12px;font-size:11px;letter-spacing:.26em;color:#1a1208;font-weight:700;background:linear-gradient(180deg,#e0a35c,#b8742f);border:1px solid #f0c889;box-shadow:0 0 14px rgba(224,163,92,.6);opacity:0;transition:opacity .3s}
+.ph-hud-wellfed.is-on{opacity:1}
 .ph-hud-timer{margin-top:5px;font-size:19px;font-weight:700;letter-spacing:.3em;color:#ece4d2;text-shadow:0 2px 8px rgba(0,0,0,.8)}
 .ph-hud-compass{position:absolute;top:18px;right:22px;width:${COMPASS_W}px;height:24px;overflow:hidden;background:rgba(10,12,15,.6);border:1px solid rgba(221,211,192,.18)}
 .ph-hud-tape{position:absolute;top:0;left:0;height:100%;white-space:nowrap;will-change:transform}
@@ -117,6 +120,7 @@ export class HUD implements WeaponHudSink {
   private readonly hungerWrap: HTMLDivElement;
   private readonly hungerFill: HTMLDivElement;
   private readonly timer: HTMLDivElement;
+  private readonly wellFed: HTMLDivElement; // WELL-FED buff pill (feast flip)
   private readonly pips: HTMLSpanElement[] = [];
   private readonly meat: HTMLDivElement;
   private readonly tape: HTMLDivElement;
@@ -168,12 +172,13 @@ export class HUD implements WeaponHudSink {
     const top = el('div', 'ph-hud-top');
     this.topEl = top;
     this.gearEl = gear;
-    top.append(el('div', 'ph-hud-label', 'TRIBE HUNGER'));
+    top.append(el('div', 'ph-hud-label', 'TRIBE FEAST'));
     this.hungerWrap = el('div', 'ph-hud-hunger');
     this.hungerFill = el('div', 'ph-hud-fill');
     this.hungerWrap.append(this.hungerFill);
     this.timer = el('div', 'ph-hud-timer', '12:00');
-    top.append(this.hungerWrap, this.timer);
+    this.wellFed = el('div', 'ph-hud-wellfed', 'WELL-FED');
+    top.append(this.hungerWrap, this.timer, this.wellFed);
 
     const compass = el('div', 'ph-hud-compass');
     this.compassEl = compass;
@@ -230,8 +235,10 @@ export class HUD implements WeaponHudSink {
   private apply(s: SessionSnapshot): void {
     this.hpFill.style.width = `${s.hp}%`;
     this.stFill.style.width = `${s.stamina}%`;
-    this.hungerFill.style.width = `${s.hunger}%`;
-    this.hungerWrap.classList.toggle('is-low', s.hunger < 25);
+    this.hungerFill.style.width = `${s.hunger}%`; // hunger = feast alias (fills L→R)
+    // FEAST FLIP: empty is the START, not danger. Warm amber tier-glow instead of a red alarm.
+    this.hungerWrap.classList.toggle('is-tier', s.feastTier.tier >= 1);
+    this.setWellFed(s.wellFed, s.wellFedT);
     this.timer.textContent = fmtTime(s.timeLeft);
     this.meat.textContent = `MEAT × ${s.meat}`;
     this.pips.forEach((p, i) => p.classList.toggle('is-on', i < s.spears));
@@ -264,6 +271,12 @@ export class HUD implements WeaponHudSink {
       m.style.display = '';
       m.style.left = `${x.toFixed(1)}px`;
     }
+  }
+
+  /** WELL-FED buff pill (feast flip). `t` = seconds remaining (drives a fade tail). */
+  setWellFed(on: boolean, t = 0): void {
+    this.wellFed.classList.toggle('is-on', on);
+    this.wellFed.style.opacity = on ? String(Math.min(1, 0.45 + t / 12)) : '';
   }
 
   /** Evolution mode drives vitals directly (no HuntSession bound). 0-100 each. */

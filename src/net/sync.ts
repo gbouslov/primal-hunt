@@ -66,10 +66,12 @@ export class HostSync {
       fauna.onEvent((e) => this.push(
         e.type === 'bite'
           ? { type: 'bite', targetId: e.targetId, dmg: e.dmg, x: e.x, z: e.z }
-          : e.type === 'kill'
-            ? { type: 'faunakill', animalId: e.id, kind: e.kind, x: e.x, z: e.z,
-                byPlayer: this.lastAttacker.get(FAUNA_ID_OFFSET + e.id) ?? '' }
-            : { type: 'deerkill', x: e.x, z: e.z },
+          : e.type === 'meatSteal'
+            ? { type: 'meatSteal', carcass: e.carcass, x: e.x, z: e.z }
+            : e.type === 'kill'
+              ? { type: 'faunakill', animalId: e.id, kind: e.kind, x: e.x, z: e.z,
+                  byPlayer: this.lastAttacker.get(FAUNA_ID_OFFSET + e.id) ?? '' }
+              : { type: 'deerkill', x: e.x, z: e.z },
       ));
     }
     net.onHit((hit, from) => {

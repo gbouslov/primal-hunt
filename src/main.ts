@@ -7,7 +7,7 @@ import { buildVegetation } from './world/vegetation';
 import { GrassSystem } from './world/grass';
 import { CloudSystem } from './world/clouds';
 import { WeatherSystem } from './world/weather';
-import { IceWater } from './world/water';
+import { IceWater, ICE_BASINS } from './world/water';
 import { Debris } from './world/debris';
 import { Camp } from './world/camp';
 import { BloodVFX } from './world/blood';
@@ -26,6 +26,7 @@ import { HUD } from './ui/hud';
 import { Guide } from './ui/guide';
 import { showLoading, hideLoading } from './ui/loading';
 import { GameWiring } from './game/wiring';
+import { SagaCard } from './ui/saga';
 import { GameAudio } from './core/audio';
 import { RemoteAvatar } from './entities/remote-avatar';
 import { MammothHerd } from './entities/herd';
@@ -38,9 +39,12 @@ import { Settings } from './ui/settings';
 import { WORLD_SEED } from './core/rng';
 
 setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
-new Lobby(({ net, self, mode }) => showLoading().then(() => { bootGame(net, self, mode); hideLoading(); }));
+new Lobby(({ net, self, mode, startWeapon }) =>
+  showLoading().then(() => { bootGame(net, self, mode, startWeapon); hideLoading(); }));
 
-function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): void {
+function bootGame(
+  net: NetRoom | null, self: Session['self'], mode: GameMode, startWeapon: Session['startWeapon'],
+): void {
   const engine = new Engine(document.getElementById('app')!);
   const input = new Input(engine.renderer.domElement);
   const terrain = new Terrain();
@@ -84,13 +88,10 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     return;
   }
 
-  // Frozen-lake trap zones (GAME-DESIGN §2). Mirror water.ts BASINS — DRY-ask
-  // pending: export BASINS from water.ts (see INTEGRATION-driving.md "Chat B asks").
-  // Until then these are kept byte-identical to the two visible lakes.
-  const ICE_ZONES = [
-    { cx: -36, cz: 322, sx: 126, sz: 66, level: 0.43 },
-    { cx: 294, cz: 46, sx: 74, sz: 138, level: 4.68 },
-  ];
+  // Frozen-lake trap zones (GAME-DESIGN §2) = the visible lakes (water.ts ICE_BASINS),
+  // so the breakthrough mechanic can never drift from the rendered ice. Basin shape is
+  // structurally identical to ice-trap.ts IceZone — no adapter (INTEGRATION-driving §3).
+  const ICE_ZONES = [...ICE_BASINS];
   // Herd grazes within sight of camp — players must FIND animals without a map,
   // so the first herd is visible from the spawn rise (user feedback 2026-06-11).
   const herd = new MammothHerd(engine.scene, terrain, {
@@ -108,7 +109,7 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
   if (sync.guest) session.setNetRole('guest');
   const hud = new HUD();
   hud.bind(session); // vitals/hunger/timer/pips/meat/death overlay auto-update
-  hud.toast(net ? `PARTY CODE: ${net.code}` : 'FEED THE TRIBE — Q EATS MEAT', 4000);
+  hud.toast(net ? `PARTY CODE: ${net.code}` : 'FEED THE FIRE — Q BUILDS THE FEAST', 4000);
   const guide = new Guide({ mode: 'coop' }); // objective card + one-shot tips
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
@@ -143,6 +144,32 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     stone: { mammoth: { head: 6, body: 4 }, deer: { head: 12, body: 12 }, wolf: { head: 8, body: 6 } },
     rock: { mammoth: { head: 3, body: 2 }, deer: { head: 6, body: 4 }, wolf: { head: 4, body: 3 } },
   };
+  // New-arsenal projectiles (kylie/wood-spear/bow) damage table for the hunt path —
+  // fired via onHitAny ONLY (the legacy four ride onHit). arrow scales ×power (draw).
+  // INTEGRATION-arsenal "DAMAGE table asks".
+  type NewProjKind = 'stick' | 'woodenSpear' | 'arrow';
+  const NEW_DAMAGE: Record<NewProjKind, Record<AnimalKind, { head: number; body: number }>> = {
+    woodenSpear: { mammoth: { head: 16, body: 8 }, deer: { head: 26, body: 11 }, wolf: { head: 22, body: 9 } },
+    arrow: { mammoth: { head: 18, body: 9 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 } },
+    stick: { mammoth: { head: 5, body: 4 }, deer: { head: 10, body: 8 }, wolf: { head: 8, body: 6 } },
+  };
+  // Shared animal-hit application (blood + host damage / guest report). Used by both
+  // onHit (legacy kinds) and onHitAny (new kinds) so the kill/attribution path is one.
+  const applyAnimalHit = (
+    animal: AnimalKind, idx: number, zone: 'head' | 'body', point: THREE.Vector3, dmg: number,
+  ): void => {
+    const dir = engine.camera.getWorldDirection(new THREE.Vector3());
+    const snowy = terrain.height(point.x, point.z) > 52;
+    blood.spray(point, dir, dmg / 30, snowy);
+    blood.decal(point.x, point.z, 0.35 + (dmg / 30) * 0.9, snowy);
+    if (sync.guest) {
+      sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z }, dmg, animal);
+    } else {
+      sync.host?.noteLocalHit(idx, animal);
+      if (animal === 'mammoth') herd.takeDamage(idx, dmg, { x: dir.x, z: dir.z });
+      else fauna.takeDamage(idx, dmg, { x: dir.x, z: dir.z }, animal);
+    }
+  };
   const weapons = new WeaponSystem(
     engine.camera,
     terrain,
@@ -151,6 +178,7 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     {
       onThrow: (kind, remaining) => {
         if (kind === 'spear' || kind === 'dart') session.setSpears(remaining);
+        session.noteThrow(); // saga: throws tally (spears-lost derives from recoveries)
         audio.play('whoosh');
       },
       onStick: (point, kind, remaining) => {
@@ -162,23 +190,25 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
         audio.play('fleshHit', { x: point.x, z: point.z });
         if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });
         feel.hit(zone, false); // animal connect — hitstop + crosshair flare (false = animal timing)
+        // Saga: throw distance (player → impact). bestThrowM auto-tracks inside the session.
+        session.noteHit(Math.hypot(point.x - player.position.x, point.z - player.position.z));
         // targetId scheme: 'mammoth-N' (member index) | 'deer-G' | 'wolf-G' (fauna global id).
         const [animal, idxStr] = targetId.split('-');
-        const idx = Number(idxStr);
-        const dmg = DAMAGE[kind][animal as AnimalKind][zone];
-        const dir = engine.camera.getWorldDirection(new THREE.Vector3());
-        // Cosmetic splash fires optimistically on guests too (host confirms hp).
-        const snowy = terrain.height(point.x, point.z) > 52;
-        blood.spray(point, dir, dmg / 30, snowy);
-        blood.decal(point.x, point.z, 0.35 + (dmg / 30) * 0.9, snowy);
-        if (sync.guest) {
-          // Guest: report only. Authoritative hp/kill comes back in the next snapshot.
-          sync.guest.reportHit(idx, zone, { x: dir.x, z: dir.z }, dmg, animal as AnimalKind);
-        } else {
-          sync.host?.noteLocalHit(idx, animal as AnimalKind); // kill attribution for own throws
-          if (animal === 'mammoth') herd.takeDamage(idx, dmg, { x: dir.x, z: dir.z });
-          else fauna.takeDamage(idx, dmg, { x: dir.x, z: dir.z }, animal as AnimalKind);
-        }
+        applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point, DAMAGE[kind][animal as AnimalKind][zone]);
+      },
+      // New-arsenal kinds (kylie 'stick' / 'woodenSpear' / bow 'arrow') only fire
+      // onHitAny, never onHit — wire their hunt damage here (legacy kinds are skipped
+      // to avoid double-applying). arrow scales with draw power. INTEGRATION-arsenal.
+      onHitAny: (targetId, zone, point, kind, power) => {
+        if (kind !== 'stick' && kind !== 'woodenSpear' && kind !== 'arrow') return;
+        audio.play('fleshHit', { x: point.x, z: point.z });
+        if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });
+        feel.hit(zone, false);
+        session.noteHit(Math.hypot(point.x - player.position.x, point.z - player.position.z));
+        const [animal, idxStr] = targetId.split('-');
+        const base = NEW_DAMAGE[kind][animal as AnimalKind][zone];
+        const dmg = kind === 'arrow' ? base * (0.5 + 0.5 * power) : base; // draw-scaled bow
+        applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point, dmg);
       },
       onPickup: (kind, carried) => {
         if (kind === 'spear' || kind === 'dart') session.setSpears(carried);
@@ -196,7 +226,7 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     },
   );
   weapons.setIntersect((from, to) => hitTest.intersect(from, to));
-  weapons.configure({ current: self.loadout }); // lobby weapon-of-choice = starting weapon
+  weapons.configure({ current: startWeapon }); // true hunt start (full arsenal incl. club/bow)
   weapons.setFeel(feel); // melee connect hitstop fires from inside WeaponSystem (onStrike)
   weapons.onLunge = (dir, speed, dur) => player.lunge(dir, speed, dur);
   // Wiring needs the fully-built weapons (aim FOV pinch) + feel (damage tilt) + settings (FOV).
@@ -242,7 +272,15 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
   const threats: FaunaThreat[] = []; // herd reads x/z/id; fauna also reads yaw/hp
   const remoteThreats = new Map<string, FaunaThreat>(); // sampled remote players (host-only use)
 
-  (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, herd, fauna, net };
+  // Cave-painting SAGA CARD crowns the round (INTEGRATION-feast ASK 3). Self-injecting
+  // overlay (z 950, above HUD) with the PLAY AGAIN hook; supersedes hud.showRoundEnd.
+  session.on('roundEnd', (r) => {
+    audio.play(r.feastTier.tier >= 2 ? 'win' : 'lose');
+    new SagaCard({ result: r, onPlayAgain: () => location.reload() });
+  });
+
+  (window as unknown as Record<string, unknown>).__ph =
+    { engine, terrain, player, grass, herd, fauna, net, session };
 
   // STEERABLE FEAR scariness (GAME-DESIGN §2): posture → 0..1 fear weight the herd
   // steers away from. Crouched creep barely registers; a sprinting hunter shoves.

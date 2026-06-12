@@ -82,6 +82,8 @@ export class PlayerControls {
   lookInertia = 0;
 
   private velocity = new THREE.Vector3();
+  private speedMul = 1;
+  private staminaRegenMul = 1;
   private smDX = 0; // smoothed mouse delta (look inertia)
   private smDY = 0;
   private fovThump = 0; // transient FOV punch from a hard landing (deg)
@@ -166,6 +168,14 @@ export class PlayerControls {
     this.profBlendT = 0;
   }
 
+  setSpeedMul(v: number): void {
+    this.speedMul = THREE.MathUtils.clamp(v, 0.1, 3);
+  }
+
+  setStaminaRegenMul(v: number): void {
+    this.staminaRegenMul = THREE.MathUtils.clamp(v, 0.1, 3);
+  }
+
   private blendProfile(dt: number): void {
     if (this.profBlendT >= 1) return;
     this.profBlendT = Math.min(1, this.profBlendT + dt / PROFILE_BLEND_S);
@@ -238,7 +248,7 @@ export class PlayerControls {
   }
 
   private accelerate(wishX: number, wishZ: number, hasInput: boolean, dt: number): void {
-    let cap = (this.isCrouched ? CROUCH_SPEED : this.sprinting ? SPRINT : WALK) * this.prof.speed;
+    let cap = (this.isCrouched ? CROUCH_SPEED : this.sprinting ? SPRINT : WALK) * this.prof.speed * this.speedMul;
     if (this.grounded && hasInput) {
       const g = this.gradeAlong(wishX, wishZ);
       cap *= g > 0 ? 1 - UPHILL_PENALTY * Math.min(g, 1) : 1 + DOWNHILL_BOOST * Math.min(-g, 1);
@@ -350,8 +360,8 @@ export class PlayerControls {
       this.restT = 0;
     } else {
       this.restT += dt;
-      if (hasInput && this.groundSpeed > 0.5) this.stamina += REGEN_WALK * dt;
-      else if (this.restT >= REST_DELAY) this.stamina += REGEN_REST * dt;
+      if (hasInput && this.groundSpeed > 0.5) this.stamina += REGEN_WALK * this.staminaRegenMul * dt;
+      else if (this.restT >= REST_DELAY) this.stamina += REGEN_REST * this.staminaRegenMul * dt;
     }
     this.stamina = THREE.MathUtils.clamp(this.stamina, 0, STAMINA_MAX);
     if (this.stamina <= 0) this.exhausted = true; // forced walk until recovered

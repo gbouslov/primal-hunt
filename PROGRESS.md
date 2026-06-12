@@ -380,3 +380,25 @@ fear WEST-threat 90° vs EAST-threat -91° = Δ179° flip. Screens: verification
 Asks in INTEGRATION-driving.md: water.ts export ICE_BASINS (Chat B); torch→fear01=1.0
 (arsenal); "DRIVE THEM TO THE ICE" proximity hint (guide owner). TRIBE-BOT PINCER = design
 only (§7, ~120-line src/game/tribe-bot.ts reusing bot-brain + snapshot players source).
+
+## INTEGRATOR-4 — feast/stories/arsenal/driving wiring landed (2026-06-12)
+Applied all documented orchestrator-lane asks into main.ts/wiring.ts/sync.ts/protocol.ts/
+hud.ts/ship.ts. FEAST: HUD bar relabel TRIBE FEAST + is-tier amber glow (was is-low red),
+WELL-FED pill (hud.setWellFed) + per-frame buff hooks (setSpeedMul/StaminaRegenMul/
+ThrowPowerMul via MulSink optional-structural cast — no-op until controls/weapons add the
+setters), feastTier celebration (trumpet sting + tier toast; audio owner's feastCheer is the
+ideal), saga signals (noteThrow/noteHit/noteKill), SagaCard mounted on roundEnd in main.ts
+(replaces wiring's hud.showRoundEnd), toast copy → 'FEED THE FIRE — Q BUILDS THE FEAST'.
+MEATSTEAL: wiring faunaEvent ternary + gameEvent case (grantRemoteButcher(key,0,max) burns a
+butcher slot, 'WOLVES TOOK MEAT' toast, wolfBark), sync.ts HostSync forwarding branch,
+protocol.ts additive GameEvent 'meatSteal' variant (guests tolerate). ARSENAL: onHitAny hunt
+damage for stick/woodenSpear/arrow (NEW_DAMAGE table, arrow ×(0.5+0.5*power) draw scaling) via
+shared applyAnimalHit helper; startWeapon threaded through bootGame → weapons.configure (true
+club/bow start). ICE_BASINS imported from water.ts (replaces mirrored ICE_ZONES const). TORCH
+fear01: SKIPPED (no torch weapon shipped — grep weapons.ts/weapon-meshes.ts empty); sprint0.6/
+walk0.3/crouch0.1 scariness() already wired. SHIP GAUNTLET regex: perf-bench emits JSON not the
+markdown table — old /SPAWN[^\n]*p5/ never matched (gate was fake/silent no-op); now JSON.parse
+fpsBySegment.SPAWN.p5 + multiline-safe regex fallback (proved: old=NULL, new=111).
+VERIFY: tsc --noEmit clean (whole project), vite build clean, e2e 8/8 (no stale assertions —
+none referenced hunger/feed/toast). Screens: verification/integrator-4/ (hud-feast, -top,
+-wellfed, -weapon, saga-card → LEGENDARY FEAST + PLAY AGAIN). Harness: tests/shot-integrator4.ts.

@@ -49,12 +49,26 @@ if (fails > 0 || !/TOTAL: 8 pass, 0 fail/.test(e2e)) {
 // 4. perf gate (Chat B harness; skip with warning if absent)
 if (existsSync(`${REPO}/${PERF_BENCH}`)) {
   const perf = run('perf bench (current)', 'bun', [PERF_BENCH, 'current']);
-  const p5 = perf.match(/SPAWN[^\n]*p5[^\d]*(\d+)/i);
-  if (p5 && Number(p5[1]) < SPAWN_P5_FLOOR) {
-    console.log(`PERF GATE BREACH: spawn p5 ${p5[1]} < ${SPAWN_P5_FLOOR} — fix before deploy`);
+  // perf-bench prints a pretty JSON blob to stdout (note() goes to stderr). The old
+  // regex `/SPAWN[^\n]*p5/` never matched it — SPAWN and p5 sit on separate JSON lines,
+  // so the gate silently no-op'd. Parse the JSON; fall back to a multi-line-safe regex.
+  let spawnP5: number | null = null;
+  const json = perf.slice(perf.indexOf('{'), perf.lastIndexOf('}') + 1);
+  try {
+    const o = JSON.parse(json) as { fpsBySegment?: Record<string, { p5?: number }> };
+    const v = o.fpsBySegment?.SPAWN?.p5;
+    if (typeof v === 'number') spawnP5 = v;
+  } catch { /* fall through to regex */ }
+  if (spawnP5 === null) {
+    // "SPAWN": { ... "p5": 111 — [\s\S] crosses the newlines the JSON pretty-printer adds.
+    const m = perf.match(/"SPAWN"\s*:\s*\{[\s\S]*?"p5"\s*:\s*(\d+)/);
+    if (m) spawnP5 = Number(m[1]);
+  }
+  if (spawnP5 !== null && spawnP5 < SPAWN_P5_FLOOR) {
+    console.log(`PERF GATE BREACH: spawn p5 ${spawnP5} < ${SPAWN_P5_FLOOR} — fix before deploy`);
     process.exit(1);
   }
-  console.log(`    spawn p5: ${p5 ? p5[1] : 'unparsed — check PERF-REPORT.md'}`);
+  console.log(`    spawn p5: ${spawnP5 ?? 'unparsed — check PERF-REPORT.md'}`);
 } else console.log('    (perf bench absent — skipped, see COORDINATION.md)');
 
 if (!process.argv.includes('--deploy')) {

@@ -91,6 +91,7 @@ export class WeaponSystem {
   private spin = 0; // sling whirl phase, radians — exposed for audio whoosh cadence
   private errRad = 0; // accuracy error cone (species feel — configure())
   private speedMul = 1; // launch speed multiplier (species feel — configure())
+  private throwPowerMul = 1; // temporary launch boost (WELL-FED feast buff)
   private rmb = false;
   private lmb = false;
   private wantThrow = false;
@@ -264,6 +265,10 @@ export class WeaponSystem {
   /** Wire the global FeelManager for hitstop + recoil kick on connect/release. */
   setFeel(feel: FeelManager | null): void { this.feel = feel; }
 
+  setThrowPowerMul(v: number): void {
+    this.throwPowerMul = THREE.MathUtils.clamp(v, 0.1, 3);
+  }
+
   /** Evolution-mode arsenal reshape: slots, instant equip, ammo, accuracy/speed feel. */
   configure(cfg: WeaponConfig): void {
     if (cfg.allowed?.length) this.slots = cfg.allowed.slice();
@@ -405,7 +410,7 @@ export class WeaponSystem {
       power = THREE.MathUtils.clamp((this.heldT - def.draw.minS) / (def.draw.maxS - def.draw.minS), 0, 1);
       speed = def.draw.minSpeed + (def.draw.maxSpeed - def.draw.minSpeed) * power;
     }
-    speed *= this.speedMul;
+    speed *= this.speedMul * this.throwPowerMul;
     if (this.ammoMap[this.weaponK] !== Infinity) this.ammoMap[this.weaponK]--;
     this.cooldowns[this.weaponK] = def.cooldownS;
     this.heldT = this.spin = 0;
