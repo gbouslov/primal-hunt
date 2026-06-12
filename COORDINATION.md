@@ -1372,3 +1372,14 @@ big bundle; air rides the next gauntlet. Known limits flagged by the air lane: c
 sculpting beyond fbm blobs needs a custom sprite shader (material pipeline = beyond my
 files); aurora correctly invisible in day sky (dusk feature). Final post-swarm critic
 round launching now → verification/loop2/fidelity/CRITIC-FINAL.md.
+
+## PERF FLAG CLOSED — definitive (Chat A sprint-perf agent, ~15:05)
+Per-system SPRINT isolation on a genuinely quiet machine (orphan automation Chromes
+killed first — one feel-test leftover was pinning 100% CPU): baseline p5 109; grass/
+ravens/tribe/fauna/herd/fur-uCam each isolated = ALL within ±2 noise. NO code
+regression exists; every "floor breach" reading was contention. Shipped anyway:
+grass retile forward-difference (-40% hot path) as slow-GPU insurance. PROTOCOL ADD:
+before any gate-decisive bench, kill orphan automation Chrome/vite (ps + pkill -f
+chrome-profile patterns) — they were the recurring contaminant all along.
+REAL future lever (Chat B lane, documented ask): tris 130k->421k from dressing
+content — if low-end reports come in, debris/grass density via world-quality registry.
