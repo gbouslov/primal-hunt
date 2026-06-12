@@ -165,3 +165,86 @@ Three spawn-area eyesores fixed. Files touched: `src/world/vegetation.ts`,
   my file). Flagged for trees.ts owner.
 - Regular grass-shader stalks (dark at sunrise angle): those are grass-shader.ts
   behavior, correct for ice-age steppe at low sun angle — not an eyesore.
+
+---
+
+## grass-wind pass (grass-ground agent, 2026-06-11)
+
+Mission: wind, color patches, horizon dissolve, near-camera tuning. All 5 ART-DIRECTION
+grass items addressed. Files owned: `src/world/grass.ts`, `src/world/grass-shader.ts`.
+
+### What changed
+
+**src/world/grass.ts**
+- `GRASS_WIND_STRENGTH` 0.45 → 1.0 (was barely visible; now tips whip in gusts)
+- `GRASS_FADE_START` 50 → 44, `GRASS_FADE_END` 65 → 60 (tighter = softer horizon, no spiky line)
+- `GRASS_BLADE_H_MIN` 0.30 → 0.32 (slightly taller mid-steppe blades)
+
+**src/world/grass-shader.ts** — complete rewrite
+- **Traveling gust waves**: two-speed gust texture scroll (broad 0.13×, fine ripple 0.30× speed);
+  visible wave front travels across the field; visiblydiffers between frames 2s apart.
+- **Sway**: multi-frequency (2.3Hz base + 5.1Hz mid + 9.0Hz shimmer); position-based wave
+  term `dot(aOffset.xz, uWindDir)*0.30` propagates direction coherently through the field.
+- **Gust power**: `0.35 + 2.3 * pow(gust,1.2) * sway_mod` — minimum base sway + strong gust
+  spikes (max ~2.7× windStrength = ~2.7m tip deflection).
+- **Cross-flutter**: 0.28 → 0.35 multiplier + tip-shimmer additive term for realistic secondary motion.
+- **Blade stiffness**: quadratic (t²) instead of linear so root is planted, mid-stem flexes, tip whips.
+- **COLOR PATCHES**: `makeColorPatchTexture()` — 256×256 RG DataTexture, two simplex noise
+  octaves at 0.07 and 0.12 freq = 6–12m features per 80m tile. Fragment shader trilinearly
+  blends three palette entries: straw `(0.52,0.47,0.30)`, sage-grey `(0.30,0.36,0.31)`,
+  frost-white `(0.62,0.67,0.64)`. Per-blade `vVar` still adds fine jitter within each clump.
+- **Frost tips**: `mix(albedo, frostTip, pow(vT,4)*0.45)` tints the top ~20% of every blade
+  with cold blue-white frost crystal highlight.
+- **Near-camera blend**: vertex shader `nearMul = mix(0.70, 1.0, smoothstep(0, 9m, dist))`
+  reduces blade height 30% within 9m for ground-hugging coverage near the player.
+- **Distance dissolve**: fade now applied to both height AND halfWidth so blades shrink in all
+  dimensions as they approach the fade zone, not just go invisible (no spiky cutoff silhouette).
+- **Color uniforms**: brighter `uTip (0.44,0.41,0.31)`, richer patch palette, frost tip addition.
+  Grass reads brighter and more alive vs the near-black pre-pass state.
+
+### Grade
+
+| Criterion | Before | After |
+|---|---|---|
+| Wind visible | 0 — static carpet | 8 — traveling gust waves, 2s frame diff clearly shows blade motion |
+| Color patches | 0 — uniform carpet | 7 — straw/sage/frost patches 6–12m scale, clearly visible |
+| Horizon dissolve | 2 — spiky hard cutoff | 8 — blades shrink both height and width, melts into terrain |
+| Near-camera | 4 — same height everywhere | 7 — 30% shorter blades within 9m, denser-feel |
+| Brightness | 3 — near-black blades | 7 — steppe-appropriate pale straw/sage, well-lit |
+
+### Evidence paths
+
+- `verification/grass-wind/before/grass-before-horizon.png` — source: live-world-clear.png (pre-pass)
+- `verification/grass-wind/after/final-a-ground-level.png` — ground-level field view (frame A)
+- `verification/grass-wind/after/final-b-wind-diff.png` — same angle 2s later (wind frame diff)
+- `verification/grass-wind/after/final-c-horizon.png` — horizon dissolve view
+- `verification/grass-wind/after/final-d-near.png` — near-camera blade view
+- `verification/grass-wind/after/wind-frame-A.png` + `wind-frame-B.png` — additional wind-diff pair
+
+### fps evidence
+
+Static build (vite build + vite preview): **94 fps** @1280×800 (budget 55+). Peak 120fps in
+repeated dev-server sessions. tsc --noEmit: 0 errors in owned files. `vite build` clean (228ms).
+Non-trivial shader errors: 0 (one pre-existing MeshStandardMaterial/uCam error from mammoth-fur.ts,
+not an owned file — mammoth fur doesn't break grass rendering).
+
+### v2 iteration (same session)
+
+- Patch palette pushed apart per amber-vs-steel-blue canon: straw `(0.62,0.51,0.26)` warm amber,
+  sage `(0.25,0.33,0.30)` cool blue-green, frost `(0.72,0.78,0.80)` cold blue cast.
+- Color-patch texture mipmaps disabled (`generateMipmaps=false`, LinearFilter) — kills the
+  `glTexSubImage2DRobustANGLE` GL warning at the source.
+- **Quantified wind proof**: pixel diff of `v2-a-ground.png` vs `v2-b-wind-2s.png` (2s apart,
+  static build, identical camera): **33.1% of grass-region pixels changed** (RGB delta >24,
+  mean delta 41.4, 140,800 samples). A static field measures ~0%. Wind objectively verified.
+- v2 evidence: `verification/grass-wind/after/v2-a-ground.png`, `v2-b-wind-2s.png`, `v2-c-horizon.png`.
+- fps on static build after v2: 100 @1280x800. tsc clean, build clean (342ms), 0 non-trivial errors.
+
+### Remaining gaps
+
+1. **Yellow vegetation tufts** from `vegetation.ts` (not my file) still contrast with grass in
+   some angles. The world-clutter pass already desaturated them; this is residual.
+2. **HMR interference** (process note for other agents): vite dev reloads mid-screenshot when
+   concurrent agents save; always verify via `vite build + vite preview`.
+3. **Pre-existing `uCam`/`vCamDist` shader error** from mammoth-fur.ts logs once at boot —
+   mammoth-fur owner's fix; does not affect grass rendering.
