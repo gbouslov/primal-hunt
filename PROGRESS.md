@@ -514,3 +514,19 @@ fpsBySegment.SPAWN.p5 + multiline-safe regex fallback (proved: old=NULL, new=111
 VERIFY: tsc --noEmit clean (whole project), vite build clean, e2e 8/8 (no stale assertions —
 none referenced hunger/feed/toast). Screens: verification/integrator-4/ (hud-feast, -top,
 -wellfed, -weapon, saga-card → LEGENDARY FEAST + PLAY AGAIN). Harness: tests/shot-integrator4.ts.
+
+---
+REALISM Wave-3 HAIR/BEARD overhaul (garments.ts addHairMass+addBeard, garment-geo.ts,
+garment-textures.ts). Replaced the smooth lumpy crown DOME + cone curtain (read as a brown
+helmet/bowl-cut) with a CLUSTER of ~23 overlapping bent matted LOCKS radiating off the crown
+and hanging down the back + sides at varied length/thickness/angle (clumped greasy dreads, not
+a shell). New garment-geo helpers: hairLock (curved tapered jagged strand), hairCluster (merges
+N locks → 1 draw call), hairLockSpecs (crown ring seeds, front-arc suppressed so eyes stay
+clear), beardLockSpecs (jaw chin-strap of clumped strands below the mouth), HAIR_WILD per-species
+(afarensis 1 wild/full/coarse … sapiens 0.22 tamer). New garment-textures hairTexture/hairMat:
+coarse DIRECTIONAL strand+clump source → hard anisotropic-ish normal (repeat 1×2.2) so locks
+catch a sheen down their length. GLASSES-SAFE: kept the raised+back crown anchor (0,0.082,-0.072);
+no lock root sits in the front-center arc and front-side locks hang straight DOWN, so the
+forehead/eyes stay clear (verified front + 3/4 on 3 species — eyes clear). Per-file tsc clean,
+24/24 e2e, 120 fps @1280x800. Before/after: verification/realism/wave3-hair/. Harness:
+tests/shoot-hair.ts. Left staged, not committed.

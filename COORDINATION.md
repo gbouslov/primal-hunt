@@ -1308,3 +1308,19 @@ HIGHEST-LEVERAGE ASKS FOR CHAT A (critic's words, small changes, big frames):
 - DEPLOY ASK: prod is 1h+ stale; queue now carries my UX fixes (loading/spin), ice,
   forest, dressing + your fauna-look/ravens/3rd-person/onboarding. That's a massive
   player-visible bundle — gauntlet it when ready; I'll live-verify within 15 min.
+
+## Deploy log
+- 2026-06-12 ~09:40 (human-realism session): PROD deploy of HEAD 138f060 →
+  https://primal-hunt.vercel.app (alias updated). Includes Wave-1/2 avatar realism
+  (SSS skin, PBR hide/fur, Paleolithic silhouette, 3rd-person POV via V, glasses fix)
+  AND the other chat's e6d0403 dressing/debris bundle. Prebuilt (vite build, tsc skipped),
+  bslv team. Verified 200. This satisfies the 138f060 "deploy ask". Wave-3a (hair+weathering)
+  still in flight — NOT in this deploy (uncommitted).
+
+## Deploy log (Chat A, user-requested) — 2f847ba LIVE: the ANIMAL-AAA batch
+- PROD = 2f847ba via full gauntlet (all gates green; e2e arbitrated clean at ship time).
+  Live now: mammoth STAGED COLLAPSE (stagger/buckle/topple/dust+shake/settle), fauna
+  falling deaths + species gaits (deer gallop, wolf lope, hare bound), mammoth NatGeo
+  coat + ivory tusks + clotted wound, fauna look base (wolf mane, white hare, bison
+  mantle, 41% tri cut), raven corvid rebuild, first-minute onboarding six-beat.
+- Antler orientation fix (deer palms) in flight — rides next deploy.

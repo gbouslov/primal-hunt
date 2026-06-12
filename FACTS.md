@@ -1,5 +1,19 @@
 # FACTS — verified technical facts only (with date verified)
 
+- 2026-06-12: REALISM Wave-3 HAIR — the "brown helmet/bowl-cut" read on hominin heads was
+  the single smooth SphereGeometry crown DOME + smooth cone CURTAIN in addHairMass. Fixed by
+  burying a SMALL scalp base-cap under a hairCluster: ~23 bent tapered matted LOCKS (garment-geo
+  hairLock, merged via hairCluster → 1 draw call) radiating off 3 crown rings and hanging down
+  the back+sides at varied len/thickness/angle. GLASSES-SAFE invariant PRESERVED: crown anchor
+  stays (0,0.082,-0.072) head-local AND hairLockSpecs suppresses lock roots in the front +Z arc
+  (cos>0.62) + forces front-side locks to hang straight DOWN (outZ clamp) — so no lock ever
+  drapes past the eye-forward plane. Beard = beardLockSpecs chin-strap of clumped strands rooted
+  BELOW the mouth (y −0.105). Per-species HAIR_WILD (afarensis 1 … sapiens 0.22) drives lock
+  length/coarseness. hairMat now uses a dedicated coarse DIRECTIONAL hair texture (vertical
+  strand+clump source, normal repeat 1×2.2) for anisotropic-ish lock sheen — NOT the fur texture.
+  Verified: 3 files <300 lines, per-file tsc clean, 24/24 e2e, 120 fps. Front+3q on 3 species
+  confirm eyes clear + matted-not-helmet read. verification/realism/wave3-hair/.
+
 - 2026-06-12: REALISM Wave-2 silhouette — the "modern guy in brown" read was an
   OUTLINE problem, fixed without touching the RPM body or skin. dressAvatar now
   buries the silhouette under (a) a bulky asymmetric pelt MANTLE = fur cowl ring +

@@ -190,13 +190,68 @@ export const furMat = (hex: string): THREE.MeshStandardMaterial => {
   });
 };
 
-/** Matted-hair material: same noise, harder normal + flat shading so it reads as a
- *  coarse greasy mass (scalp hair / beard), not soft fur. */
+let hairTex: THREE.CanvasTexture | null = null;
+let hairNormal: THREE.CanvasTexture | null = null;
+let hairRough: THREE.CanvasTexture | null = null;
+
+/**
+ * Coarse MATTED-HAIR source: thick vertical greasy strands bundled into irregular
+ * clumps with dark gaps between them. Strongly DIRECTIONAL (long-axis vertical) so
+ * the derived normal gives locks an anisotropic-ish sheen down their length, and
+ * the clump gaps read as separated matted dreads, not a uniform shell.
+ */
+const hairSource = (): HTMLCanvasElement => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#4a4a4a'; // dark base so gaps between clumps read as shadow
+  ctx.fillRect(0, 0, 128, 128);
+  // a few wide bright clump-bands (the lit faces of fat matted locks)
+  for (let i = 0; i < 14; i++) {
+    const x = Math.random() * 128;
+    const w = 6 + Math.random() * 12;
+    const g = ctx.createLinearGradient(x - w, 0, x + w, 0);
+    g.addColorStop(0, 'rgba(40,40,40,0)');
+    g.addColorStop(0.5, `rgba(${150 + (Math.random() * 60 | 0)},${145},${135},0.55)`);
+    g.addColorStop(1, 'rgba(40,40,40,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - w, 0, w * 2, 128);
+  }
+  // long greasy strands running top→bottom, varied brightness for matted grain
+  for (let i = 0; i < 2600; i++) {
+    const v = 55 + Math.floor(Math.random() * 150);
+    ctx.strokeStyle = `rgba(${v},${v - 5},${v - 12},0.6)`;
+    ctx.lineWidth = Math.random() < 0.22 ? 1.8 : 1;
+    const x = Math.random() * 128;
+    ctx.beginPath();
+    ctx.moveTo(x, Math.random() * 30);
+    ctx.lineTo(x + (Math.random() - 0.5) * 6, 98 + Math.random() * 30);
+    ctx.stroke();
+  }
+  return c;
+};
+
+const hairTexture = (): THREE.CanvasTexture => {
+  if (hairTex) return hairTex;
+  const c = hairSource();
+  hairTex = new THREE.CanvasTexture(c);
+  hairTex.wrapS = hairTex.wrapT = THREE.RepeatWrapping;
+  hairTex.repeat.set(1, 2.2); // stretch strands along the lock long-axis
+  hairNormal = heightToNormal(c, 3.6); // hard directional relief
+  hairNormal.wrapS = hairNormal.wrapT = THREE.RepeatWrapping;
+  hairNormal.repeat.set(1, 2.2);
+  hairRough = buildFurRough();
+  return hairTex;
+};
+
+/** Matted-hair material: coarse directional clump texture + hard normal so locks
+ *  catch an anisotropic-ish sheen down their length and read as greasy dreads, not
+ *  a soft uniform shell. */
 export const hairMat = (hex: string): THREE.MeshStandardMaterial => {
-  const map = furTexture();
+  const map = hairTexture();
   return new THREE.MeshStandardMaterial({
-    color: hex, map, normalMap: furNormal!, normalScale: new THREE.Vector2(1.1, 1.7),
-    roughnessMap: furRough!, roughness: 1, metalness: 0,
+    color: hex, map, normalMap: hairNormal!, normalScale: new THREE.Vector2(1.3, 2.0),
+    roughnessMap: hairRough!, roughness: 0.96, metalness: 0,
     side: THREE.DoubleSide, flatShading: true,
   });
 };

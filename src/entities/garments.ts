@@ -4,6 +4,7 @@ import { hairTint, skinTint } from './avatar-loader';
 import { buckskinTexture, furMat, hairMat, warpaintTexture } from './garment-textures';
 import {
   jag, raggedHem, bone, wpos, attach, wrapLimb, hideBoot, hidePanel, boneNecklace,
+  hairCluster, hairLockSpecs, beardLockSpecs, HAIR_WILD,
 } from './garment-geo';
 import { applySkin } from './skin-material';
 
@@ -114,9 +115,11 @@ const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => 
 };
 
 /**
- * Big matted shoulder-length hair mass: a flattened dome over the crown plus a
- * ragged curtain falling to the shoulders. Head-parented so it follows the neck.
- * This is the #1 fix for the "modern haircut" read — it buries the RPM scalp.
+ * Matted Ice-Age hair: a dark scalp base-cap (anchored at the glasses-safe crown
+ * point — front rim recedes to the hairline ABOVE the eyes) BURIED under a cluster
+ * of ~20 overlapping bent matted locks radiating off the crown and hanging down the
+ * back + sides at varied lengths/angles. Reads as clumped greasy dreads, not a
+ * smooth helmet. Front-center stays clear so eyes never get a fringe (no "glasses").
  */
 const addHairMass = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => {
   const head = bone(root, 'Head');
@@ -124,28 +127,19 @@ const addHairMass = (root: THREE.Object3D, a: Required<CavemanAppearance>): void
   if (!head || !neck) return;
   const hp = wpos(head);
   const mat = hairMat(HAIR_MASS_HEX[a.hairColor] ?? HAIR_MASS_HEX.black);
+  const wild = HAIR_WILD[a.species] ?? 0.3;
 
-  // crown cap — large lumpy mass over the scalp. Raised + pulled BACK so its front
-  // rim recedes to the hairline (rig eyes are at head-local up 0.088 / fwd 0.082);
-  // the old centre (up 0.055 / fwd -0.03) draped the front face down to fwd 0.11 at
-  // eye height — i.e. a fringe hanging IN FRONT of the eyes, which read as "glasses".
-  const cap = new THREE.SphereGeometry(0.135, 14, 11, 0, Math.PI * 2, 0, Math.PI * 0.58);
-  cap.scale(1.05, 1.05, 1.08);
-  attach(head, jag(cap, 0.018), mat, hp.clone().add(new THREE.Vector3(0, 0.082, -0.072)));
+  // scalp base — a SMALL lumpy skull-cap covering the crown so no bald patches show
+  // between locks. Same glasses-safe anchor as before: front rim sits at the
+  // hairline (rig eyes at head-local up 0.088 / fwd 0.082); never drapes over eyes.
+  const cap = new THREE.SphereGeometry(0.122, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  cap.scale(1.04, 1.02, 1.06);
+  const crownAt = hp.clone().add(new THREE.Vector3(0, 0.082, -0.072));
+  attach(head, jag(cap, 0.014), mat, crownAt);
 
-  // back/side curtain — open cone widening downward, ragged hem at the shoulders
-  const len = a.gender === 'female' ? 0.34 : 0.24;
-  const curtain = new THREE.CylinderGeometry(0.085, 0.16, len, 16, 4, true);
-  raggedHem(jag(curtain, 0.02), 0.07);
-  attach(head, curtain, mat, hp.clone().add(new THREE.Vector3(0, -len * 0.4, -0.045)));
-
-  // two thick side locks falling beside the cheeks — framing the face, NOT
-  // covering it, so the weathered face stays visible (kills the void-face read).
-  for (const dx of [-0.092, 0.092]) {
-    const lock = new THREE.CylinderGeometry(0.024, 0.04, 0.22, 7, 2, true);
-    raggedHem(jag(lock, 0.014), 0.05);
-    attach(head, lock, mat, hp.clone().add(new THREE.Vector3(dx, -0.06, -0.01)));
-  }
+  // matted lock cluster — one merged geometry (1 draw call) of bent hanging locks
+  const cluster = hairCluster(hairLockSpecs(wild, a.gender === 'female'), 0.012 + wild * 0.01);
+  attach(head, cluster, mat, crownAt.clone().add(new THREE.Vector3(0, 0.02, 0.012)));
 };
 
 /**
@@ -160,14 +154,13 @@ const addBeard = (root: THREE.Object3D, a: Required<CavemanAppearance>): void =>
   const hp = wpos(head);
   const hex = HAIR_MASS_HEX[a.hairColor] ?? HAIR_MASS_HEX.black;
   const mat = hairMat(hex);
-  mat.color.multiplyScalar(0.92);
-  // beard hangs off the lower jaw/chin only — top radius stays below the mouth so
-  // eyes, nose and cheeks read clear (no face-blackout). Tapers to a torn point.
-  const len = a.species === 'neanderthal' ? 0.17 : 0.14;
-  const beard = new THREE.CylinderGeometry(0.044, 0.07, len, 12, 3, true);
-  beard.scale(1.05, 1, 0.55); // flatten hard against the jaw
-  raggedHem(jag(beard, 0.018), 0.06);
-  attach(head, beard, mat, hp.clone().add(new THREE.Vector3(0, -0.135, 0.02)));
+  mat.color.multiplyScalar(0.9);
+  const wild = HAIR_WILD[a.species] ?? 0.3;
+  // a coarse matted CHIN-STRAP of clumped strands hanging off the jawline. Roots sit
+  // BELOW the mouth so the mouth/nose/eyes read clear — locks hang down + slightly
+  // forward into a ragged matted wedge, not a groomed strap.
+  const specs = beardLockSpecs(hp, wild, a.species === 'neanderthal');
+  attach(head, hairCluster(specs, 0.01 + wild * 0.008), mat, new THREE.Vector3());
 };
 
 /**

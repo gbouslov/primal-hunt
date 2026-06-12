@@ -13,7 +13,11 @@ import * as THREE from 'three';
 
 const SKIN = /Wolf3D_Body|Wolf3D_Skin|Wolf3D_Head/;
 
-// One material per tone hex — many rigs of the same tone share it.
+// One material per tone hex — many rigs of the same tone share it. The grime/
+// scar WEATHERING (Wave-3) is BAKED into this per-tone albedo map (seeded by the
+// tone hex) so the same tone is byte-consistent and STILL shares ONE material —
+// no per-instance materials, perf stays flat. Variety across the lineup comes
+// from each species resolving to a different tone hex (different bake seed).
 const matCache = new Map<string, THREE.MeshPhysicalMaterial>();
 let poreNormal: THREE.CanvasTexture | null = null;
 let roughBreakup: THREE.CanvasTexture | null = null;
@@ -22,6 +26,24 @@ let roughBreakup: THREE.CanvasTexture | null = null;
 const rnd = (x: number, y: number, s: number): number => {
   const v = Math.sin(x * 12.9898 + y * 78.233 + s * 37.719) * 43758.5453;
   return v - Math.floor(v);
+};
+
+/** Stable 0..1 seed from a tone hex so a given tone weathers identically. */
+const seedFromHex = (hex: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < hex.length; i++) h = Math.imul(h ^ hex.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 100000) / 100000;
+};
+
+/** Tiny seeded PRNG (mulberry32) — deterministic grime/scar layout per tone. */
+const mulberry = (seed: number): (() => number) => {
+  let a = (seed * 4294967296) >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 };
 
 /**
@@ -106,6 +128,71 @@ const buildRoughBreakup = (): THREE.CanvasTexture => {
   return roughBreakup;
 };
 
+/**
+ * BAKED weathering ALBEDO (Wave-3): a tone-tinted skin base over-painted with
+ *  1. GRIME — soft ash/dirt blotches, low-saturation + darker, denser in a few
+ *     "crease" streaks, so the flesh reads lived-in instead of uniform.
+ *  2. SUN/WIND — scattered ruddier, slightly darker exposed patches (the
+ *     weather-beaten read; pairs with the existing roughness break-up).
+ *  3. SCARS — a few faint, thin PALE linear strokes (a hunter's marks). Sparse.
+ * Seeded by the tone hex → identical per tone → still ONE shared material/tone.
+ * ClampToEdge (no RepeatWrapping): this is a single body-spanning decal, not a
+ * tile; both Wolf3D_Head and Wolf3D_Body sample it through their own RPM UVs.
+ */
+const buildWeatheredAlbedo = (tone: THREE.Color, toneHex: string): THREE.CanvasTexture => {
+  const rng = mulberry(seedFromHex(toneHex));
+  const N = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = `#${tone.getHexString()}`;
+  ctx.fillRect(0, 0, N, N); // base flesh fill
+  ctx.lineCap = 'round';
+
+  // soft radial blob (used for both grime and sun/wind patches)
+  const blob = (hex: string, n: number, rMin: number, rRange: number, aMin: number, aRange: number) => {
+    for (let i = 0; i < n; i++) {
+      const r = rMin + rng() * rRange, x = rng() * N, y = rng() * N;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `#${hex}`); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = aMin + rng() * aRange; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  };
+  // wandering stroke (grime creases + scars)
+  const stroke = (hex: string, lw: number, aMin: number, aRange: number, lMin: number, lRange: number, step: number, jit: number) => {
+    let x = rng() * N, y = rng() * N;
+    const ang = rng() * Math.PI * 2, dx = Math.cos(ang), dy = Math.sin(ang), len = lMin + rng() * lRange;
+    ctx.strokeStyle = `#${hex}`; ctx.globalAlpha = aMin + rng() * aRange; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    for (let s = 0; s < len; s += step) {
+      x += dx * step + (rng() - 0.5) * jit; y += dy * step + (rng() - 0.5) * jit;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  };
+
+  // 1. GRIME — ash/dirt: cool soot-grey blotches + heavier "crease" streaks.
+  const soot = tone.clone().lerp(new THREE.Color(0.16, 0.15, 0.13), 0.72).getHexString();
+  blob(soot, 90, 14, 60, 0.04, 0.12);
+  for (let i = 0; i < 16; i++) stroke(soot, 3 + rng() * 6, 0.05, 0.07, 40, 130, 8, 6);
+
+  // 2. SUN/WIND — ruddier weather-beaten patches (warm, slightly darker).
+  const ruddy = tone.clone().lerp(new THREE.Color(0.55, 0.16, 0.11), 0.4).multiplyScalar(0.92).getHexString();
+  blob(ruddy, 34, 24, 70, 0.05, 0.1);
+
+  // 3. SCARS — sparse faint PALE strokes (healed tissue, low contrast).
+  const scar = tone.clone().lerp(new THREE.Color(0.92, 0.84, 0.78), 0.55).getHexString();
+  for (let i = 0, nS = 4 + Math.floor(rng() * 4); i < nS; i++) stroke(scar, 1 + rng() * 1.4, 0.18, 0.16, 18, 46, 5, 2.2);
+
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+};
+
 /** Warm subsurface color derived from the skin tone (ruddy, blood-under-skin). */
 const sssColor = (tone: THREE.Color): THREE.Color =>
   tone.clone().lerp(new THREE.Color(0.85, 0.18, 0.12), 0.55);
@@ -159,7 +246,10 @@ const skinMaterial = (toneHex: string): THREE.MeshPhysicalMaterial => {
   if (hit) return hit;
   const tone = new THREE.Color(toneHex);
   const mat = new THREE.MeshPhysicalMaterial({
-    color: tone,
+    // tone is baked INTO the weathered albedo map, so color stays white (else
+    // the tone would be applied twice and darken the skin).
+    color: 0xffffff,
+    map: buildWeatheredAlbedo(tone, toneHex),
     roughness: 0.62,
     roughnessMap: buildRoughBreakup(),
     metalness: 0,
