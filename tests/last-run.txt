@@ -1,0 +1,18 @@
+vite up on http://127.0.0.1:5377/
+[PASS] boot — lobby + 3 buttons, 0 console errors
+[PASS] solo-world — __ph present, 106 fps, 0 console errors
+[PASS] animals — mammoths=7/≥6 deer=9/≥8 wolves=4/≥4 herd↔camp=172m/≤400m
+[PASS] movement — W 2s moved 10.5m/≥5m; Space peak +1.17m/>0.25m
+[PASS] throw — spear pips 3→2 (aim+LMB; HUD pips mirror session.spears)
+[SKIPPED] evolution — no EVOLUTION card in lobby yet (integrator-3 wiring concurrently)
+[PASS] multiplayer — code=RAXG host=A B-mammoths=7/≥6 m0-divergence=0.0m/<30m playerCount=2/2 fps=27/27
+
+==== SUMMARY ====
+PASS    boot — lobby + 3 buttons, 0 console errors
+PASS    solo-world — __ph present, 106 fps, 0 console errors
+PASS    animals — mammoths=7/≥6 deer=9/≥8 wolves=4/≥4 herd↔camp=172m/≤400m
+PASS    movement — W 2s moved 10.5m/≥5m; Space peak +1.17m/>0.25m
+PASS    throw — spear pips 3→2 (aim+LMB; HUD pips mirror session.spears)
+SKIPPED evolution — no EVOLUTION card in lobby yet (integrator-3 wiring concurrently)
+PASS    multiplayer — code=RAXG host=A B-mammoths=7/≥6 m0-divergence=0.0m/<30m playerCount=2/2 fps=27/27
+TOTAL: 6 pass, 0 fail, 1 skipped

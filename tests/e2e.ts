@@ -1,0 +1,249 @@
+// Primal Hunt e2e suite — `bun tests/e2e.ts`
+// Drives the real lobby + game in headless system Chrome against a vite dev
+// server it starts itself on :5377. Output mirrors to tests/last-run.txt.
+
+import type { Browser, Page } from 'puppeteer-core';
+import {
+  URL_ROOT, buttonTexts, clickButton, collectErrors, dist2d, faunaState, herdState,
+  launchBrowser, log, playerPos, record, sleep, startDevServer, summarize, waitForWorld,
+} from './helpers';
+
+const CAMP = { x: 0, z: 8 }; // spawn/respawn camp (src/world/camp.ts)
+
+async function main(): Promise<number> {
+  const server = await startDevServer();
+  log(`vite up on ${URL_ROOT}`);
+  let browser: Browser | null = null;
+  try {
+    browser = await launchBrowser();
+    const solo = await testBootAndSolo(browser); // tests 1–2 (returns world page or null)
+    if (solo) {
+      await testAnimals(solo); // 3
+      await testMovement(solo); // 4
+      await testThrow(solo); // 5
+      await solo.close();
+    } else {
+      for (const n of ['animals', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+    }
+    await testEvolutionMode(browser); // 7 (cheap, before MP relay traffic)
+    await testMultiplayer(browser); // 6 — FLAKY-tolerant, 2 retries
+  } finally {
+    await browser?.close().catch(() => {});
+    server.kill();
+  }
+  const { exitCode, text } = summarize();
+  await Bun.write(new URL('last-run.txt', import.meta.url), text);
+  return exitCode;
+}
+
+// ---- 1+2: boot, lobby buttons, solo world, fps ----
+
+async function testBootAndSolo(browser: Browser): Promise<Page | null> {
+  const page = await browser.newPage();
+  const errors = collectErrors(page);
+  await page.goto(URL_ROOT, { waitUntil: 'networkidle2', timeout: 30_000 });
+  await page.waitForSelector('.ph-lobby', { timeout: 10_000 }).catch(() => {});
+  const texts = await buttonTexts(page);
+  const wanted = ['HUNT ALONE', 'CREATE PARTY', 'JOIN PARTY'];
+  const missing = wanted.filter((w) => !texts.includes(w));
+  if (missing.length || errors.length) {
+    record('boot', 'FAIL', `missing buttons: [${missing.join(', ')}] errors: ${errors.slice(0, 3).join(' | ')}`);
+  } else {
+    record('boot', 'PASS', `lobby + ${wanted.length} buttons, 0 console errors`);
+  }
+
+  await clickButton(page, 'HUNT ALONE');
+  try {
+    await waitForWorld(page, 8_000);
+  } catch {
+    record('solo-world', 'FAIL', '__ph not present within 8s of HUNT ALONE');
+    return null;
+  }
+  await sleep(5_000); // settle
+  let fps = 0;
+  for (let i = 0; i < 5; i++) { // engine.fps refreshes every 0.5s — take the best of 5 reads
+    fps = Math.max(fps, await page.evaluate(() => (window as any).__ph.engine.fps as number));
+    await sleep(600);
+  }
+  const fresh = errors.filter((e) => !/Audio|user gesture/i.test(e));
+  if (fps >= 40 && fresh.length === 0) {
+    record('solo-world', 'PASS', `__ph present, ${fps} fps, 0 console errors`);
+  } else {
+    record('solo-world', 'FAIL', `fps=${fps} (need ≥40), errors: ${fresh.slice(0, 3).join(' | ')}`);
+  }
+  return page;
+}
+
+// ---- 3: animals ----
+
+async function testAnimals(page: Page): Promise<void> {
+  const herd = await herdState(page);
+  const fauna = await faunaState(page);
+  const aliveM = herd.filter((a) => a.hp > 0);
+  const deer = fauna.filter((a) => a.kind === 1 && a.hp > 0);
+  const wolves = fauna.filter((a) => a.kind === 2 && a.hp > 0);
+  const cx = aliveM.reduce((s, a) => s + a.x, 0) / Math.max(1, aliveM.length);
+  const cz = aliveM.reduce((s, a) => s + a.z, 0) / Math.max(1, aliveM.length);
+  const campDist = dist2d({ x: cx, z: cz }, CAMP);
+  const ok = aliveM.length >= 6 && deer.length >= 8 && wolves.length >= 4 && campDist <= 400;
+  record('animals', ok ? 'PASS' : 'FAIL',
+    `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥8 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+}
+
+// ---- 4: movement + jump ----
+
+async function testMovement(page: Page): Promise<void> {
+  const before = await playerPos(page);
+  await page.keyboard.down('KeyW');
+  await sleep(2_000);
+  await page.keyboard.up('KeyW');
+  const after = await playerPos(page);
+  const moved = dist2d(before, after);
+
+  await sleep(400); // let velocity die down
+  const y0 = (await playerPos(page)).y;
+  await page.keyboard.down('Space');
+  let peak = y0;
+  for (let i = 0; i < 24; i++) { // sample the arc for 1.2s
+    await sleep(50);
+    peak = Math.max(peak, (await playerPos(page)).y);
+  }
+  await page.keyboard.up('Space');
+  const rose = peak - y0;
+  const ok = moved >= 5 && rose > 0.25;
+  record('movement', ok ? 'PASS' : 'FAIL',
+    `W 2s moved ${moved.toFixed(1)}m/≥5m; Space peak +${rose.toFixed(2)}m/>0.25m`);
+}
+
+// ---- 5: throw (needs pointer lock — may be unavailable headless) ----
+
+async function testThrow(page: Page): Promise<void> {
+  // #intro overlay click → input.lock() → requestPointerLock on the canvas.
+  await page.mouse.click(640, 400);
+  const locked = await page
+    .waitForFunction(() => document.pointerLockElement !== null, { timeout: 2_500 })
+    .then(() => true).catch(() => false);
+  if (!locked) {
+    record('throw', 'SKIPPED', 'pointer lock unavailable in headless Chrome — weapons gate on input.locked');
+    return;
+  }
+  // Spear throw = aim (KeyF or RMB) + LMB release; spear windupS is 0.
+  const pipsOn = (): Promise<number> =>
+    page.evaluate(() => document.querySelectorAll('.ph-hud-pip.is-on').length);
+  const before = await pipsOn();
+  await page.keyboard.down('KeyF'); // aim
+  await sleep(300);
+  await page.mouse.down();
+  await sleep(400);
+  await page.mouse.up(); // release = throw
+  await page.keyboard.up('KeyF');
+  await sleep(1_500);
+  const after = await pipsOn();
+  record('throw', after < before ? 'PASS' : 'FAIL',
+    `spear pips ${before}→${after} (aim+LMB; HUD pips mirror session.spears)`);
+}
+
+// ---- 7: evolution mode (only if the lobby card landed) ----
+
+async function testEvolutionMode(browser: Browser): Promise<void> {
+  const page = await browser.newPage();
+  await page.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.waitForSelector('.ph-lobby', { timeout: 10_000 }).catch(() => {});
+  const texts = await buttonTexts(page);
+  const evo = texts.find((t) => /EVOL/i.test(t));
+  if (!evo) {
+    record('evolution', 'SKIPPED', 'no EVOLUTION card in lobby yet (integrator-3 wiring concurrently)');
+    await page.close();
+    return;
+  }
+  await clickButton(page, evo);
+  const booted = await waitForWorld(page, 15_000).then(() => true).catch(() => false);
+  if (!booted) {
+    record('evolution', 'FAIL', `clicked "${evo}" — __ph never appeared`);
+    await page.close();
+    return;
+  }
+  await sleep(3_000);
+  const bots = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    const b = ph.bots ?? ph.evolution?.bots;
+    return b?.state?.()?.length ?? b?.length ?? -1;
+  });
+  record('evolution', bots >= 11 ? 'PASS' : 'FAIL',
+    bots === -1 ? 'booted but no bots field on __ph (request: expose bots)' : `bots=${bots}/≥11`);
+  await page.close();
+}
+
+// ---- 6: multiplayer (trystero nostr — internet required, FLAKY-tolerant) ----
+
+async function testMultiplayer(browser: Browser): Promise<void> {
+  let lastDetail = '';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const r = await tryMultiplayer(browser);
+    if (r.ok) {
+      record('multiplayer', 'PASS', `${r.detail}${attempt > 1 ? ` (attempt ${attempt} — FLAKY)` : ''}`);
+      return;
+    }
+    lastDetail = r.detail;
+    log(`  multiplayer attempt ${attempt}/3 failed: ${r.detail}`);
+  }
+  record('multiplayer', 'FAIL', `${lastDetail} (after 3 attempts; nostr relays need internet)`);
+}
+
+async function tryMultiplayer(browser: Browser): Promise<{ ok: boolean; detail: string }> {
+  const a = await browser.newPage();
+  const b = await browser.newPage();
+  try {
+    await a.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await a.waitForSelector('.ph-lobby', { timeout: 10_000 });
+    await clickButton(a, 'CREATE PARTY');
+    await a.waitForSelector('.ph-code-letter', { timeout: 5_000 });
+    const code = await a.$$eval('.ph-code-letter', (els) => els.map((e) => e.textContent).join(''));
+    if (code.length !== 4) return { ok: false, detail: `bad party code "${code}"` };
+
+    await b.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await b.waitForSelector('.ph-code-input', { timeout: 10_000 });
+    await b.type('.ph-code-input', code);
+    await clickButton(b, 'JOIN PARTY');
+
+    const roster = (p: Page): Promise<boolean> =>
+      p.waitForFunction(() => document.querySelectorAll('.ph-member').length >= 2, { timeout: 20_000 })
+        .then(() => true).catch(() => false);
+    const [ra, rb] = await Promise.all([roster(a), roster(b)]);
+    if (!ra || !rb) return { ok: false, detail: `roster 2/2 not reached in 20s (A=${ra} B=${rb})` };
+
+    // Host = lexicographically smallest peer id; BEGIN HUNT only shows there.
+    const isHost = (p: Page): Promise<boolean> =>
+      p.evaluate(() => {
+        const s = document.querySelector<HTMLElement>('.ph-start');
+        return !!s && s.style.display !== 'none';
+      });
+    const hostPage = (await isHost(a)) ? a : (await isHost(b)) ? b : null;
+    if (!hostPage) return { ok: false, detail: 'no page shows BEGIN HUNT (host election failed?)' };
+    await hostPage.evaluate(() => document.querySelector<HTMLButtonElement>('.ph-start')?.click());
+
+    await Promise.all([waitForWorld(a, 25_000), waitForWorld(b, 25_000)])
+      .catch(() => { throw new Error('one page never reached the world after BEGIN HUNT'); });
+    await sleep(4_000); // let host snapshots flow (10Hz)
+
+    const [ha, hb] = await Promise.all([herdState(a), herdState(b)]);
+    const aliveB = hb.filter((m) => m.hp > 0).length;
+    const m0Div = dist2d(ha[0], hb[0]); // herds spawn deterministically — divergence only
+    // proves sync once the host loop is actually running, so require live fps too.
+    const counts = await Promise.all([a, b].map((p) =>
+      p.evaluate(() => ({ n: (window as any).__ph.net?.playerCount ?? 0, fps: (window as any).__ph.engine.fps as number }))));
+    const ok = aliveB >= 6 && m0Div < 30 && counts.every((c) => c.n === 2) && counts.some((c) => c.fps > 0);
+    return {
+      ok,
+      detail: `code=${code} host=${hostPage === a ? 'A' : 'B'} B-mammoths=${aliveB}/≥6 ` +
+        `m0-divergence=${m0Div.toFixed(1)}m/<30m playerCount=${counts.map((c) => c.n).join('/')} fps=${counts.map((c) => c.fps).join('/')}`,
+    };
+  } catch (e) {
+    return { ok: false, detail: (e as Error).message };
+  } finally {
+    await a.close().catch(() => {});
+    await b.close().catch(() => {});
+  }
+}
+
+process.exit(await main());
