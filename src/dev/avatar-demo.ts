@@ -39,9 +39,12 @@ fire.castShadow = true;
 fire.shadow.mapSize.set(1024, 1024);
 fire.shadow.bias = -0.002;
 scene.add(fire);
-const fill = new THREE.DirectionalLight(0xffd9b0, 0.75); // soft warm front fill
+const fill = new THREE.DirectionalLight(0xffd9b0, 1.05); // soft warm front fill
 fill.position.set(3, 4, 6);
 scene.add(fill);
+const faceFill = new THREE.DirectionalLight(0xfff0dc, 0.5); // gentle eye-level fill so faces read
+faceFill.position.set(0, 1.6, 8);
+scene.add(faceFill);
 
 const ground = new THREE.Mesh(
   new THREE.CircleGeometry(80, 48).rotateX(-Math.PI / 2),
@@ -131,6 +134,10 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   time += dt;
+
+  // screenshot driver override (tests/shoot-avatar.ts): hold a fixed pose
+  const forced = (window as unknown as Record<string, string>).__shootAnim;
+  if (forced) { auto = false; anim = forced as Anim; speed = Number((window as unknown as Record<string, number>).__shootSpeed ?? 0); lookSway = false; }
 
   if (auto) {
     seqT += dt;

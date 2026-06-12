@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { CavemanAppearance } from './caveman-parts';
 import { hairTint, skinTint } from './avatar-loader';
+import { buckskinTexture, furMat, hairMat, warpaintTexture } from './garment-textures';
+import { jag, raggedHem, bone, wpos, attach, wrapLimb } from './garment-geo';
 
 // Caveman-izes a cloned RPM rig: hides modern outfit meshes, retints skin and
 // hair, and attaches procedural fur garments rigidly to bones (acceptable
@@ -18,149 +20,17 @@ const HIDE = /Glasses/; // only true accessories get culled
 const SKIN = /Wolf3D_Body|Wolf3D_Skin|Wolf3D_Head/;
 
 // Per-species hide palette: [base albedo, seam/stitch line]. Neanderthal hides
-// read darker + heavier (thicker pelts, more soot).
+// read darker + heavier (thicker pelts, more soot). Darkened + desaturated vs
+// before so the garments read as grimy worn hide, not clean tan fabric.
 const HIDE_TONE: Record<string, { base: string; seam: string; foot: string }> = {
-  sapiens: { base: '#8a6843', seam: '#523c25', foot: '#46341f' },
-  neanderthal: { base: '#6b4f33', seam: '#3a2917', foot: '#322516' },
+  sapiens: { base: '#6b5236', seam: '#3a2a18', foot: '#382818' },
+  neanderthal: { base: '#574029', seam: '#2c1f12', foot: '#2a2012' },
 };
 
-const buckskinCache = new Map<string, THREE.CanvasTexture>();
-
-/**
- * Mottled tan-brown buckskin: blotchy hide albedo with darker stitch seam lines.
- * Cached per base+seam so both species share one canvas each. roughness 0.95.
- */
-const buckskinTexture = (base: string, seam: string): THREE.CanvasTexture => {
-  const cacheKey = `${base}|${seam}`;
-  const hit = buckskinCache.get(cacheKey);
-  if (hit) return hit;
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, 256, 256);
-  // mottling: soft overlapping blotches lighter + darker than base
-  const bc = new THREE.Color(base);
-  for (let i = 0; i < 260; i++) {
-    const lighten = Math.random() < 0.5;
-    const k = 0.78 + Math.random() * 0.34;
-    const col = bc.clone().multiplyScalar(lighten ? Math.min(1.3, k + 0.15) : k);
-    ctx.fillStyle = `rgba(${(col.r * 255) | 0},${(col.g * 255) | 0},${(col.b * 255) | 0},0.22)`;
-    const r = 6 + Math.random() * 26;
-    ctx.beginPath();
-    ctx.arc(Math.random() * 256, Math.random() * 256, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // stitch seams: a few dashed darker lines (hide panels sewn together)
-  ctx.strokeStyle = seam;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([5, 6]);
-  for (const seg of [[40, 0, 64, 256], [200, 0, 176, 256], [0, 96, 256, 120]]) {
-    ctx.beginPath();
-    ctx.moveTo(seg[0], seg[1]);
-    ctx.lineTo(seg[2], seg[3]);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  buckskinCache.set(cacheKey, tex);
-  return tex;
-};
-
-let furTex: THREE.CanvasTexture | null = null;
-
-/** Greyscale vertical-streak noise; tinted per garment via material.color. */
-const furTexture = (): THREE.CanvasTexture => {
-  if (furTex) return furTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#8a8a8a';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 2200; i++) {
-    const v = 90 + Math.floor(Math.random() * 110);
-    ctx.strokeStyle = `rgb(${v},${v - 8},${v - 16})`;
-    ctx.lineWidth = 1;
-    const x = Math.random() * 128;
-    const y = Math.random() * 128;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + (Math.random() - 0.5) * 3, y + 4 + Math.random() * 9);
-    ctx.stroke();
-  }
-  furTex = new THREE.CanvasTexture(c);
-  furTex.wrapS = furTex.wrapT = THREE.RepeatWrapping;
-  return furTex;
-};
-
-const furMat = (hex: string): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({
-  color: hex, map: furTexture(), bumpMap: furTexture(), bumpScale: 0.6,
-  roughness: 0.98, side: THREE.DoubleSide,
-});
-
-const jag = (geo: THREE.BufferGeometry, amp: number): THREE.BufferGeometry => {
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    p.setXYZ(
-      i,
-      p.getX(i) + (Math.random() - 0.5) * amp,
-      p.getY(i) + (Math.random() - 0.5) * amp,
-      p.getZ(i) + (Math.random() - 0.5) * amp,
-    );
-  }
-  geo.computeVertexNormals();
-  return geo;
-};
-
-const bone = (root: THREE.Object3D, name: string): THREE.Object3D | null =>
-  root.getObjectByName(name) ?? null;
-
-const wpos = (o: THREE.Object3D): THREE.Vector3 => o.getWorldPosition(new THREE.Vector3());
-
-/** Mesh placed at a clone-space point, then bone-parented keeping transform. */
-const attach = (
-  parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material,
-  at: THREE.Vector3, quat?: THREE.Quaternion,
-): THREE.Mesh => {
-  const m = new THREE.Mesh(geo, mat);
-  m.position.copy(at);
-  if (quat) m.quaternion.copy(quat);
-  m.castShadow = true;
-  parent.attach(m);
-  return m;
-};
-
-const alongBone = (a: THREE.Vector3, b: THREE.Vector3): THREE.Quaternion =>
-  new THREE.Quaternion().setFromUnitVectors(
-    new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize(),
-  );
-
-const wrapLimb = (root: THREE.Object3D, from: string, to: string, r: number, mat: THREE.Material): void => {
-  const a = bone(root, from);
-  const b = bone(root, to);
-  if (!a || !b) return;
-  const pa = wpos(a);
-  const pb = wpos(b);
-  const len = pa.distanceTo(pb);
-  const mid = pa.clone().lerp(pb, 0.55);
-  const geo = jag(new THREE.CylinderGeometry(r, r * 1.12, len * 0.62, 10, 2, true), 0.006);
-  attach(a, geo, mat, mid, alongBone(pa, pb));
-};
-
-const warpaintTexture = (kind: 'ochre' | 'ash'): THREE.CanvasTexture => {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d')!;
-  ctx.strokeStyle = kind === 'ochre' ? 'rgba(181,85,42,0.85)' : 'rgba(150,150,150,0.8)';
-  ctx.lineWidth = 7;
-  for (const y of [18, 34, 50]) {
-    ctx.beginPath();
-    ctx.moveTo(4, y);
-    ctx.quadraticCurveTo(32, y - 6, 60, y);
-    ctx.stroke();
-  }
-  return new THREE.CanvasTexture(c);
+// Matted-hair / beard colors mirror caveman-parts HAIR_RGB but pushed darker +
+// dirtier (ice-age hair is greasy and ashen, never salon-clean).
+const HAIR_MASS_HEX: Record<string, string> = {
+  black: '#1c140d', brown: '#3a2818', red: '#5e3220', grey: '#6e675c',
 };
 
 /**
@@ -210,19 +80,81 @@ const restyle = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => 
       mesh.scale.multiplyScalar(0.9);
     } else if (SKIN.test(name)) {
       const m = mat.clone();
-      m.color.multiply(skin);
-      m.roughness = Math.min(1, m.roughness + 0.15);
+      // GRIME PASS: darken + desaturate toward a weathered, ash-smeared read.
+      m.color.multiply(skin).multiplyScalar(0.84);
+      const g = (m.color.r + m.color.g + m.color.b) / 3;
+      m.color.lerp(new THREE.Color(g, g, g), 0.22); // pull 22% toward grey
+      m.roughness = Math.min(1, m.roughness + 0.25);
+      m.metalness = 0;
       mesh.material = m;
     } else if (/Wolf3D_Hair/.test(name)) {
+      // The modern RPM scalp gets darkened + shrunk under the matted hair mass
+      // so any peek-through reads as greasy roots, never a contemporary cut.
       const m = mat.clone();
-      m.color.copy(hair);
+      m.color.copy(hair).multiplyScalar(0.6);
       mesh.material = m;
+      mesh.scale.multiplyScalar(0.94);
     } else if (/EyeLeft|EyeRight|Wolf3D_Eye/.test(name)) {
       const m = mat.clone(); // damp the bright sclera so eyes don't glow at night
       m.color.set('#b9b2a6');
       mesh.material = m;
     }
   });
+};
+
+/**
+ * Big matted shoulder-length hair mass: a flattened dome over the crown plus a
+ * ragged curtain falling to the shoulders. Head-parented so it follows the neck.
+ * This is the #1 fix for the "modern haircut" read — it buries the RPM scalp.
+ */
+const addHairMass = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => {
+  const head = bone(root, 'Head');
+  const neck = bone(root, 'Neck');
+  if (!head || !neck) return;
+  const hp = wpos(head);
+  const mat = hairMat(HAIR_MASS_HEX[a.hairColor] ?? HAIR_MASS_HEX.black);
+
+  // crown cap — large lumpy mass over the scalp; pulled back so the front edge
+  // sits at the hairline above the brow, not down over the eyes.
+  const cap = new THREE.SphereGeometry(0.135, 14, 11, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  cap.scale(1.05, 1.05, 1.1);
+  attach(head, jag(cap, 0.018), mat, hp.clone().add(new THREE.Vector3(0, 0.055, -0.03)));
+
+  // back/side curtain — open cone widening downward, ragged hem at the shoulders
+  const len = a.gender === 'female' ? 0.34 : 0.24;
+  const curtain = new THREE.CylinderGeometry(0.085, 0.16, len, 16, 4, true);
+  raggedHem(jag(curtain, 0.02), 0.07);
+  attach(head, curtain, mat, hp.clone().add(new THREE.Vector3(0, -len * 0.4, -0.045)));
+
+  // two thick side locks falling beside the cheeks — framing the face, NOT
+  // covering it, so the weathered face stays visible (kills the void-face read).
+  for (const dx of [-0.092, 0.092]) {
+    const lock = new THREE.CylinderGeometry(0.024, 0.04, 0.22, 7, 2, true);
+    raggedHem(jag(lock, 0.014), 0.05);
+    attach(head, lock, mat, hp.clone().add(new THREE.Vector3(dx, -0.06, -0.01)));
+  }
+};
+
+/**
+ * Coarse beard mass for male hunters — a ragged wedge hanging off the jaw, not a
+ * groomed strap. Skipped for females. Tied to the head bone so it moves with the
+ * skull (acceptable for a stiff matted beard).
+ */
+const addBeard = (root: THREE.Object3D, a: Required<CavemanAppearance>): void => {
+  if (a.gender === 'female') return;
+  const head = bone(root, 'Head');
+  if (!head) return;
+  const hp = wpos(head);
+  const hex = HAIR_MASS_HEX[a.hairColor] ?? HAIR_MASS_HEX.black;
+  const mat = hairMat(hex);
+  mat.color.multiplyScalar(0.92);
+  // beard hangs off the lower jaw/chin only — top radius stays below the mouth so
+  // eyes, nose and cheeks read clear (no face-blackout). Tapers to a torn point.
+  const len = a.species === 'neanderthal' ? 0.17 : 0.14;
+  const beard = new THREE.CylinderGeometry(0.044, 0.07, len, 12, 3, true);
+  beard.scale(1.05, 1, 0.55); // flatten hard against the jaw
+  raggedHem(jag(beard, 0.018), 0.06);
+  attach(head, beard, mat, hp.clone().add(new THREE.Vector3(0, -0.135, 0.02)));
 };
 
 /**
@@ -240,41 +172,73 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
   const armR = bone(root, 'RightArm');
   if (!hips || !spine1 || !spine2 || !neck || !head || !armL || !armR) return;
 
-  const hide = furMat('#6d543a');
-  const loinHide = furMat('#7d6244');
+  addHairMass(root, a);
+  addBeard(root, a);
+
+  const hide = furMat('#5a4530');
+  const loinHide = furMat('#6b5238');
+  const peltFur = furMat(a.species === 'neanderthal' ? '#4a3826' : '#6a543a');
   const shoulderW = wpos(armL).distanceTo(wpos(armR)) / 2;
   const chest = wpos(spine1).lerp(wpos(spine2), 0.6);
   const hipP = wpos(hips);
   const neckP = wpos(neck);
 
-  // torso hide band — spine1-parented so it follows lean/twist
-  const bandH = (neckP.y - hipP.y) * 0.5;
+  // BULK: thick chest/back hide wrap — wider than the body, ragged hem, so the
+  // hunter's silhouette is broad and shaggy instead of body-tight.
+  const bandH = (neckP.y - hipP.y) * 0.62;
   const bandGeo = new THREE.CylinderGeometry(
-    shoulderW * 0.74, shoulderW * 0.88, bandH, 18, 3, true,
+    shoulderW * 0.98, shoulderW * 1.12, bandH, 18, 4, true,
   );
-  bandGeo.scale(1, 1, 0.82); // torsos are deeper than wide is wrong — flatten
-  attach(spine1, jag(bandGeo, 0.014), hide,
-    chest.clone().setY(hipP.y + bandH * 0.62).setZ(chest.z * 0.5));
+  bandGeo.scale(1, 1, 0.9);
+  raggedHem(jag(bandGeo, 0.02), 0.08);
+  attach(spine1, bandGeo, hide,
+    chest.clone().setY(hipP.y + bandH * 0.58).setZ(chest.z * 0.5));
 
-  // one-shoulder pelt draped over the right shoulder
-  const peltAt = wpos(armR).lerp(neckP, 0.3).add(new THREE.Vector3(0, 0.02, 0));
-  attach(spine2, jag(new THREE.SphereGeometry(shoulderW * 0.42, 12, 8,
-    0, Math.PI * 2, 0, Math.PI * 0.55), 0.012), hide, peltAt);
+  // ASYMMETRY: heavy fur mantle slung over the RIGHT shoulder + across the chest
+  // diagonally. A big lumpy half-dome cap on the shoulder, then a draping wedge.
+  const shoulderCap = new THREE.SphereGeometry(shoulderW * 0.62, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  shoulderCap.scale(1.15, 0.85, 1.0);
+  attach(spine2, jag(shoulderCap, 0.02), peltFur,
+    wpos(armR).lerp(neckP, 0.32).add(new THREE.Vector3(0.01, 0.05, 0)));
+  // diagonal mantle drape from right shoulder down to left hip, ragged bottom
+  const drape = new THREE.CylinderGeometry(shoulderW * 0.5, shoulderW * 0.78, bandH * 0.95, 14, 4, true);
+  drape.scale(1.0, 1, 0.85);
+  raggedHem(jag(drape, 0.022), 0.09);
+  const drapeM = attach(spine1, drape, peltFur,
+    chest.clone().setY(hipP.y + bandH * 0.5).setZ(chest.z * 0.5)
+      .add(new THREE.Vector3(-shoulderW * 0.12, 0, 0)));
+  drapeM.rotateZ(0.22); // tilt the drape across the torso
 
-  // loincloth: hip band + front/back flaps
-  const loinGeo = new THREE.CylinderGeometry(shoulderW * 0.6, shoulderW * 0.64, 0.12, 16, 2, true);
-  loinGeo.scale(1, 1, 0.85);
-  attach(hips, jag(loinGeo, 0.008), loinHide, hipP.clone());
-  for (const dz of [1, -1]) {
-    attach(hips, jag(new THREE.PlaneGeometry(0.16, 0.24, 3, 4), 0.014), loinHide,
-      hipP.clone().add(new THREE.Vector3(0, -0.15, dz * shoulderW * 0.48)));
+  // hide bundle / pack lashed to the upper back
+  const pack = new THREE.SphereGeometry(shoulderW * 0.55, 12, 9);
+  pack.scale(0.95, 1.1, 0.6);
+  attach(spine2, jag(pack, 0.018), hide,
+    chest.clone().setY(hipP.y + bandH * 0.62).setZ(chest.z * 0.5 - shoulderW * 0.72));
+
+  // LAYERED HIDE SKIRT: thick hip band + long ragged flaps front/back/sides,
+  // overlapping at staggered lengths so it reads as torn hide strips, not shorts.
+  const loinGeo = new THREE.CylinderGeometry(shoulderW * 0.72, shoulderW * 0.82, 0.16, 16, 3, true);
+  loinGeo.scale(1, 1, 0.9);
+  raggedHem(jag(loinGeo, 0.012), 0.05);
+  attach(hips, loinGeo, loinHide, hipP.clone());
+  const flaps: [number, number, number][] = [ // [angle, width, length]
+    [0, 0.22, 0.34], [Math.PI, 0.22, 0.30], [1.0, 0.16, 0.26], [-1.0, 0.16, 0.28],
+    [2.2, 0.14, 0.22], [-2.2, 0.14, 0.24],
+  ];
+  for (const [ang, w, ln] of flaps) {
+    const flap = new THREE.PlaneGeometry(w, ln, 3, 5);
+    raggedHem(jag(flap, 0.016), 0.06);
+    const r = shoulderW * 0.7;
+    const at = hipP.clone().add(new THREE.Vector3(Math.sin(ang) * r, -ln * 0.5 - 0.02, Math.cos(ang) * r));
+    const m = attach(hips, flap, loinHide, at);
+    m.rotateY(ang);
   }
 
-  // forearm + shin wraps
-  wrapLimb(root, 'LeftForeArm', 'LeftHand', 0.047, hide);
-  wrapLimb(root, 'RightForeArm', 'RightHand', 0.047, hide);
-  wrapLimb(root, 'LeftLeg', 'LeftFoot', 0.062, loinHide);
-  wrapLimb(root, 'RightLeg', 'RightFoot', 0.062, loinHide);
+  // bulky fur leg wraps (thicker than before) + forearm wraps
+  wrapLimb(root, 'LeftForeArm', 'LeftHand', 0.058, hide);
+  wrapLimb(root, 'RightForeArm', 'RightHand', 0.058, hide);
+  wrapLimb(root, 'LeftLeg', 'LeftFoot', 0.082, peltFur);
+  wrapLimb(root, 'RightLeg', 'RightFoot', 0.082, peltFur);
 
   // bone-tooth necklace
   const boneMat = new THREE.MeshStandardMaterial({ color: '#d8cdb6', roughness: 0.7 });
@@ -300,137 +264,25 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
       new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
   }
 
-  // warpaint: stripe decal floating just off the cheeks/nose
+  // warpaint: bold asymmetric decal over the face + a couple of stripes on the
+  // chest hide. depthTest off so it always sits on the surface it hugs.
   if (a.warpaint !== 'none') {
     const tex = warpaintTexture(a.warpaint);
     const mat = new THREE.MeshBasicMaterial({
-      map: tex, transparent: true, opacity: 0.85, depthWrite: false,
+      map: tex, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide,
     });
     const headP = wpos(head);
-    attach(head, new THREE.PlaneGeometry(0.1, 0.1),
-      mat, headP.clone().add(new THREE.Vector3(0, 0.034, 0.094)));
+    attach(head, new THREE.PlaneGeometry(0.15, 0.15),
+      mat, headP.clone().add(new THREE.Vector3(0, 0.012, 0.096)));
+    // diagonal paint slashes daubed across the chest wrap (asymmetric)
+    const chestPaint = new THREE.PlaneGeometry(0.16, 0.1);
+    attach(spine1, chestPaint, mat,
+      chest.clone().setY(hipP.y + bandH * 0.62).setZ(chest.z * 0.5 + shoulderW * 0.9)
+        .add(new THREE.Vector3(-shoulderW * 0.3, 0, 0)));
   }
 };
 
-// ---------------------------------------------------------------------------
-// Species-morph extensions (consumed by src/entities/species-morph.ts).
-// Both builders read CURRENT world transforms, so the caller MUST invoke them
-// while the rig sits at neutral scale (group.scale === 1,1,1); SpeciesMorph
-// then applies the per-rung stature scale, and these parts scale with the body.
-// ---------------------------------------------------------------------------
 
-/** Inflated fur cylinder hugging a bone segment — body hair, not clothing. */
-const furShell = (
-  root: THREE.Object3D, from: string, to: string, r: number, mat: THREE.Material,
-): THREE.Mesh | null => {
-  const a = bone(root, from);
-  const b = bone(root, to);
-  if (!a || !b) return null;
-  const pa = wpos(a);
-  const pb = wpos(b);
-  const mid = pa.clone().lerp(pb, 0.5);
-  const geo = jag(new THREE.CylinderGeometry(r, r * 1.05, pa.distanceTo(pb) * 0.94, 10, 2, true), 0.012);
-  return attach(a, geo, mat, mid, alongBone(pa, pb));
-};
-
-/**
- * Body-hair fur shells whose extent follows ladder `furCoverage` (1 = full
- * pelt, 0 = bare). Returns the meshes added so the caller can remove them.
- */
-export const addFurShells = (
-  root: THREE.Object3D, coverage: number, toneHex = '#5c4631',
-): THREE.Mesh[] => {
-  const out: THREE.Mesh[] = [];
-  if (coverage <= 0.02) return out;
-  const mat = furMat(toneHex);
-  const push = (m: THREE.Mesh | null): void => { if (m) out.push(m); };
-
-  if (coverage > 0.6) { // legs — only the hairiest rungs keep a full pelt
-    push(furShell(root, 'LeftUpLeg', 'LeftLeg', 0.085, mat));
-    push(furShell(root, 'RightUpLeg', 'RightLeg', 0.085, mat));
-    push(furShell(root, 'LeftLeg', 'LeftFoot', 0.062, mat));
-    push(furShell(root, 'RightLeg', 'RightFoot', 0.062, mat));
-  }
-  if (coverage > 0.65) { // forearms
-    push(furShell(root, 'LeftForeArm', 'LeftHand', 0.052, mat));
-    push(furShell(root, 'RightForeArm', 'RightHand', 0.052, mat));
-  }
-  if (coverage > 0.3) { // upper arms / shoulders
-    push(furShell(root, 'LeftArm', 'LeftForeArm', 0.06, mat));
-    push(furShell(root, 'RightArm', 'RightForeArm', 0.06, mat));
-  }
-  if (coverage > 0.45) { // chest + back torso shell
-    const spine1 = bone(root, 'Spine1');
-    const neck = bone(root, 'Neck');
-    const hips = bone(root, 'Hips');
-    const armL = bone(root, 'LeftArm');
-    const armR = bone(root, 'RightArm');
-    if (spine1 && neck && hips && armL && armR) {
-      const shoulderW = wpos(armL).distanceTo(wpos(armR)) / 2;
-      const hipP = wpos(hips);
-      const h = (wpos(neck).y - hipP.y) * 0.78;
-      const geo = new THREE.CylinderGeometry(shoulderW * 0.92, shoulderW * 0.78, h, 16, 3, true);
-      geo.scale(1, 1, 0.86);
-      push(attach(spine1, jag(geo, 0.014), mat, wpos(spine1).setY(hipP.y + h * 0.55)));
-    }
-  }
-  if (coverage > 0.8) { // neck/scalp ruff for the most archaic rungs
-    const head = bone(root, 'Head');
-    if (head) {
-      const ruff = new THREE.SphereGeometry(0.12, 12, 8, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.5);
-      push(attach(head, jag(ruff, 0.01), mat, wpos(head).add(new THREE.Vector3(0, -0.02, -0.02))));
-    }
-  }
-  return out;
-};
-
-/**
- * Brow ridge + heavy jaw + receding fur scalp, all scaled by `primitiveness`
- * (1 = archaic Sahelanthropus, ~0 = modern sapiens). Returns added meshes.
- */
-export const addHeadCharacter = (
-  root: THREE.Object3D, primitiveness: number, skinHex = '#9d7355', furHex = '#4a3526',
-): THREE.Mesh[] => {
-  const out: THREE.Mesh[] = [];
-  const head = bone(root, 'Head');
-  if (!head || primitiveness <= 0.02) return out;
-  const hp = wpos(head);
-  const hq = head.getWorldQuaternion(new THREE.Quaternion());
-  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
-  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(hq);
-  const skin = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.85 });
-
-  // protruding brow ridge — heavier with primitiveness
-  const brow = new THREE.Mesh(
-    jag(new THREE.BoxGeometry(0.135, 0.018 + 0.03 * primitiveness, 0.035 + 0.03 * primitiveness), 0.004),
-    skin,
-  );
-  brow.position.copy(hp).addScaledVector(fwd, 0.092).addScaledVector(up, 0.055);
-  brow.quaternion.copy(hq).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.2));
-  brow.castShadow = true;
-  head.attach(brow);
-  out.push(brow);
-
-  // heavy / prognathic jaw
-  const jaw = new THREE.Mesh(
-    jag(new THREE.BoxGeometry(0.092 + 0.02 * primitiveness, 0.05, 0.05 + 0.04 * primitiveness), 0.004),
-    skin,
-  );
-  jaw.position.copy(hp).addScaledVector(fwd, 0.06).addScaledVector(up, -0.055);
-  jaw.quaternion.copy(hq);
-  jaw.castShadow = true;
-  head.attach(jaw);
-  out.push(jaw);
-
-  if (primitiveness > 0.5) { // low receding fur skull-cap (smaller-cranium read)
-    const cap = new THREE.SphereGeometry(0.1, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.62);
-    cap.scale(1.02, 0.95, 1.12);
-    const capMesh = new THREE.Mesh(jag(cap, 0.008), furMat(furHex));
-    capMesh.position.copy(hp).addScaledVector(up, 0.04).addScaledVector(fwd, -0.02);
-    capMesh.quaternion.copy(hq);
-    capMesh.castShadow = true;
-    head.attach(capMesh);
-    out.push(capMesh);
-  }
-  return out;
-};
+// Species-morph builders live in garment-morph.ts; re-exported here so existing
+// `import { addFurShells, addHeadCharacter } from './garments'` callers are unchanged.
+export { addFurShells, addHeadCharacter } from './garment-morph';

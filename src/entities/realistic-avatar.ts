@@ -38,6 +38,7 @@ export class RealisticAvatar {
   private boneOf: Record<string, THREE.Object3D | null> = {};
   private cur: LocoAnim = 'idle';
 
+  private stoop = 0.07; // baked forward ready-lean (radians at the lower spine)
   private throwT = -1;
   private prevAnim: Anim = 'idle';
   private lastLoco: Anim = 'idle';
@@ -71,15 +72,17 @@ export class RealisticAvatar {
     const s = this.height / Math.max(0.1, box.max.y - box.min.y);
     rig.scale.setScalar(s);
     if (a.species === 'neanderthal') {
-      rig.scale.x *= 1.12;
-      rig.scale.z *= 1.08;
+      rig.scale.x *= 1.22; // broader barrel chest — readable breadth at a glance
+      rig.scale.z *= 1.14;
+      rig.scale.y *= 0.97; // squatter, shorter shins read
     }
+    this.stoop = a.species === 'neanderthal' ? 0.16 : 0.07; // baked ready-lean
     rig.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) o.castShadow = true;
       o.frustumCulled = false; // skinned bounds lag the pose; avatars are few
     });
 
-    for (const n of ['Hips', 'Spine2', 'Neck', 'Head', 'RightArm', 'RightForeArm']) {
+    for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightArm', 'RightForeArm']) {
       this.boneOf[n] = rig.getObjectByName(n) ?? null;
     }
 
@@ -129,6 +132,7 @@ export class RealisticAvatar {
 
     // bone overlays need fresh world matrices (mixer only wrote locals)
     this.group.updateWorldMatrix(true, true);
+    this.poseStance();
     this.poseLook();
     if (this.throwT >= 0) this.poseThrow(dt);
     this.onAfterUpdate?.(dt); // species-morph hook
@@ -147,6 +151,19 @@ export class RealisticAvatar {
   private rightAxis(): THREE.Vector3 {
     return RealisticAvatar.tmpV.set(1, 0, 0)
       .applyQuaternion(this.group.getWorldQuaternion(RealisticAvatar.tmpQ1));
+  }
+
+  /** Baked forward ready-lean: hunters stalk hunched, not mall-kid upright. The
+   *  lower spine tips forward, the neck counter-tips so the head stays level. */
+  private poseStance(): void {
+    if (this.stoop === 0) return;
+    const right = this.rightAxis().clone();
+    this.rotateBoneWorld(this.boneOf.Spine, right, this.stoop);
+    this.rotateBoneWorld(this.boneOf.Spine1, right, this.stoop * 0.5);
+    // over-counter at the neck+head so the face tips UP into the firelight (the
+    // hunched-shoulders-but-watchful read), not down into shadow.
+    this.rotateBoneWorld(this.boneOf.Neck, right, -this.stoop * 1.3);
+    this.rotateBoneWorld(this.boneOf.Head, right, -this.stoop * 0.5);
   }
 
   private poseLook(): void {
