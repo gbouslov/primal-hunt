@@ -43,6 +43,10 @@
     .stat { padding: 12px 8px; background: rgba(9,11,14,.52); border: 1px solid rgba(221,211,192,.13); }
     .stat span { display: block; font-size: 10px; letter-spacing: .24em; color: #8d9aa6; }
     .stat b { display: block; margin-top: 6px; font-size: clamp(24px, 7vw, 42px); color: #e0a35c; }
+    .awards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 auto 18px; max-width: 600px; }
+    .award { padding: 10px 8px; background: rgba(9,11,14,.46); border: 1px solid rgba(221,211,192,.13); }
+    .award span { display: block; font-size: 10px; letter-spacing: .22em; color: #8d9aa6; }
+    .award b { display: block; margin-top: 6px; color: #e0a35c; font-size: clamp(13px, 3.6vw, 17px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .line { margin: 18px auto 0; max-width: 560px; font-size: clamp(20px, 5.5vw, 36px); line-height: 1.04; text-transform: uppercase; text-wrap: balance; }
     .mine { margin-top: 12px; color: #c9bfa9; font-size: 14px; letter-spacing: .14em; }
     .actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
@@ -54,7 +58,7 @@
     .status { min-height: 18px; margin-top: 12px; color: #9aa3ab; font-size: 11px; letter-spacing: .18em; }
     @media (max-width: 520px) {
       body { padding: 20px; }
-      .stats { grid-template-columns: 1fr; }
+      .stats, .awards { grid-template-columns: 1fr; }
       a, button { width: 100%; }
     }
   </style>
@@ -69,6 +73,10 @@
       <div class="stat"><span>KILLS</span><b id="kills">0</b></div>
       <div class="stat"><span>RUNG</span><b id="rung">1</b></div>
       <div class="stat"><span>PLAYERS</span><b id="players">12</b></div>
+    </section>
+    <section class="awards" aria-label="Evolution match awards">
+      <div class="award"><span>APEX PREDATOR</span><b id="top-award">-</b></div>
+      <div class="award"><span>CLOSEST RIVAL</span><b id="rival-award">-</b></div>
     </section>
     <div class="line">Climb from ape to archer. Get clubbed, go back to ape.</div>
     <div class="mine" id="mine"></div>
@@ -86,12 +94,17 @@
     };
     const winner = (params.get('winner') || 'Unknown').slice(0, 32);
     const me = (params.get('me') || '').slice(0, 32);
+    const apex = (params.get('top') || winner).slice(0, 32);
+    const rival = (params.get('rival') || '').slice(0, 32);
     const kills = intParam('kills', 0);
     const deaths = intParam('deaths', 0);
     const rung = intParam('rung', 1);
     const myKills = intParam('myKills', 0);
     const myRung = intParam('myRung', 1);
     const players = intParam('players', 12);
+    const topKills = intParam('topKills', kills);
+    const rivalRung = intParam('rivalRung', 0);
+    const rivalKills = intParam('rivalKills', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const displayDate = new Intl.DateTimeFormat(undefined, {
       month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -101,6 +114,10 @@
     document.getElementById('kills').textContent = String(kills);
     document.getElementById('rung').textContent = String(rung);
     document.getElementById('players').textContent = String(players);
+    document.getElementById('top-award').textContent = `${apex.toUpperCase()} · ${topKills} KILLS`;
+    document.getElementById('rival-award').textContent = rival
+      ? `${rival.toUpperCase()} · RUNG ${rivalRung} · ${rivalKills} KILLS`
+      : 'NONE';
     document.getElementById('mine').textContent = me && me !== winner
       ? `${me.toUpperCase()}: ${myKills} KILLS / RUNG ${myRung}`
       : `${deaths} DEATH${deaths === 1 ? '' : 'S'} ON THE LADDER`;
@@ -110,6 +127,8 @@
     const shareText = `PRIMAL HUNT EVOLUTION - ${displayDate}
 ${winner} stood alone: ${kills} kills / rung ${rung}
 ${me && me !== winner ? `${me}: ${myKills} kills / rung ${myRung}` : `${deaths} death${deaths === 1 ? '' : 's'} on the ladder`}
+Apex predator: ${apex} (${topKills} kills)
+Closest rival: ${rival || 'none'}${rival ? ` at rung ${rivalRung}` : ''}
 Climb from ape to archer. Get clubbed, go back to ape.
 ${shareUrl.href}`;
     document.getElementById('copy').addEventListener('click', async () => {

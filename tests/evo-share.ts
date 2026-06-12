@@ -60,6 +60,8 @@ async function main(): Promise<number> {
         buttons: [...document.querySelectorAll('.ph-evo-end .ph-evo-btn')]
           .map((b) => b.textContent?.trim() ?? ''),
         href: document.querySelector<HTMLAnchorElement>('.ph-evo-end a[href*="/share/evolution.html"]')?.href ?? '',
+        awards: [...document.querySelectorAll('.ph-evo-award')]
+          .map((n) => n.textContent?.trim() ?? ''),
         overflow: [...document.querySelectorAll('.ph-evo-end *')]
           .filter((el) => el.scrollWidth > el.clientWidth + 1).length,
       };
@@ -72,10 +74,17 @@ async function main(): Promise<number> {
       && overlay.href.includes('/share/evolution.html')
       && overlay.href.includes('winner=Gabe')
       && overlay.href.includes('kills=9')
+      && overlay.href.includes('top=Gabe')
+      && overlay.href.includes('topKills=9')
+      && overlay.href.includes('rival=Og')
+      && overlay.href.includes('rivalRung=3')
+      && overlay.href.includes('rivalKills=5')
+      && overlay.awards.some((a) => /APEX PREDATORGABE · 9 KILLS/.test(a))
+      && overlay.awards.some((a) => /CLOSEST RIVALOG · RUNG 3 · 5 KILLS/.test(a))
       && overlay.overflow === 0,
-      `${overlay.title} buttons=${overlay.buttons.join('|')} href=${overlay.href} overflow=${overlay.overflow}`);
+      `${overlay.title} buttons=${overlay.buttons.join('|')} awards=${overlay.awards.join('|')} href=${overlay.href} overflow=${overlay.overflow}`);
 
-    await page.goto(`${URL_ROOT}share/evolution.html?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=3&players=12&date=2026-06-12`, {
+    await page.goto(`${URL_ROOT}share/evolution.html?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=3&players=12&top=Gabe&topKills=9&rival=Og&rivalRung=3&rivalKills=5&date=2026-06-12`, {
       waitUntil: 'networkidle0',
     });
     const card = await page.evaluate(() => ({
@@ -83,6 +92,8 @@ async function main(): Promise<number> {
       kills: document.querySelector('#kills')?.textContent ?? '',
       rung: document.querySelector('#rung')?.textContent ?? '',
       mine: document.querySelector('#mine')?.textContent ?? '',
+      topAward: document.querySelector('#top-award')?.textContent ?? '',
+      rivalAward: document.querySelector('#rival-award')?.textContent ?? '',
       line: document.querySelector('.line')?.textContent ?? '',
       overflow: [...document.querySelectorAll('*')].filter((el) => el.scrollWidth > el.clientWidth + 1).length,
     }));
@@ -91,6 +102,8 @@ async function main(): Promise<number> {
       && card.kills === '9'
       && card.rung === '5'
       && /OG: 5 KILLS \/ RUNG 3/.test(card.mine)
+      && card.topAward === 'GABE · 9 KILLS'
+      && card.rivalAward === 'OG · RUNG 3 · 5 KILLS'
       && /Climb from ape to archer/i.test(card.line)
       && card.overflow === 0,
       `${JSON.stringify(card)}`);

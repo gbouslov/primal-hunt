@@ -926,3 +926,13 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 20/20 including
   `evolution-first-blood`; `npx vite build` PASS with the existing large-chunk
   advisory.
+
+## C-LANDED Evolution share mini-awards (Codex, 2026-06-12)
+- Evolution win overlay and `/share/evolution.html` now carry two reliable awards:
+  `APEX PREDATOR` (highest kills) and `CLOSEST RIVAL` (top non-winner in the
+  existing sorted standings).
+- Award params use only fields present in host and guest standings (`name`, `rung`,
+  `kills`), avoiding death-derived awards because guest wire decode does not carry
+  deaths.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/evo-share.ts` PASS 2/2 with
+  mobile overflow=0; `npx vite build` PASS with the existing large-chunk advisory.

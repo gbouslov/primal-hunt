@@ -55,6 +55,10 @@ const CSS = `
 .ph-evo-row .s{color:#8d9aa6;font-size:11px;text-transform:uppercase}
 .ph-evo-row b{color:#ece4d2;font-weight:700}
 .ph-evo-list{max-height:200px;overflow-y:auto;margin-top:6px}
+.ph-evo-awards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:460px;margin:8px auto 12px}
+.ph-evo-award{padding:8px 7px;background:rgba(9,11,14,.45);border:1px solid rgba(221,211,192,.12)}
+.ph-evo-award span{display:block;font-size:9px;letter-spacing:.2em;color:#8d9aa6}
+.ph-evo-award b{display:block;margin-top:5px;font-size:12px;letter-spacing:.1em;color:#e0a35c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-evo-btn{margin-top:22px;padding:13px 26px;background:linear-gradient(180deg,#b8742f,#8f5520);border:1px solid #e0a35c;color:#1a1208;font:inherit;font-size:15px;font-weight:600;letter-spacing:.22em;cursor:pointer}
 .ph-evo-btn:hover{background:linear-gradient(180deg,#d18a3e,#a06226)}
 .ph-evo-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
@@ -62,6 +66,7 @@ const CSS = `
 .ph-evo-btn.is-secondary{background:rgba(15,18,22,.72);color:#ece4d2}
 .ph-evo-btn.is-secondary:hover{background:rgba(45,38,31,.9);color:#fff4e2}
 .ph-evo-status{min-height:18px;margin-top:10px;font-size:11px;letter-spacing:.2em;color:#9aa3ab}
+@media (max-width:560px){.ph-evo-awards{grid-template-columns:1fr}.ph-evo-award{padding:7px}.ph-evo-award b{font-size:11px}}
 `;
 
 const SILHOUETTE = '<svg viewBox="0 0 64 72" fill="none" stroke="#ece4d2" stroke-width="5" '
@@ -97,6 +102,16 @@ const copyText = async (text: string): Promise<void> => {
   document.execCommand('copy');
   ta.remove();
 };
+
+type EvoAwards = {
+  top: Standing | undefined;
+  rival: Standing | undefined;
+};
+
+const awardsFor = (champ: Standing | undefined, standings: Standing[]): EvoAwards => ({
+  top: [...standings].sort((a, b) => b.kills - a.kills || b.rung - a.rung || a.name.localeCompare(b.name))[0],
+  rival: standings.find((s) => s.id !== champ?.id),
+});
 
 export class EvoHUD {
   private readonly root = el('div', 'ph-evo');
@@ -244,6 +259,18 @@ export class EvoHUD {
     walker.innerHTML = SILHOUETTE;
     walk.append(walker);
     p.append(el('div', 'ph-evo-rule'), walk);
+    const awards = awardsFor(winner, standings);
+    const awardGrid = el('div', 'ph-evo-awards');
+    const awardRows: Array<[string, string]> = [
+      ['APEX PREDATOR', `${awards.top?.name ?? 'UNKNOWN'} · ${awards.top?.kills ?? 0} KILLS`],
+      ['CLOSEST RIVAL', awards.rival ? `${awards.rival.name} · RUNG ${awards.rival.rung} · ${awards.rival.kills} KILLS` : 'NONE'],
+    ];
+    for (const [label, value] of awardRows) {
+      const a = el('div', 'ph-evo-award');
+      a.append(el('span', undefined, label), el('b', undefined, value.toUpperCase()));
+      awardGrid.append(a);
+    }
+    p.append(awardGrid);
     const list = el('div', 'ph-evo-list');
     standings.forEach((s, i) => {
       const row = el('div', `ph-evo-row${s.id === this.localId ? ' is-you' : ''}`);
@@ -283,6 +310,7 @@ export class EvoHUD {
   ): { challenge: URL; text: string } {
     const champ = winner ?? standings[0];
     const me = mine ?? champ;
+    const awards = awardsFor(champ, standings);
     const date = new Date().toISOString().slice(0, 10);
     const params = new URLSearchParams({
       winner: champ?.name ?? 'Unknown',
@@ -293,6 +321,11 @@ export class EvoHUD {
       myKills: String(me?.kills ?? 0),
       myRung: String(me?.rung ?? 1),
       players: String(standings.length),
+      top: awards.top?.name ?? '',
+      topKills: String(awards.top?.kills ?? 0),
+      rival: awards.rival?.name ?? '',
+      rivalRung: String(awards.rival?.rung ?? 0),
+      rivalKills: String(awards.rival?.kills ?? 0),
       date,
     });
     const challenge = new URL(`/share/evolution.html?${params}`, location.origin);
@@ -300,6 +333,8 @@ export class EvoHUD {
       'PRIMAL HUNT EVOLUTION',
       `${champ?.name ?? 'Unknown'} stood alone: ${champ?.kills ?? 0} kills / rung ${champ?.rung ?? 1}`,
       me && me.id !== champ?.id ? `My climb: ${me.kills} kills / rung ${me.rung}` : '',
+      awards.top ? `Apex predator: ${awards.top.name} (${awards.top.kills} kills)` : '',
+      awards.rival ? `Closest rival: ${awards.rival.name} at rung ${awards.rival.rung}` : '',
       'Climb from ape to archer. Get clubbed, go back to ape.',
       challenge.href,
     ].filter(Boolean).join('\n');
