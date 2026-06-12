@@ -8,12 +8,15 @@ import { WorldQuality } from './world-quality';
  * Frozen lakes. Basins probed offline against FROZEN Terrain.height()
  * (grid scan + flood fill). Hardcoding is safe — height() is deterministic.
  */
-interface Basin { cx:number; cz:number; sx:number; sz:number; level:number }
+export interface Basin { cx:number; cz:number; sx:number; sz:number; level:number }
 
 const BASINS: Basin[] = [
   { cx: -36, cz: 322, sx: 126, sz:  66, level: 0.43 },
   { cx: 294, cz:  46, sx:  74, sz: 138, level: 4.68 },
 ];
+
+/** Read-only view of the hardcoded lake basins — consumed by gameplay/terrain systems. */
+export const ICE_BASINS: readonly Basin[] = BASINS;
 
 const WIND_ANGLE = 0.38; // ~22° — sastrugi streak direction, world-consistent
 const ENV_INTENSITY_HI = 0.92;

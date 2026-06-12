@@ -12,6 +12,10 @@ const ANISOTROPY = 8;
 const DUAL_SCALE_NORMALS = true; // false → 16 samples/fragment instead of 20
 const MACRO_VAR_FREQ = 0.013; // 1/m — per-layer two-tint variation (~75 m patches)
 const BLEND_DELTA = 0.2; // height-blend transition width (lower = sharper edges)
+const MICRO_REPEAT = 42.0; // world-meter repeats for micro-detail normal (~15 cm features)
+const MICRO_FADE_NEAR = 25.0; // m — full micro-normal below this distance
+const MICRO_FADE_FAR = 45.0; // m — faded to zero above this distance
+const MACRO_BAND_FREQ = 0.004; // 1/m — ~250 m color-value bands (snow-drift/straw/dark-soil). Tint ±10% value.
 
 const ROOT = '/assets/textures';
 const loader = new THREE.TextureLoader();
@@ -100,6 +104,7 @@ varying vec4 vSplat;
 uniform sampler2D rockDiff; uniform sampler2D rockNor; uniform sampler2D rockRA;
 uniform sampler2D snowDiff; uniform sampler2D snowNor; uniform sampler2D snowRA;
 uniform sampler2D mudDiff;  uniform sampler2D mudNor;  uniform sampler2D mudRA;
+uniform sampler2D microNorTex;
 float phHash( vec2 p ) {
 	vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
 	p3 += dot( p3, p3.yzx + 33.33 );
@@ -155,6 +160,17 @@ float phTop = max( max( phB.x, phB.y ), max( phB.z, phB.w ) );
 phW = max( phB - phTop + ${f(BLEND_DELTA)}, 0.0 );
 phW /= dot( phW, vec4( 1.0 ) );
 diffuseColor.rgb *= phA0 * phW.x + phA1 * phW.y + phA2 * phW.z + phA3 * phW.w;
+// ── Macro color-value bands: 250 m scale drifts tints between snow-drift /
+// straw / dark-soil. Two octaves for soft organic shapes. ±10% value, slight
+// hue shift toward warm-straw on bright, cool-grey on dark. Snow layer exempt
+// (phW.z) so it stays bright regardless of band.
+float phBandRaw = phNoise( vWorldPos.xz * ${f(MACRO_BAND_FREQ)} + vec2( 3.71, 5.29 ) )
+                + phNoise( vWorldPos.xz * ${f(MACRO_BAND_FREQ * 1.8)} + vec2( 1.13, 8.47 ) ) * 0.5;
+phBandRaw /= 1.5; // normalise to 0..1
+float phSnowMask = 1.0 - phW.z; // don't affect snow layer
+// tint ranges from -10% cool-grey to +10% warm-straw
+vec3 phBandTint = mix( vec3( 0.90, 0.90, 0.92 ), vec3( 1.10, 1.08, 1.05 ), phBandRaw );
+diffuseColor.rgb *= mix( vec3( 1.0 ), phBandTint, phSnowMask );
 `;
 
 const FRAG_COLOR = /* glsl */ `
@@ -177,7 +193,15 @@ vec3 phMapN =
 	+ phDualN( rockNor,  vNormalMapUv, phK ) * phW.y
 	+ phDualN( snowNor,  vNormalMapUv, phK ) * phW.z
 	+ phDualN( mudNor,   vNormalMapUv, phK ) * phW.w;
-phMapN = normalize( phMapN );
+// ── Micro-detail normal: high-frequency relief visible at eye level, fades
+// out 25–45 m so it never shimmers at range. Uses rock_face_03_nor_gl at 42x
+// repeat. Blended with 0.4 strength — kills the "flat blurry ground" read.
+float phCamDist = distance( vWorldPos, cameraPosition );
+float phMicroFade = 1.0 - smoothstep( ${f(MICRO_FADE_NEAR)}, ${f(MICRO_FADE_FAR)}, phCamDist );
+vec2 phMicroUv = vWorldPos.xz * ${f(MICRO_REPEAT / UV_METERS)};
+vec3 phMicroN = texture2D( microNorTex, phMicroUv ).rgb * 2.0 - 1.0;
+phMicroN.xy *= 0.55; // soften — detail, not rock-face aggression
+phMapN = normalize( phMapN + phMicroN * 0.40 * phMicroFade );
 phMapN.xy *= normalScale;
 normal = normalize( tbn * phMapN );
 `;
@@ -205,6 +229,9 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
   const rock = loadSet('rock_face_03');
   const snow = loadSet('snow_02');
   const mud = loadSet('brown_mud_02');
+  // Micro-detail normal: high-frequency version of rock_face_03 normal reused
+  // at MICRO_REPEAT (42×) scale. Same texture object is fine — separate UV.
+  const microNor = tex('rock_face_03', 'nor_gl');
 
   const mat = new THREE.MeshStandardMaterial({
     map: grass.diff,
@@ -228,6 +255,7 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
       mudDiff: { value: mud.diff },
       mudNor: { value: mud.nor },
       mudRA: { value: mud.ra },
+      microNorTex: { value: microNor },
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', VERT_DECL)
