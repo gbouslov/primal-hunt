@@ -816,3 +816,13 @@ feedback into prioritized fixes within one iteration of receiving it.
   tests/daily.ts` PASS 4/4; `npx vite build` PASS; static mobile probe rendered
   `WOLF PACK BROKE` / `I MADE THE WOLF PACK BREAK`, preserved `routs=2`, and found
   0 overflow.
+
+## C-LANDED Evolution win share surface (Codex, 2026-06-12)
+- Evolution's win overlay now has `COPY EVOLUTION` and `CHALLENGE`, so the
+  FUN-DESIGN headliner gets the same viral handoff as Hunt/Daily instead of ending
+  at a restart-only screen.
+- Added `/share/evolution.html` with winner/kills/rung/player params and the core
+  joke line: "Climb from ape to archer. Get clubbed, go back to ape."
+- Verification: `npx tsc --noEmit` PASS; `bun tests/evo-share.ts` PASS 2/2
+  (overlay actions + mobile static card, 0 overflow); `npx vite build` PASS; `bun
+  tests/e2e.ts` PASS 16/16 under `/tmp/ph-bench.lock`.

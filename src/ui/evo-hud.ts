@@ -57,6 +57,11 @@ const CSS = `
 .ph-evo-list{max-height:200px;overflow-y:auto;margin-top:6px}
 .ph-evo-btn{margin-top:22px;padding:13px 26px;background:linear-gradient(180deg,#b8742f,#8f5520);border:1px solid #e0a35c;color:#1a1208;font:inherit;font-size:15px;font-weight:600;letter-spacing:.22em;cursor:pointer}
 .ph-evo-btn:hover{background:linear-gradient(180deg,#d18a3e,#a06226)}
+.ph-evo-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
+.ph-evo-actions .ph-evo-btn{margin-top:0;text-decoration:none;display:inline-block}
+.ph-evo-btn.is-secondary{background:rgba(15,18,22,.72);color:#ece4d2}
+.ph-evo-btn.is-secondary:hover{background:rgba(45,38,31,.9);color:#fff4e2}
+.ph-evo-status{min-height:18px;margin-top:10px;font-size:11px;letter-spacing:.2em;color:#9aa3ab}
 `;
 
 const SILHOUETTE = '<svg viewBox="0 0 64 72" fill="none" stroke="#ece4d2" stroke-width="5" '
@@ -76,6 +81,21 @@ const el = <K extends keyof HTMLElementTagNameMap>(
 const initials = (name: string): string => {
   const parts = name.trim().split(/\s+/);
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
+};
+
+const copyText = async (text: string): Promise<void> => {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.append(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
 };
 
 export class EvoHUD {
@@ -203,6 +223,8 @@ export class EvoHUD {
   /** Win screen: winner + silhouette walk-off + standings + restart CTA. */
   showWin(winnerId: string, standings: Standing[], onRestart: () => void): void {
     const winner = standings.find((s) => s.id === winnerId);
+    const mine = standings.find((s) => s.id === this.localId);
+    const share = this.shareUrls(winner, mine, standings);
     const o = el('div', 'ph-evo-end');
     const p = el('div', 'ph-evo-panel');
     p.append(el('div', 'ph-evo-kicker', 'FOUR MILLION YEARS, FIVE FORMS, ONE SURVIVOR'));
@@ -223,11 +245,57 @@ export class EvoHUD {
       list.append(row);
     });
     p.append(list);
+    const actions = el('div', 'ph-evo-actions');
+    const copy = el('button', 'ph-evo-btn is-secondary', 'COPY EVOLUTION');
+    const challenge = el('a', 'ph-evo-btn is-secondary', 'CHALLENGE');
+    challenge.href = share.challenge.href;
+    challenge.target = '_blank';
+    challenge.rel = 'noopener';
     const btn = el('button', 'ph-evo-btn', 'EVOLVE AGAIN');
+    const status = el('div', 'ph-evo-status');
+    copy.onclick = async () => {
+      try {
+        if (navigator.share) await navigator.share({ title: 'Primal Hunt Evolution', text: share.text, url: share.challenge.href });
+        else await copyText(share.text);
+        status.textContent = 'EVOLUTION COPIED';
+      } catch {
+        await copyText(share.text);
+        status.textContent = 'EVOLUTION COPIED';
+      }
+    };
     btn.onclick = onRestart;
-    p.append(btn);
+    actions.append(copy, challenge, btn);
+    p.append(actions, status);
     o.append(p);
     this.root.append(o);
+  }
+
+  private shareUrls(
+    winner: Standing | undefined, mine: Standing | undefined, standings: Standing[],
+  ): { challenge: URL; text: string } {
+    const champ = winner ?? standings[0];
+    const me = mine ?? champ;
+    const date = new Date().toISOString().slice(0, 10);
+    const params = new URLSearchParams({
+      winner: champ?.name ?? 'Unknown',
+      kills: String(champ?.kills ?? 0),
+      deaths: String(champ?.deaths ?? 0),
+      rung: String(champ?.rung ?? 1),
+      me: me?.name ?? '',
+      myKills: String(me?.kills ?? 0),
+      myRung: String(me?.rung ?? 1),
+      players: String(standings.length),
+      date,
+    });
+    const challenge = new URL(`/share/evolution.html?${params}`, location.origin);
+    const text = [
+      'PRIMAL HUNT EVOLUTION',
+      `${champ?.name ?? 'Unknown'} stood alone: ${champ?.kills ?? 0} kills / rung ${champ?.rung ?? 1}`,
+      me && me.id !== champ?.id ? `My climb: ${me.kills} kills / rung ${me.rung}` : '',
+      'Climb from ape to archer. Get clubbed, go back to ape.',
+      challenge.href,
+    ].filter(Boolean).join('\n');
+    return { challenge, text };
   }
 
   dispose(): void {
