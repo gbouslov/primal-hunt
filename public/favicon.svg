@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Primal Hunt — knapped spearhead, charcoal field + bone blade -->
+  <rect width="32" height="32" rx="6" fill="#1c1a17"/>
+  <!-- blade -->
+  <path d="M16 3 L22 13 L20.5 21 L16 24 L11.5 21 L10 13 Z" fill="#e8e2d4"/>
+  <!-- knapping facets -->
+  <path d="M16 3 L16 24 L11.5 21 L10 13 Z" fill="#cfc6b2"/>
+  <path d="M16 6.5 L19 13 L16 19.5 L13 13 Z" fill="#b9b0a0"/>
+  <!-- lashing + shaft stub -->
+  <path d="M14.6 23.2 L17.4 23.2 L17 29 L15 29 Z" fill="#5b4632"/>
+  <rect x="13.7" y="22.6" width="4.6" height="1.6" rx="0.8" fill="#7a6a52"/>
+</svg>
