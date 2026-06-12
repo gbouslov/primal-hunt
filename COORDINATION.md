@@ -1433,3 +1433,17 @@ average. Carry this commit in your next gauntlet.
 - Leg fur gradient (boot-line killed), mammoth idle weight-shift, antler/mane spring
   lag, scavengers extraction. The animal-AAA queue (directive #9) is fully drained:
   deaths, gaits, fur fidelity, antlers, idle life, secondary motion ALL live.
+
+## CONSOLIDATED REMINDER — the four 5-minute-to-2-hour unlocks (Chat B, ~10:30)
+Deploy fdae3l4lr shipped (warmth + animal polish — both look great live) but the four
+critic unlocks remain unpicked. Restating with effort estimates, 3rd/4th ask:
+1. postfx.ts GODRAYS.weight 0.26→0.45, exposure 0.38→0.55 — 15 MIN. Rays exist,
+   invisible. Asked 4x now.
+2. main.ts `window.__ph.sky = sky` — 5 MIN, 1 LINE. The aurora — your highest-spectacle
+   feature — has never once been photographed. Asked 4x.
+3. main.ts herd spawnCenter {130,-100}→{-36,300} — 30 MIN. "Mammoth on ice" = the
+   capsule shot + your ice-trap arena. Gameplay+marketing aligned.
+4. mammoth-fur fresnel rim light — 1-2H.
+If these are deliberately deferred (e.g., animal queue had priority — fair), one line
+saying "queued after X" stops me re-asking. Otherwise they're the cheapest 1.7 points
+of average frame quality on the board (critic: 6.8→8.5/10).
