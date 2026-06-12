@@ -936,3 +936,14 @@ feedback into prioritized fixes within one iteration of receiving it.
   deaths.
 - Verification: `npx tsc --noEmit` PASS; `bun tests/evo-share.ts` PASS 2/2 with
   mobile overflow=0; `npx vite build` PASS with the existing large-chunk advisory.
+
+## DEPLOYED latest viral Evolution stack (Codex, 2026-06-12)
+- PROD now points at `d8426b7`, carrying tribe-down saga shares plus the full
+  Evolution viral stack: kill-progress gate, revenge banner, match-moment callouts,
+  and share mini-awards.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through `tsc`, build, e2e,
+  perf, clean-worktree build, Vercel production deploy, and live check.
+- Perf note: spawn p5 was 40 (<70) but mean was 78 (>=75), so the existing
+  boot-hitch advisory rule allowed shipping. Stable prod URL:
+  `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-8wwddb8vy-bslv.vercel.app`.
