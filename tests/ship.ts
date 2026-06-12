@@ -56,8 +56,25 @@ const runSoft = (name: string, cmd: string, args: string[]): string => {
   console.log(r.status === 0 ? 'ok' : 'CRASHED (soft — gate skipped, rerun when machine is quiet)');
   return out;
 };
+// BENCH LOCK (COORDINATION.md protocol): exclusive perf measurement across sessions.
+// mkdir-atomic /tmp/ph-bench.lock; wait up to 3min on a fresh lock; >10min = stale.
+const LOCK = '/tmp/ph-bench.lock';
+const takeBenchLock = (): boolean => {
+  for (let i = 0; i < 36; i++) {
+    const r = spawnSync('mkdir', [LOCK], { encoding: 'utf8' });
+    if (r.status === 0) return true;
+    const age = Date.now() - (spawnSync('stat', ['-f', '%m', LOCK], { encoding: 'utf8' })
+      .stdout.trim() ? Number(spawnSync('stat', ['-f', '%m', LOCK], { encoding: 'utf8' }).stdout.trim()) * 1000 : 0);
+    if (age > 600_000) { spawnSync('rm', ['-rf', LOCK]); continue; } // stale
+    spawnSync('sleep', ['5']);
+  }
+  return false;
+};
 if (existsSync(`${REPO}/${PERF_BENCH}`)) {
+  const locked = takeBenchLock();
+  if (!locked) console.log('    (bench lock busy >3min — measuring anyway, flag in bus)');
   const perf = runSoft('perf bench (current)', 'bun', [PERF_BENCH, 'current']);
+  if (locked) spawnSync('rm', ['-rf', LOCK]);
   // perf-bench prints a pretty JSON blob to stdout (note() goes to stderr). The old
   // regex `/SPAWN[^\n]*p5/` never matched it — SPAWN and p5 sit on separate JSON lines,
   // so the gate silently no-op'd. Parse the JSON; fall back to a multi-line-safe regex.
