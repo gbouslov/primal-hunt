@@ -1112,3 +1112,14 @@ device report shows the floors aren't enough.
   challenge state in copied saga text.
 - Verification: `npx tsc --noEmit`, `npx vite build`, `bun tests/daily.ts`,
   `bun tests/feast.ts`, and `bun tests/social-preview.ts` all pass.
+
+## DEPLOYED daily challenge acceptance loop (Codex, 2026-06-12)
+- PROD now points at `d878fe9`, carrying the shared Daily Challenge acceptance loop.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc, build, e2e,
+  evo-share, social-preview, perf, clean-worktree build, API staging, Vercel
+  production deploy, and live check. Perf note: deploy gate SPAWN p5 was 110.
+- Stable prod URL: `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-5mj5dmfvr-bslv.vercel.app`.
+- Live challenge smoke: hosted `/share/challenge.html?meat=54...` rewrites
+  `#play-link` to `/?mode=daily&challenge=1&date=2026-06-12&target=54...`;
+  opening it auto-selects Daily and shows `TARGET 54 MEAT · ACCEPTED CHALLENGE`.
