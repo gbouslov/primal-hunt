@@ -12,12 +12,14 @@ import type { Fauna, FaunaEvent } from '../entities/fauna';
 import type { HUD } from '../ui/hud';
 import type { Guide } from '../ui/guide';
 import type { BloodVFX } from '../world/blood';
+import type { FeelManager } from '../core/feel';
+import type { Settings } from '../ui/settings';
+import type { WeaponSystem } from '../player/weapons';
 import type { ActMsg, GameEvent } from '../net/protocol';
 import { FAUNA_ID_OFFSET } from '../net/sync';
 import { HuntSession, TRAMPLE_DAMAGE, BUTCHER_RANGE } from './session';
 
-const BASE_FOV = 72; // matches Engine's PerspectiveCamera construction
-const FOV_LERP = 6; // 1/s
+const FOV_LERP = 6; // 1/s (base FOV now comes from Settings)
 const SNOWLINE_Y = 62; // terrain splat snow ramps 52-78m — cheap surface heuristic
 const STEP_RATE = 2.1; // step cadence per metre of ground speed
 // Fauna butcher yields (mammoth keeps session defaults: +6 meat, 3 butchers).
@@ -44,6 +46,9 @@ export interface WiringDeps {
   hud: HUD;
   guide: Guide;
   blood: BloodVFX;
+  feel: FeelManager;
+  settings: Settings;
+  weapons: WeaponSystem;
 }
 
 export class GameWiring {
@@ -77,6 +82,7 @@ export class GameWiring {
     player.onHardLanding = (speed, severe) => {
       session.playerHit(severe ? 35 + (speed - 19) * 8 : (speed - 12) * 3);
       hud.flashDamage();
+      this.d.feel.damageTilt(null, player.viewYaw); // straight nod from the impact
       audio.play('hurt');
     };
     // No HUD stamina-mode / audio breath API yet — surface the lockout only.
@@ -96,6 +102,7 @@ export class GameWiring {
       if (dx * dx + dz * dz < 9) { // within 3 m of that mammoth's trample point
         session.playerHit(TRAMPLE_DAMAGE);
         hud.flashDamage();
+        this.d.feel.damageTilt({ x: player.position.x - x, z: player.position.z - z }, player.viewYaw);
         audio.play('hurt');
         this.d.guide.notify('damaged');
       } else audio.play('stomp', { x, z }); // someone else got hit nearby
@@ -132,6 +139,8 @@ export class GameWiring {
       if (e.targetId === this.selfId) {
         session.playerHit(e.dmg);
         hud.flashDamage();
+        const p = this.d.player;
+        this.d.feel.damageTilt({ x: p.position.x - e.x, z: p.position.z - e.z }, p.viewYaw);
         audio.play('hurt');
         this.d.guide.notify('damaged');
       }
@@ -157,8 +166,8 @@ export class GameWiring {
   /** Per-frame gameplay glue. Call inside world(), after player.update(dt). */
   frame(dt: number): void {
     const { input, player, session, hud, camera, audio, herd, terrain } = this.d;
-    // Sprint FOV stretch: lerp toward base + player's bias (0 or +6).
-    const targetFov = BASE_FOV + player.targetFovBias;
+    // Sprint FOV stretch: lerp toward settings base + player's bias + aim pinch.
+    const targetFov = this.d.settings.fov + player.targetFovBias + this.d.weapons.aimFovPinch;
     if (Math.abs(camera.fov - targetFov) > 0.01) {
       camera.fov += (targetFov - camera.fov) * Math.min(1, FOV_LERP * dt);
       camera.updateProjectionMatrix();

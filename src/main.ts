@@ -33,6 +33,8 @@ import { Fauna, type FaunaThreat } from './entities/fauna';
 import { HerdHitTest } from './entities/herd-hittest';
 import { FPRig } from './player/fp-rig';
 import { WeaponSystem, type ProjectileKind } from './player/weapons';
+import { FeelManager, BreathFog } from './core/feel';
+import { Settings } from './ui/settings';
 import { WORLD_SEED } from './core/rng';
 
 setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
@@ -98,23 +100,25 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
   const guide = new Guide({ mode: 'coop' }); // objective card + one-shot tips
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
-  const wiring = new GameWiring({
-    camera: engine.camera, audio, input, terrain, player, herd, fauna, session, hud, guide, blood,
+  const feel = new FeelManager();
+  const breath = new BreathFog(engine.camera, engine.scene);
+  const settings = new Settings({
+    relock: () => input.lock(),
+    setQuality: (q) => engine.setQuality(q),
+    setMasterVolume: (v) => audio.setMasterVolume(v),
+    setSfxVolume: (v) => audio.setSfxVolume(v),
+    setReduceBlood: (on) => blood.setReduceBlood?.(on),
+    setFov: () => {}, // base FOV applied in the loop via wiring (§1f/§3)
   });
-  wiring.sendAct = net ? (a) => net.sendAct(a) : null;
-  wiring.isGuest = !!sync.guest;
+  settings.attach();
+  // Hitmarker flare + heartbeat pulse → HUD (additive HUD methods).
+  feel.onHitmarker = (k) => hud.hitmarker(k);
+  feel.onHeartbeat = (i) => { hud.pulseVignette(i); audio.play('hurt'); };
   // Threat-id of the local player: 'self' solo, peer id with net (stable across
   // host migration — wolf 'bite' events target this id).
   const selfThreatId = net ? net.selfId : 'self';
-  wiring.selfId = selfThreatId;
   let selfHp = 100; // mirrored from session — wolves get bolder vs hurt players
   session.on('update', (s) => { selfHp = s.hp; });
-  // Solo: herd/fauna events flow straight to the wiring. With net, HostSync owns
-  // herd.onEvent + fauna.onEvent and forwards GameEvents via sync.*.onEvent (set below).
-  if (!net) {
-    herd.onEvent((e) => wiring.animalEvent(e.type, e.memberIndex, e.x, e.z));
-    fauna.onEvent((e) => wiring.faunaEvent(e));
-  }
 
   const hitTest = new HerdHitTest();
   const fpRig = new FPRig(engine.camera, engine.scene);
@@ -145,6 +149,7 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
       onHit: (targetId, zone, point, kind) => {
         audio.play('fleshHit', { x: point.x, z: point.z });
         if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });
+        feel.hit(zone, false); // animal connect — hitstop + crosshair flare (false = animal timing)
         // targetId scheme: 'mammoth-N' (member index) | 'deer-G' | 'wolf-G' (fauna global id).
         const [animal, idxStr] = targetId.split('-');
         const idx = Number(idxStr);
@@ -180,6 +185,22 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
   );
   weapons.setIntersect((from, to) => hitTest.intersect(from, to));
   weapons.configure({ current: self.loadout }); // lobby weapon-of-choice = starting weapon
+  weapons.setFeel(feel); // melee connect hitstop fires from inside WeaponSystem (onStrike)
+  weapons.onLunge = (dir, speed, dur) => player.lunge(dir, speed, dur);
+  // Wiring needs the fully-built weapons (aim FOV pinch) + feel (damage tilt) + settings (FOV).
+  const wiring = new GameWiring({
+    camera: engine.camera, audio, input, terrain, player, herd, fauna, session, hud, guide, blood,
+    feel, settings, weapons,
+  });
+  wiring.sendAct = net ? (a) => net.sendAct(a) : null;
+  wiring.isGuest = !!sync.guest;
+  wiring.selfId = selfThreatId;
+  // Solo: herd/fauna events flow straight to the wiring. With net, HostSync owns
+  // herd.onEvent + fauna.onEvent and forwards GameEvents via sync.*.onEvent (set below).
+  if (!net) {
+    herd.onEvent((e) => wiring.animalEvent(e.type, e.memberIndex, e.x, e.z));
+    fauna.onEvent((e) => wiring.faunaEvent(e));
+  }
   guide.notify('weaponReady'); // queued until first pointer lock; chains the aim tip
   // FP arms match the customized hunter (INTEGRATION-lobby2 ripple).
   const skin = new THREE.Color(
@@ -193,6 +214,10 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
   (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, herd, fauna, net };
 
   const world = (dt: number, time: number) => {
+    const realDt = dt;        // wall-clock dt for impulses/breath/heartbeat/HUD
+    dt = feel.scale(dt);      // dilated sim dt (hitstop + kill slow-mo) — feeds everything below
+    player.sensMul = settings.sensMul;
+    player.invertY = settings.invertY;
     player.update(dt);
     // Host (or solo) simulates; guests interpolate host snapshots instead.
     if (!net || net.isHost) {
@@ -214,6 +239,13 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
     worldFrame(dt, time);
     wiring.frame(dt); // session tick, HUD, butcher/feed loops
+    // Camera impulse + low-hp feel + breath ride REAL dt so slow-mo doesn't freeze them.
+    feel.applyTo(engine.camera, realDt);
+    feel.lowHpPulse(selfHp, realDt);
+    const winded = Math.max(0, 1 - player.stamina / 25);
+    breath.update(realDt, winded);
+    if (player.groundSpeed > 7) breath.exhale(0.5); // sprint exhale (rate-limited by pool)
+    if (input.locked) settings.noteLocked();
   };
 
   if (!net) {

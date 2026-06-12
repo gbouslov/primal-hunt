@@ -27,6 +27,8 @@ import { ARENA_RADIUS, EvolutionMode, pvpDamage, SLOT_COUNT } from './evolution'
 import { BotManager } from './bots';
 import { maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type Rung } from './species-ladder';
 import { PvPHitTest, type PvPTarget } from './pvp-hittest';
+import { FeelManager, BreathFog } from '../core/feel';
+import { Settings } from '../ui/settings';
 
 // EVOLUTION MODE glue. Two entry paths share this file:
 //   - HOST / SOLO (net null OR net.isHost): EvolutionMode + bots filling to 12 +
@@ -46,7 +48,6 @@ const EVO_WEAPON: Record<EvoWeaponKind, WeaponKind> = {
 const ERR_MAX_RAD = 0.087; // ±5° error cone at rung 1, shrinking to 0
 const SPEED_MUL_MIN = 0.85; // rung-1 shoulders
 const CAMP = { x: 0, z: 8 };
-const BASE_FOV = 72;
 const SNOWLINE_Y = 62;
 
 export interface EvoBootCtx {
@@ -83,6 +84,16 @@ export function startEvolution(c: EvoBootCtx): void {
   evoHud.setLocalId(self.id);
   const fx = new EvolveFX();
   const fpRig = new FPRig(engine.camera, engine.scene);
+  const feel = new FeelManager();
+  const breath = new BreathFog(engine.camera, engine.scene);
+  const settings = new Settings({
+    relock: () => input.lock(),
+    setQuality: (q) => engine.setQuality(q),
+    setMasterVolume: (v) => audio.setMasterVolume(v),
+    setSfxVolume: (v) => audio.setSfxVolume(v),
+    setReduceBlood: (on) => blood.setReduceBlood?.(on),
+  });
+  settings.attach();
   const skin = new THREE.Color(
     SKIN_RAMPS[self.appearance.species][Math.min(4, Math.max(0, self.appearance.skinTone))]);
 
@@ -122,6 +133,7 @@ export function startEvolution(c: EvoBootCtx): void {
   const applySelfRung = (rung: Rung): void => {
     const d = rungData(rung);
     player.applySpeciesProfile(buildProfileFromRung(rung)); // 0.8s ease IS the growth
+    player.lookInertia = (1 - formant(rung)) * 0.6; // rung 1 heavy/stooped, top rung crisp
     fpRig.setSpeciesLook({
       furCoverage: d.furCoverage, armScale: Math.max(0.85, d.heightScale), skinTone: skin,
     });
@@ -167,8 +179,10 @@ export function startEvolution(c: EvoBootCtx): void {
     const snowy = terrain.height(point.x, point.z) > 52;
     blood.spray(point, dirTmp, dmg / 60, snowy);
     blood.decal(point.x, point.z, 0.3 + (dmg / 60) * 0.8, snowy);
+    feel.hit(zone, true); // PvP connect — true = player timing (head longer) + crosshair flare
     const { dead } = damagePlayer(targetId, dmg, { x: dirTmp.x, z: dirTmp.z }, self.id);
     if (dead) {
+      feel.kill(); // kill slow-mo savor + kill flare
       hud.addKill(`YOU FELLED ${nameOf(targetId).toUpperCase()}`);
       audio.play('boneCrunch', { x: point.x, z: point.z });
       registerKill(self.id, targetId, melee);
@@ -180,6 +194,7 @@ export function startEvolution(c: EvoBootCtx): void {
     if (selfDead || dmg <= 0 || evo.isInvulnerable(self.id)) return;
     myHp -= dmg;
     hud.flashDamage();
+    feel.damageTilt(null, player.viewYaw); // straight nod (attacker dir not threaded yet)
     audio.play('hurt');
     audio.grunt(formant(myRung));
     if (myHp > 0) return;
@@ -222,6 +237,10 @@ export function startEvolution(c: EvoBootCtx): void {
   );
   weapons.setIntersect((from, to) => pvp.intersect(from, to));
   weapons.setMeleeIntersect((o, d, r, a) => pvp.melee(o, d, r, a));
+  weapons.setFeel(feel); // melee connect hitstop fires from inside WeaponSystem (onStrike)
+  weapons.onLunge = (dir, speed, dur) => player.lunge(dir, speed, dur);
+  feel.onHitmarker = (k) => hud.hitmarker(k);
+  feel.onHeartbeat = (i) => { hud.pulseVignette(i); audio.play('hurt'); };
 
   // ---- bots (+ human peers) rendered via the remote-avatar path ----
   const avatars = new Map<string, RemoteAvatar>();
@@ -403,6 +422,10 @@ export function startEvolution(c: EvoBootCtx): void {
   };
 
   engine.start((dt, time) => {
+    const realDt = dt;   // wall-clock dt for impulses/breath/heartbeat
+    dt = feel.scale(dt); // dilated sim dt (hitstop + kill slow-mo) — feeds everything below
+    player.sensMul = settings.sensMul;
+    player.invertY = settings.invertY;
     const live = !evo.frozen && !selfDead;
     if (live) {
       player.update(dt);
@@ -449,7 +472,7 @@ export function startEvolution(c: EvoBootCtx): void {
     }
 
     // FOV stretch + listener + footsteps (hunt-glue equivalent, no session)
-    const targetFov = BASE_FOV + player.targetFovBias;
+    const targetFov = settings.fov + player.targetFovBias + weapons.aimFovPinch;
     if (Math.abs(engine.camera.fov - targetFov) > 0.01) {
       engine.camera.fov += (targetFov - engine.camera.fov) * Math.min(1, 6 * dt);
       engine.camera.updateProjectionMatrix();
@@ -467,5 +490,11 @@ export function startEvolution(c: EvoBootCtx): void {
     hud.setCompass(player.viewYaw);
     hud.setVitals((myHp / maxHpAt(myRung)) * 100, player.stamina);
     worldFrame(dt, time);
+    // Camera impulse + low-hp feel + breath ride REAL dt so slow-mo doesn't freeze them.
+    feel.applyTo(engine.camera, realDt);
+    feel.lowHpPulse((myHp / maxHpAt(myRung)) * 100, realDt);
+    breath.update(realDt, Math.max(0, 1 - player.stamina / 25));
+    if (player.groundSpeed > 7) breath.exhale(0.5); // sprint exhale (rate-limited by pool)
+    if (input.locked) settings.noteLocked();
   });
 }

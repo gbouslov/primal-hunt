@@ -158,6 +158,7 @@ export class BloodVFX {
   private decalCursor = 0;
   private trailCursor = 0;
   private time = 0;
+  private reduced = false;
   private rng = mulberry32(0xb100d);
 
   constructor(scene: THREE.Scene, private terrain: Terrain) {
@@ -211,10 +212,13 @@ export class BloodVFX {
 
   /** Impact burst at `point`, cone-biased along `dir`. intensity 0..1 scales
    *  count (80-200), speed and spread. snowy=true also stamps a vivid stain. */
+  /** Settings toggle: halve spray particle counts + skip ground decals. */
+  setReduceBlood(on: boolean): void { this.reduced = on; }
+
   spray(point: THREE.Vector3, dir: THREE.Vector3, intensity: number, snowy = false): void {
     const k = THREE.MathUtils.clamp(intensity, 0, 1);
     const base = (this.burstCursor++ % BURSTS) * PER_BURST; // recycle oldest burst
-    const count = Math.round(80 + 120 * k);
+    const count = Math.round((80 + 120 * k) * (this.reduced ? 0.5 : 1));
     sD.copy(dir);
     if (sD.lengthSq() < 1e-6) sD.set(0, 1, 0); else sD.normalize();
     const r = this.rng;
@@ -236,12 +240,13 @@ export class BloodVFX {
       a.addUpdateRange(base * a.itemSize, PER_BURST * a.itemSize);
       a.needsUpdate = true;
     }
-    if (snowy) this.decal(point.x + sD.x * 0.7, point.z + sD.z * 0.7, 0.35 + 0.85 * k, true);
+    if (snowy && !this.reduced) this.decal(point.x + sD.x * 0.7, point.z + sD.z * 0.7, 0.35 + 0.85 * k, true);
   }
 
   /** Circular splat on the ground, fades over 90s. snowy picks the vivid tint
    *  (defaults to the h > 52 snowline heuristic when omitted). */
   decal(x: number, z: number, sizeM: number, snowy?: boolean): void {
+    if (this.reduced) return; // settings: skip ground decals when blood reduced
     const i = this.decalCursor++ % DECAL_MAX;
     this.decals.count = Math.min(this.decalCursor, DECAL_MAX);
     this.stamp(this.decals, this.decalAttrs, i, x, z, sizeM, DECAL_LIFE, snowy);

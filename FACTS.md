@@ -58,3 +58,13 @@
   to `Partial<Record<WeaponKind, number>>` (used by weapons.configure ammoOverrides).
 - 2026-06-11: species-ladder.ts is FIVE rungs (ladder-v2 rewrite); EVOLUTION_TIERS in
   weapon-meshes.ts is stale 11-entry data — map `rungData(rung).weapon` instead.
+- 2026-06-11: FeelManager (src/core/feel.ts) dilates the WHOLE sim via one global
+  dt-scale: the loop MUST do `dt = feel.scale(realDt)` before simulating, and pass the
+  ORIGINAL realDt to feel.applyTo()/lowHpPulse()/breath.update() so recoil snap-back +
+  heartbeat run on wall-clock during slow-mo. Verified tests/feel.ts: hitstop dt=0.0024
+  vs normal 0.016, kill-slow 0.0056.
+- 2026-06-11: tests/feel.ts imports raw /src ESM via `vite` DEV (not preview) so asserts
+  hit shipped code; owns port 5379 + .feel-chrome-profile. three imported in-page from
+  node_modules/three/build/three.module.js. 8/8 green; e2e.ts still 8/8 after feel pass.
+- 2026-06-11: GameAudio is ONE master bus — setSfxVolume folds into master (no separate
+  sfx node): master.gain = MASTER_VOLUME(0.8) × userMaster × userSfx.

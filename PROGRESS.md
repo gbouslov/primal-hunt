@@ -1,7 +1,26 @@
 # PROGRESS — read me first every iteration
 
-**Current phase:** quality quadruple-down + evolution mode fan-out
-**Last update:** 2026-06-11 ~21:30
+**Current phase:** quality quadruple-down + evolution mode fan-out + GAME FEEL pass
+**Last update:** 2026-06-11 ~22:30
+
+## GAME FEEL pass (2026-06-11 night, feel-engineer) — DONE (uncommitted, NOT wired)
+- New: src/core/feel.ts (FeelManager: hitstop 50/70/90ms + kill slow-mo 0.35x/110ms
+  via global dt-scale; camera impulse recoil/swing-roll/damage-tilt; hitmarker +
+  heartbeat cbs; BreathFog cold-breath sprite puffs) + src/ui/settings.ts (ESC pause
+  overlay, MP-safe — UI+pointer-unlock only; sens 0.3-3x default 1, FOV 60-100,
+  invert-Y, master/sfx vol, quality, reduce-blood; persists ph-settings-v1).
+- Owned-file changes: controls (sensMul/invertY/lookInertia, ACCEL 38→55, FRICTION
+  +20%, landing FOV thump, lunge glide), weapons (setFeel/onLunge, input buffering,
+  recoil kick, max-hold 1.2s auto-release, aimFovPinch -6°, RECOVER -15%), melee
+  (buffer + lunge-assist 3m/±35°), fp-rig (swing-arc additive trail ribbon),
+  projectiles (additive tracer streak ≥18 m/s). audio.ts +setMaster/SfxVolume.
+- DEFAULT SENSITIVITY = 1.0x unchanged (slider IS the fix, not a new baseline).
+- Verified: tests/feel.ts 8/8 (own harness, port 5379, temp profile) — hitstop
+  dilation, kill slow-mo, hitmarker kinds, recoil rotation, heartbeat hp-gating,
+  settings persist+reload. tests/e2e.ts STILL 8/8 (movement 10.6m, throw, evo). tsc
+  + build clean. WIRING NOT APPLIED — see INTEGRATION-FEEL2.md (main.ts/wiring.ts/
+  evo-wiring.ts exact lines for evo-party/orchestrator) + HUD hitmarker/pulseVignette
+  + blood.setReduceBlood are the open integration asks.
 
 ## e2e regression fix (2026-06-11, post pass-3 bbf489d) — ALL 7 GREEN
 - Evolution boot "hung": startEvolution() never set window.__ph (hunt path sets it in

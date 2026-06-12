@@ -41,6 +41,15 @@ const CSS = `
 .ph-hud-kill{font-size:12px;letter-spacing:.16em;color:#c9bfa9;background:rgba(10,12,15,.55);border-left:2px solid #b8742f;padding:4px 10px;transition:opacity .6s}
 .ph-hud-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 42%,rgba(140,22,10,.6));opacity:0;transition:opacity .55s}
 .ph-hud-vignette.is-hit{opacity:1;transition:opacity .05s}
+.ph-hud-vignette.is-pulse{opacity:calc(var(--pulse,0.5)*.85);background:radial-gradient(ellipse at center,transparent 52%,rgba(170,18,8,.7));transition:opacity .09s}
+.ph-hud-cross{position:absolute;left:50%;top:50%;width:14px;height:14px;transform:translate(-50%,-50%);opacity:0;transition:opacity .12s,transform .12s}
+.ph-hud-cross::before,.ph-hud-cross::after{content:'';position:absolute;left:50%;top:50%;background:#ece4d2;box-shadow:0 0 4px rgba(0,0,0,.9)}
+.ph-hud-cross::before{width:2px;height:14px;transform:translate(-50%,-50%)}
+.ph-hud-cross::after{width:14px;height:2px;transform:translate(-50%,-50%)}
+.ph-hud-cross.is-mark{opacity:1;transform:translate(-50%,-50%) scale(1.35)}
+.ph-hud-cross.is-head::before,.ph-hud-cross.is-head::after{background:#e9c14a}
+.ph-hud-cross.is-kill{transform:translate(-50%,-50%) scale(1.7)}
+.ph-hud-cross.is-kill::before,.ph-hud-cross.is-kill::after{background:#e23a22}
 .ph-hud-overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
 .ph-hud-death{background:radial-gradient(ellipse at center,rgba(40,10,6,.5),rgba(5,4,4,.86))}
 .ph-hud-kicker{font-size:12px;letter-spacing:.42em;color:#8d9aa6;margin-bottom:10px}
@@ -94,6 +103,7 @@ export class HUD {
   private readonly toasts: HTMLDivElement;
   private readonly killFeed: HTMLDivElement;
   private readonly vignette: HTMLDivElement;
+  private readonly crosshair: HTMLDivElement;
   private readonly death: HTMLDivElement;
   private readonly deathSub: HTMLDivElement;
   private readonly topEl: HTMLDivElement;
@@ -154,6 +164,7 @@ export class HUD {
     this.toasts = el('div', 'ph-hud-toasts');
     this.killFeed = el('div', 'ph-hud-feed');
     this.vignette = el('div', 'ph-hud-vignette');
+    this.crosshair = el('div', 'ph-hud-cross');
 
     this.death = el('div', 'ph-hud-overlay ph-hud-death');
     this.death.style.display = 'none';
@@ -165,7 +176,7 @@ export class HUD {
     this.death.append(dp);
 
     this.root.append(vitals, gear, top, compass, this.promptEl, this.toasts,
-      this.killFeed, this.vignette, this.death);
+      this.killFeed, this.vignette, this.crosshair, this.death);
     document.body.append(this.root);
   }
 
@@ -260,6 +271,27 @@ export class HUD {
   flashDamage(): void {
     this.vignette.classList.add('is-hit');
     window.setTimeout(() => this.vignette.classList.remove('is-hit'), 90);
+  }
+
+  /** Crosshair flare on a confirmed hit. kill = bigger/red, headshot = gold. */
+  private crossT?: number;
+  hitmarker(kind: 'normal' | 'headshot' | 'kill'): void {
+    const c = this.crosshair;
+    c.classList.remove('is-head', 'is-kill');
+    if (kind === 'headshot') c.classList.add('is-head');
+    else if (kind === 'kill') c.classList.add('is-kill');
+    c.classList.add('is-mark');
+    window.clearTimeout(this.crossT);
+    this.crossT = window.setTimeout(() => {
+      c.classList.remove('is-mark', 'is-head', 'is-kill');
+    }, kind === 'kill' ? 180 : 120);
+  }
+
+  /** Low-hp heartbeat pulse vignette. intensity 0..1. Distinct from is-hit. */
+  pulseVignette(intensity: number): void {
+    this.vignette.style.setProperty('--pulse', String(intensity));
+    this.vignette.classList.add('is-pulse');
+    window.setTimeout(() => this.vignette.classList.remove('is-pulse'), 180);
   }
 
   showRoundEnd(r: RoundResult, onRestart: () => void): void {
