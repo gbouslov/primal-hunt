@@ -129,6 +129,7 @@ export class GameWiring {
       audio.play('trumpet', { x, z }); // death bellow
       audio.play('tribeRoar');
       this.d.guide.notify('killAnimal');
+      if (this.d.herd.wasMiredKill(idx)) session.noteIceTrap();
       session.noteKill('mammoth'); // saga tally (solo = always local; coop may over-count a teammate's)
     } else {
       audio.play('trumpet', { x, z }); // alarm

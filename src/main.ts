@@ -245,6 +245,7 @@ function bootGame(
     audio.play('thunk', { x: point.x, z: point.z });
     feel.hit('body', false);
     noteLandedThrow(point, 'bolas');
+    session.noteBolas();
     hud.addKill('BOLAS ENTANGLE');
     hud.toast('ENTANGLED — DRIVE OR SPEAR', 1600);
   };

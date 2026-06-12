@@ -85,7 +85,12 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   const lost = s.spearsLost;
   const chase = Math.round(s.longestChaseS);
   const best = Math.round(s.bestThrowM);
+  const ice = s.iceTraps ?? 0;
+  const bolas = s.bolasSnared ?? 0;
   // Priority: the rarest/funniest beat first.
+  if (ice > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the mammoth driven <em>through the frozen lake</em>' };
+  if (bolas > 0 && s.mammoths > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the bolas snare, the panic, and <em>the spear that followed</em>' };
+  if (bolas > 0) return { lbl: 'THE ELDERS LAUGH', html: `<em>${bolas} bolas snare${bolas === 1 ? '' : 's'}</em> turned the chase sideways` };
   if (tier >= 4) return { lbl: 'THE TRIBE REMEMBERS', html: 'the night the fire <em>roared to the stars</em>' };
   if (s.mammoths >= 2) return { lbl: 'THE TRIBE REMEMBERS', html: `the day <em>${s.mammoths} mammoths</em> fell to the spear` };
   if (best >= 30) return { lbl: 'THE TRIBE REMEMBERS', html: `the throw that flew <em>${best} paces</em> and struck true` };
@@ -97,6 +102,8 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
 };
 
 const shareStyle = (s: SagaStats): string => {
+  if ((s.iceTraps ?? 0) > 0) return 'iceTrap';
+  if ((s.bolasSnared ?? 0) > 0) return 'bolas';
   if (s.mammoths >= 2) return 'multiKill';
   if (s.bestThrowM >= 25) return 'longThrow';
   return '';
@@ -111,6 +118,8 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
     mammoths: String(s.mammoths),
     deaths: String(s.deaths),
     best: String(Math.round(s.bestThrowM)),
+    ice: String(s.iceTraps ?? 0),
+    bolas: String(s.bolasSnared ?? 0),
     date,
   });
   if (style) params.set('style', style);
@@ -195,6 +204,8 @@ export class SagaCard {
       ['WOLVES TAKEN', String(s.wolves)],
       ['DEATHS', String(s.deaths)],
       ['BEST THROW', s.bestThrowM > 0 ? `${Math.round(s.bestThrowM)} M` : '—'],
+      ['ICE DRIVES', String(s.iceTraps ?? 0)],
+      ['BOLAS SNARES', String(s.bolasSnared ?? 0)],
       ['SPEARS LOST', String(s.spearsLost)],
       ['LONGEST CHASE', s.longestChaseS > 0 ? `${Math.round(s.longestChaseS)} S` : '—'],
     ];

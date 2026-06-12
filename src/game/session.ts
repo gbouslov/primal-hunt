@@ -90,6 +90,8 @@ export type SagaStats = {
   spearsLost: number; // thrown spears never recovered (set < grant tally)
   bestThrowM: number; // best landed-throw distance, metres
   longestChaseS: number; // longest continuous sprint, seconds
+  iceTraps: number; // mammoth kills while mired on lake ice
+  bolasSnared: number; // live animals snared by bolas
   feast: number; // final feast-meter value
 };
 
@@ -164,7 +166,7 @@ export class HuntSession {
   private readonly butchered = new Map<number, number>(); // carcassIdx → harvest count
   private readonly saga: SagaStats = {
     mammoths: 0, deer: 0, wolves: 0, throws: 0, hits: 0,
-    deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0, feast: 0,
+    deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0, iceTraps: 0, bolasSnared: 0, feast: 0,
   };
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
     { update: [], death: [], respawn: [], roundEnd: [], feastTier: [], harvest: [], fed: [] };
@@ -234,6 +236,10 @@ export class HuntSession {
     else if (kind === 'deer') this.saga.deer++;
     else this.saga.wolves++;
   }
+  /** Record a mammoth kill while it was mired on frozen lake ice. */
+  noteIceTrap(): void { if (!this.ended) this.saga.iceTraps++; }
+  /** Record a bolas snare, even if the follow-up kill has not happened yet. */
+  noteBolas(): void { if (!this.ended) this.saga.bolasSnared++; }
   /** Read-only snapshot of the running saga (final value baked at roundEnd). */
   sagaStats(): SagaStats { return { ...this.saga, feast: this.feast }; }
 

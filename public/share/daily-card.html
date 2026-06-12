@@ -107,6 +107,8 @@
     const mammoths = intParam('mammoths', 0);
     const deaths = intParam('deaths', 0);
     const best = intParam('best', 0);
+    const ice = intParam('ice', 0);
+    const bolas = intParam('bolas', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
     let dailyHash = 0x811c9dc5;
@@ -120,6 +122,7 @@
       kylieKill: 'CURVED KILL',
       multiKill: 'DOUBLE FEAST',
       iceTrap: 'ICE TRAP LEGEND',
+      bolas: 'BOLAS SNARE',
     };
     const displayDate = new Intl.DateTimeFormat(undefined, {
       month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
@@ -127,6 +130,7 @@
     const title = meat >= 50 ? 'LEGENDARY FEAST' : meat >= 25 ? 'GREAT HUNT' : meat > 0 ? 'GOOD FIRE' : 'SAGA CARD';
     const styleLine = styleLabels[style] || '';
     const line = style === 'iceTrap' ? 'DROVE A MAMMOTH THROUGH THE FROZEN LAKE'
+      : style === 'bolas' ? 'SNARED THE RUNNER AND TURNED THE CHASE'
       : style === 'kylieKill' ? 'THE THROWING STICK BENT AROUND FATE'
       : style === 'multiKill' ? 'TWO KILLS BEFORE THE ECHO FADED'
       : mammoths > 1 ? `${mammoths} MAMMOTHS FELL BEFORE SUNDOWN`
@@ -148,6 +152,8 @@
     shareUrl.searchParams.set('mammoths', String(mammoths));
     shareUrl.searchParams.set('deaths', String(deaths));
     shareUrl.searchParams.set('best', String(best));
+    shareUrl.searchParams.set('ice', String(ice));
+    shareUrl.searchParams.set('bolas', String(bolas));
     shareUrl.searchParams.set('date', date);
     if (style) shareUrl.searchParams.set('style', style);
     const challengeUrl = new URL('/share/challenge.html', location.origin);
@@ -155,6 +161,8 @@
     challengeUrl.searchParams.set('mammoths', String(mammoths));
     challengeUrl.searchParams.set('deaths', String(deaths));
     challengeUrl.searchParams.set('best', String(best));
+    challengeUrl.searchParams.set('ice', String(ice));
+    challengeUrl.searchParams.set('bolas', String(bolas));
     challengeUrl.searchParams.set('date', date);
     if (style) challengeUrl.searchParams.set('style', style);
     document.getElementById('challenge-link').href = challengeUrl.href;

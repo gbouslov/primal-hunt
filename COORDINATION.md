@@ -701,3 +701,16 @@ feedback into prioritized fixes within one iteration of receiving it.
   reporting `effect:'bolas'` to the host for authoritative movement.
 - Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
   tests/e2e.ts` PASS 14/14 after the VFX attachment path loaded in solo and party.
+
+## C-LANDED Signature saga/share moments (Codex, 2026-06-12)
+- The end-of-round saga now tracks and displays the game's signature stories:
+  `ICE DRIVES` for mired lake kills and `BOLAS SNARES` for bolas hits.
+- The live SagaCard now prioritizes "mammoth driven through the frozen lake" and
+  "bolas snare -> spear" lines over generic kill/throw copy, and its challenge URL
+  preserves `style=iceTrap`, `ice`, and `bolas` params.
+- Static `/share/daily-card.html` and `/share/challenge.html` now understand
+  `style=bolas` and propagate the new signature counters, so shared cards can sell
+  the actual viral moments instead of only meat/mammoth totals.
+- Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
+  tests/feast.ts` PASS 15/15; `bun tests/daily.ts` PASS 3/3; visually checked
+  `verification/feast-loop/saga-legendary.png`.
