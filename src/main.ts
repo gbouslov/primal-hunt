@@ -186,6 +186,13 @@ async function bootGame(
     engine.camera, engine.scene, (x, z) => terrain.height(x, z), self.appearance,
   );
   thirdPerson.setColliders([terrain.mesh]);
+  // Mouse-wheel zooms the chase cam in TP. Capture phase on window so it preempts
+  // the weapon-cycle wheel handler (canvas, bubble) — only while TP is enabled.
+  window.addEventListener('wheel', (e) => {
+    if (!thirdPerson.enabled) return; // FP: let the weapon-cycle handler run
+    thirdPerson.zoom(e.deltaY);
+    e.stopPropagation();
+  }, { capture: true, passive: false });
   let prevKeyV = false;
   const pollViewToggle = (): void => {
     const down = input.down('KeyV');
@@ -465,6 +472,7 @@ async function bootGame(
 
   (window as unknown as Record<string, unknown>).__ph =
     { engine, terrain, player, grass, herd, fauna, weapons, net, session, tribe, wiring, guide,
+      thirdPerson, // debug/test handle: enabled, enter()/exit()/zoom(), body
       noiseDrive: {
         add: (x: number, z: number): void => addNoiseDrive({ x, z }, 0.82, 4.5, true),
         clear: (): void => { noiseThreats.length = 0; },
