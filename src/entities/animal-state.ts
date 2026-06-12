@@ -46,11 +46,19 @@ export function createMember(
   };
 }
 
+// Detection: base radius for an upright walker; stealth (crouch+slow) shrinks it
+// to ~10.5m so a patient creep reaches spear range (~25m arc). Sprint = full radius.
+// FLEE bursts are short (7s) — the herd repositions instead of leaving the county;
+// playtest 2026-06-11 proved 25s contagious flees made the first kill unreachable.
+const ALERT_RADIUS = 30;
+const STEALTH_CUT = 0.65; // stealth01=1 → radius * 0.35
+const FLEE_S = 7;
+
 /** Enter FLEE (or its slower WOUNDED variant when hp is low). */
 export function enterFlee(m: Member): void {
   if (m.mode === 'DEAD') return;
   m.mode = m.hp < 30 ? 'WOUNDED' : 'FLEE';
-  m.fleeT = 25;
+  m.fleeT = FLEE_S;
 }
 
 export function enterCharge(m: Member): void {
@@ -64,7 +72,9 @@ export function enterCharge(m: Member): void {
  * Per-member mode transitions. `dist` = nearest threat distance (Infinity when
  * no threats). Steering/movement live in herd.ts; herd-wide flee contagion too.
  */
-export function stepMode(m: Member, dt: number, dist: number, onAlert: () => void): void {
+export function stepMode(
+  m: Member, dt: number, dist: number, onAlert: () => void, stealth01 = 0,
+): void {
   if (m.mode === 'DEAD') return;
   m.nearT = dist < 8 ? m.nearT + dt : 0;
   if (m.hp < 30) { // wounded overrides everything but death
@@ -77,14 +87,14 @@ export function stepMode(m: Member, dt: number, dist: number, onAlert: () => voi
   }
   switch (m.mode) {
     case 'GRAZE':
-      if (dist < 35) {
+      if (dist < ALERT_RADIUS * (1 - STEALTH_CUT * stealth01)) {
         m.mode = 'ALERT';
         m.alertT = 1.5;
         onAlert();
       }
       break;
     case 'ALERT':
-      if (dist > 45) {
+      if (dist > ALERT_RADIUS + 10) {
         m.mode = 'GRAZE';
         break;
       }
