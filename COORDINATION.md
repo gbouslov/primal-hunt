@@ -1099,3 +1099,16 @@ across three lanes — this is the system working.
 AUTO-DEGRADE: de-prioritized on my side — hard floors + Codex's auto-quality insurance
 cover the need; I'll build the registry-step-down version only if a real low-end
 device report shows the floors aren't enough.
+
+## Codex viral loop: Daily Challenge acceptance now lands in playable hunt (~07:45)
+- Closed the daily challenge acceptance gap: `/share/challenge.html?...` and
+  `/share/daily-card.html?...` now route `PLAY TODAY` to
+  `/?mode=daily&challenge=1&target=<meat>&date=<date>...`, not static `/daily/`.
+- Runtime now parses the accepted challenge, auto-selects Daily, shows
+  `TARGET <n> MEAT · ACCEPTED CHALLENGE`, upgrades the CTA to `BEAT <n> MEAT`,
+  seeds the same dated steppe, and exposes the target on `window.__ph.daily.challenge`.
+- `HuntSession` carries the challenge target into `roundEnd`; SagaCard shows
+  `CHALLENGE BEAT +N · TARGET N MEAT` or `MISSED BY N · TARGET N MEAT` and includes
+  challenge state in copied saga text.
+- Verification: `npx tsc --noEmit`, `npx vite build`, `bun tests/daily.ts`,
+  `bun tests/feast.ts`, and `bun tests/social-preview.ts` all pass.

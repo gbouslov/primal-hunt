@@ -24,6 +24,8 @@ const CSS = `
 .ph-saga-tier.t0{color:#b9b1a0}
 .ph-saga-sub{font-size:11px;letter-spacing:.34em;text-align:center;color:#c79a63}
 .ph-saga-practice{margin-top:7px;font-size:10px;letter-spacing:.28em;text-align:center;color:#b9b1a0}
+.ph-saga-challenge{margin:10px auto 0;width:max-content;max-width:100%;padding:7px 12px;border:1px solid rgba(224,163,92,.38);font-size:11px;font-weight:800;letter-spacing:.22em;text-align:center;color:#e0a35c;background:rgba(20,16,12,.52)}
+.ph-saga-challenge.is-missed{color:#cfc4ab;border-color:rgba(232,223,200,.22)}
 .ph-saga-fig{display:flex;justify-content:center;gap:14px;margin:16px 0 6px;min-height:64px;align-items:flex-end}
 .ph-saga-rule{height:2px;margin:14px auto 16px;width:78%;background:linear-gradient(90deg,transparent,${OCHRE_DK} 16%,${OCHRE} 50%,${OCHRE_DK} 84%,transparent)}
 .ph-saga-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 30px}
@@ -153,6 +155,7 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
   const text = [
     `PRIMAL HUNT SAGA - ${r.feastTier.label}`,
     `${Math.round(s.feast)} meat / ${s.mammoths} mammoths / ${s.deaths} deaths`,
+    r.challenge ? `${r.challenge.state === 'beat' ? 'Challenge beat' : 'Challenge missed'}: ${Math.round(s.feast)} vs ${r.challenge.target.targetMeat} meat` : '',
     s.bestThrowM > 0 ? `Best throw: ${Math.round(s.bestThrowM)}m` : '',
     line,
     practice ? 'Practice replay - first run counts' : '',
@@ -213,6 +216,14 @@ export class SagaCard {
       : `FEAST METER ${Math.round(s.feast)} / 100`;
     card.append(el('div', 'ph-saga-sub', sub));
     if (practice) card.append(el('div', 'ph-saga-practice', 'PRACTICE RUN — FIRST RUN COUNTS'));
+    if (r.challenge) {
+      const target = r.challenge.target.targetMeat;
+      const delta = Math.abs(r.challenge.delta);
+      const txt = r.challenge.state === 'beat'
+        ? `CHALLENGE BEAT +${delta} · TARGET ${target} MEAT`
+        : `MISSED BY ${delta} · TARGET ${target} MEAT`;
+      card.append(el('div', `ph-saga-challenge is-${r.challenge.state}`, txt));
+    }
 
     // A small band of stick-figures — one per mammoth (min 1, cap 5).
     const figs = el('div', 'ph-saga-fig');

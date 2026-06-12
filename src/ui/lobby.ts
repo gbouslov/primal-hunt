@@ -15,6 +15,7 @@ import { GameAudio } from '../core/audio';
 import { SPECIES_LADDER } from '../game/species-ladder';
 import { huntPerk } from '../player/species-profile';
 import { loadDailyRecord, type DailyRecord } from '../game/daily-state';
+import { parseDailyChallenge, type DailyChallengeTarget } from '../game/challenge';
 import type { WeaponKind as HuntWeapon } from '../player/weapons';
 
 /** Starting weapons offered as lobby cards (the iconic five). The rest of the hunt
@@ -33,6 +34,7 @@ export type Session = {
   /** True hunt starting weapon (full arsenal). main.ts: weapons.configure({ current: startWeapon }). */
   startWeapon: HuntWeapon;
   mode: GameMode;
+  challenge?: DailyChallengeTarget | null;
 };
 
 const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
@@ -176,6 +178,7 @@ export class Lobby {
   private paintIdx = 0;
   private startWeapon: StartWeapon = 'spear'; // lobby pick → in-game starting equip
   private gameMode: GameMode = 'evolution';
+  private dailyChallenge: DailyChallengeTarget | null = null;
   private hunterName = '';
   private net: NetRoom | null = null;
   private readonly members = new Map<string, LobbyMember>();
@@ -236,6 +239,8 @@ export class Lobby {
     } catch { /* fresh defaults */ }
     const mode = new URLSearchParams(location.search).get('mode');
     if (mode === 'hunt' || mode === 'evolution' || mode === 'daily') this.gameMode = mode;
+    this.dailyChallenge = parseDailyChallenge(location.search);
+    if (this.dailyChallenge) this.gameMode = 'daily';
   }
 
   private saveLook(): void {
@@ -291,7 +296,9 @@ export class Lobby {
       c.append(el('div', 'ph-card-tag', MODES[gm].tag));
       c.append(el('div', 'ph-card-blurb', MODES[gm].blurb));
       if (gm === 'daily') {
-        c.append(el('div', 'ph-card-perk', dailyRecord ? `TODAY: ${dailyRecord.score} MEAT · PRACTICE OPEN` : 'FIRST RUN COUNTS'));
+        c.append(el('div', 'ph-card-perk', this.dailyChallenge
+          ? `TARGET ${this.dailyChallenge.targetMeat} MEAT · ACCEPTED CHALLENGE`
+          : dailyRecord ? `TODAY: ${dailyRecord.score} MEAT · PRACTICE OPEN` : 'FIRST RUN COUNTS'));
       }
       c.onclick = () => this.pick(() => { this.gameMode = gm; });
       parallax(c);
@@ -326,7 +333,9 @@ export class Lobby {
     const evoPicked = this.gameMode === 'evolution';
     const dailyPicked = this.gameMode === 'daily';
     const solo = el('button', 'ph-btn ph-btn-primary',
-      evoPicked ? 'BEGIN EVOLUTION' : dailyPicked ? "HUNT TODAY'S STEPPE" : 'HUNT ALONE');
+      evoPicked ? 'BEGIN EVOLUTION'
+        : dailyPicked && this.dailyChallenge ? `BEAT ${this.dailyChallenge.targetMeat} MEAT`
+          : dailyPicked ? "HUNT TODAY'S STEPPE" : 'HUNT ALONE');
     solo.onclick = () => { click(); this.begin(null); };
     const quickHunt = el('button', 'ph-btn ph-btn-quiet', 'HUNT ALONE');
     quickHunt.onclick = () => {
@@ -595,6 +604,7 @@ export class Lobby {
       self: this.profile(),
       startWeapon: this.startWeapon,
       mode: this.gameMode,
+      challenge: this.gameMode === 'daily' ? this.dailyChallenge : null,
     });
   }
 }

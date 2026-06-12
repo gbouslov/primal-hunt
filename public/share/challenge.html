@@ -101,7 +101,7 @@
       <div class="line" id="line">SAME STEPPE. ONE HUNT. EVERY DAY.</div>
     </section>
     <div class="actions">
-      <a href="/daily/">PLAY TODAY</a>
+      <a id="play-link" href="/?mode=daily&challenge=1">PLAY TODAY</a>
       <button class="secondary" id="copy" type="button">COPY CHALLENGE</button>
     </div>
     <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -126,6 +126,17 @@
     const tribe = intParam('tribe', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
+    const playUrl = new URL('/', location.origin);
+    playUrl.searchParams.set('mode', 'daily');
+    playUrl.searchParams.set('challenge', '1');
+    playUrl.searchParams.set('date', date);
+    playUrl.searchParams.set('target', String(meat));
+    playUrl.searchParams.set('meat', String(meat));
+    playUrl.searchParams.set('mammoths', String(mammoths));
+    params.forEach((value, key) => {
+      if (!playUrl.searchParams.has(key)) playUrl.searchParams.set(key, value);
+    });
+    document.getElementById('play-link').href = playUrl.href;
     const styleLabels = {
       longThrow: 'THROW',
       kylieKill: 'KYLIE',

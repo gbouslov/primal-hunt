@@ -26,6 +26,7 @@ import { rungOfSpecies } from './game/species-ladder';
 import { createSync, GuestSync, HostSync, promoteToHost, type SyncPair } from './net/sync';
 import { DAILY_ROUND_SECONDS, HuntSession } from './game/session';
 import { isPractice, saveDailyRecord, todayUTC } from './game/daily-state';
+import { parseDailyChallenge } from './game/challenge';
 import { HUD } from './ui/hud';
 import { Guide } from './ui/guide';
 import { showLoading, hideLoading } from './ui/loading';
@@ -44,14 +45,16 @@ import { Settings } from './ui/settings';
 import { dailySeed, WORLD_SEED } from './core/rng';
 
 setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
-new Lobby(({ net, self, mode, startWeapon }) =>
-  void showLoading().then(async () => { await bootGame(net, self, mode, startWeapon); hideLoading(); }));
+new Lobby(({ net, self, mode, startWeapon, challenge }) =>
+  void showLoading().then(async () => { await bootGame(net, self, mode, startWeapon, challenge); hideLoading(); }));
 
 async function bootGame(
   net: NetRoom | null, self: Session['self'], mode: GameMode, startWeapon: Session['startWeapon'],
+  challenge: Session['challenge'] = null,
 ): Promise<void> {
   const isDaily = mode === 'daily';
-  const roundDateStr = todayUTC();
+  const dailyChallenge = isDaily ? (challenge ?? parseDailyChallenge(location.search)) : null;
+  const roundDateStr = isDaily ? (dailyChallenge?.date || todayUTC()) : todayUTC();
   const activeSeed = isDaily ? dailySeed(roundDateStr) : WORLD_SEED;
   const practiceRun = isDaily ? isPractice(roundDateStr) : false;
   const engine = new Engine(document.getElementById('app')!);
@@ -117,6 +120,7 @@ async function bootGame(
     mode: isDaily ? 'daily' : 'coop',
     tribe: self.species,
     roundSeconds: isDaily ? DAILY_ROUND_SECONDS : undefined,
+    challenge: dailyChallenge,
   });
   // Solo-hunt companions: with real peers, friends fill this role. Daily stays
   // solo-pure so leaderboard runs remain identical for everyone.
@@ -135,7 +139,7 @@ async function bootGame(
   hud.bind(session); // vitals/hunger/timer/pips/meat/death overlay auto-update
   const guide = new Guide({ mode: isDaily ? 'daily' : 'coop' }); // objective card + one-shot tips
   const bootToast = net ? `PARTY CODE: ${net.code}` : isDaily
-    ? 'DAILY HUNT — FIRST RUN COUNTS'
+    ? dailyChallenge ? `DAILY CHALLENGE — BEAT ${dailyChallenge.targetMeat} MEAT` : 'DAILY HUNT — FIRST RUN COUNTS'
     : 'FEED THE FIRE — Q BUILDS THE FEAST';
   const showBootToast = (): void => { hud.toast(bootToast, 4000); };
   if (net) showBootToast(); // party code is actionable immediately
@@ -431,7 +435,7 @@ async function bootGame(
         clear: (): void => { noiseThreats.length = 0; },
         active: (): number => noiseThreats.length,
       },
-      daily: isDaily ? { date: roundDateStr, seed: activeSeed, practice: practiceRun } : null,
+      daily: isDaily ? { date: roundDateStr, seed: activeSeed, practice: practiceRun, challenge: dailyChallenge } : null,
       // Verification signals: the applied per-species hunt feel + perk (species5).
       species: self.species, perk, huntProfile: buildHuntProfile(self.species),
       stealth01: 1 - perk.detectionMul, dmgTakenMul };

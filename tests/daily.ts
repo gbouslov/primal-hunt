@@ -15,6 +15,9 @@ async function pickDaily(page: Awaited<ReturnType<Browser['newPage']>>): Promise
   });
 }
 
+const challengeUrl = (date: string): string =>
+  `${URL_ROOT}?mode=daily&challenge=1&target=54&date=${date}&meat=54`;
+
 async function main(): Promise<number> {
   const server = await startDevServer();
   let browser: Browser | null = null;
@@ -87,6 +90,62 @@ async function main(): Promise<number> {
       && challengeHref.includes('tribe=0')
         ? 'PASS' : 'FAIL',
       challengeHref || 'missing challenge link');
+
+    await page.evaluate(() => localStorage.removeItem('ph-daily-v1'));
+    await page.goto(challengeUrl(date), { waitUntil: 'networkidle2', timeout: 30_000 });
+    await page.waitForSelector('.ph-lobby', { timeout: 10_000 });
+    const challengeLobby = await page.evaluate(() => {
+      const pickedTitle = document
+        .querySelector('.ph-card.is-picked .ph-card-title')
+        ?.textContent?.trim() ?? '';
+      const startText = [...document.querySelectorAll('button')]
+        .map((b) => b.textContent?.trim() ?? '')
+        .find((t) => t === "HUNT TODAY'S STEPPE" || /^BEAT 54 MEAT$/.test(t)) ?? '';
+      const text = document.body.innerText;
+      const challengeCue = text.split('\n').find((line) =>
+        /\b(beat|target|challenge)\b/i.test(line) && /\b54\b/.test(line)) ?? '';
+      return { pickedTitle, startText, challengeCue, text: text.replace(/\s+/g, ' ').slice(0, 220) };
+    });
+    record('daily challenge URL auto-selects Daily in lobby',
+      challengeLobby.pickedTitle === 'DAILY HUNT' && /^BEAT 54 MEAT$/.test(challengeLobby.startText)
+        ? 'PASS' : 'FAIL',
+      `picked=${challengeLobby.pickedTitle || 'none'} start=${challengeLobby.startText || 'none'}`);
+    record('daily challenge URL shows beat target cue',
+      challengeLobby.challengeCue.includes('54') ? 'PASS' : 'FAIL',
+      challengeLobby.challengeCue || `missing cue in lobby text: ${challengeLobby.text}`);
+
+    const challengeStarted = await clickButton(page, 'BEAT 54 MEAT');
+    await waitForWorld(page, 10_000);
+    await sleep(500);
+    const accepted = await page.evaluate(() => {
+      const ph = (window as any).__ph;
+      return {
+        daily: ph.daily,
+        mode: ph.session.snapshot().mode,
+        netIsNull: ph.net === null,
+      };
+    });
+    record('daily challenge start exposes accepted target',
+      challengeStarted
+      && accepted.mode === 'daily'
+      && accepted.netIsNull
+      && accepted.daily?.challenge?.targetMeat === 54
+        ? 'PASS' : 'FAIL',
+      `started=${challengeStarted} mode=${accepted.mode} netNull=${accepted.netIsNull} daily=${JSON.stringify(accepted.daily)}`);
+
+    await page.goto(`${URL_ROOT}share/challenge.html?meat=54&mammoths=1&best=42&style=iceTrap&date=${date}`,
+      { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    const playHref = await page.evaluate(() =>
+      document.querySelector<HTMLAnchorElement>('#play-link')?.href ?? '');
+    record('share challenge static card links to daily challenge',
+      playHref.startsWith(URL_ROOT)
+      && playHref.includes('mode=daily')
+      && playHref.includes('challenge=1')
+      && playHref.includes('target=54')
+      && playHref.includes(`date=${date}`)
+      && playHref.includes('meat=54')
+        ? 'PASS' : 'FAIL',
+      playHref || 'missing play link');
 
     await page.close();
   } finally {

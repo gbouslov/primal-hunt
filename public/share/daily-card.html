@@ -100,7 +100,7 @@
       <div class="best" id="line">THE FIRE WAITS FOR YOUR RUN</div>
     </section>
     <div class="actions">
-      <a href="/daily/">PLAY TODAY</a>
+      <a id="play-link" href="/?mode=daily&challenge=1">PLAY TODAY</a>
       <a id="challenge-link" href="/api/share-challenge">CHALLENGE</a>
       <button class="secondary" id="copy" type="button">COPY RESULT</button>
     </div>
@@ -126,6 +126,17 @@
     const tribe = intParam('tribe', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
+    const playUrl = new URL('/', location.origin);
+    playUrl.searchParams.set('mode', 'daily');
+    playUrl.searchParams.set('challenge', '1');
+    playUrl.searchParams.set('date', date);
+    playUrl.searchParams.set('target', String(meat));
+    playUrl.searchParams.set('meat', String(meat));
+    playUrl.searchParams.set('mammoths', String(mammoths));
+    params.forEach((value, key) => {
+      if (!playUrl.searchParams.has(key)) playUrl.searchParams.set(key, value);
+    });
+    document.getElementById('play-link').href = playUrl.href;
     let dailyHash = 0x811c9dc5;
     for (const ch of `primal-hunt-${date}`) {
       dailyHash ^= ch.charCodeAt(0);

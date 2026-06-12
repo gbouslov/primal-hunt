@@ -22,6 +22,7 @@
 //     the host via applyRemote(). hp/stamina/spears/timer stay per-peer.
 
 import type { AnimalKind, GameEvent, Species } from '../net/protocol';
+import type { DailyChallengeResult, DailyChallengeTarget } from './challenge';
 
 export type SessionMode = 'coop' | 'versus' | 'daily';
 export type NetRole = 'local' | 'guest';
@@ -110,6 +111,7 @@ export type RoundResult = {
   scores: TribeScores;
   survivedS: number;
   saga: SagaStats; // saga-card recap stats
+  challenge?: DailyChallengeResult; // daily challenge target + beat/miss delta
 };
 
 export type SessionSnapshot = {
@@ -129,6 +131,7 @@ export type SessionSnapshot = {
   dead: boolean;
   respawnIn: number;
   butcherProgress: number; // 0..1 while holding E on a carcass
+  challenge?: DailyChallengeTarget;
   ended: boolean;
 };
 
@@ -145,7 +148,7 @@ type SessionEvents = {
   fed: void;
 };
 
-export type SessionOpts = { mode?: SessionMode; tribe: Species; roundSeconds?: number };
+export type SessionOpts = { mode?: SessionMode; tribe: Species; roundSeconds?: number; challenge?: DailyChallengeTarget | null };
 
 export class HuntSession {
   readonly tribe: Species;
@@ -175,6 +178,7 @@ export class HuntSession {
     deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0,
     hares: 0, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, feast: 0,
   };
+  private readonly challenge: DailyChallengeTarget | null;
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
     { update: [], death: [], respawn: [], roundEnd: [], feastTier: [], harvest: [], fed: [] };
 
@@ -182,6 +186,7 @@ export class HuntSession {
     this.mode = opts.mode ?? 'coop';
     this.tribe = opts.tribe;
     this.roundSeconds = opts.roundSeconds ?? ROUND_SECONDS;
+    this.challenge = opts.challenge ?? null;
     this.timeLeft = this.roundSeconds;
   }
 
@@ -415,13 +420,22 @@ export class HuntSession {
     if (this.chaseS > this.saga.longestChaseS) this.saga.longestChaseS = this.chaseS;
     this.saga.feast = this.feast;
     const tier = feastTierFor(this.feast);
+    const saga = this.sagaStats();
+    const challenge = this.challenge
+      ? {
+          target: this.challenge,
+          finalMeat: Math.round(saga.feast),
+          delta: Math.round(saga.feast) - this.challenge.targetMeat,
+          state: Math.round(saga.feast) >= this.challenge.targetMeat ? 'beat' as const : 'missed' as const,
+        }
+      : undefined;
     let result: RoundResult;
     if (this.mode === 'coop' || this.mode === 'daily') {
       // FEAST FLIP: co-op always "wins" — the round is a harvest, win = any feast at all.
       result = {
         mode: this.mode, win: tier.tier >= 1, winner: null, starved: false, feastTier: tier,
         scores: { ...this.scores }, survivedS: this.roundSeconds - Math.max(0, this.timeLeft),
-        saga: this.sagaStats(),
+        saga, challenge,
       };
     } else {
       // N-way versus: the tribe with the most meat wins; an exact top-score tie
@@ -433,7 +447,7 @@ export class HuntSession {
       result = {
         mode: 'versus', win: winner === this.tribe, winner, starved: false, feastTier: tier,
         scores: { ...this.scores }, survivedS: this.roundSeconds - Math.max(0, this.timeLeft),
-        saga: this.sagaStats(),
+        saga,
       };
     }
     this.emit('roundEnd', result);
@@ -450,6 +464,7 @@ export class HuntSession {
       scores: { ...this.scores },
       dead: this.dead, respawnIn: Math.max(0, this.respawnIn),
       butcherProgress: this.holdIdx >= 0 ? this.holdS / BUTCHER_HOLD_S : 0,
+      challenge: this.challenge ?? undefined,
       ended: this.ended,
     };
   }

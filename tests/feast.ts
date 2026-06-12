@@ -151,6 +151,35 @@ async function main(): Promise<number> {
       && roundEnd.stampedes === 1 && roundEnd.wolves === 1 && roundEnd.routs === 1 && roundEnd.tribe === 1,
       roundEnd ? `tier=${roundEnd.tier} mammoths=${roundEnd.mammoths} deer=${roundEnd.deer} hares=${roundEnd.hares} best=${roundEnd.best} ice=${roundEnd.ice} bolas=${roundEnd.bolas} kylie=${roundEnd.kylie} stampedes=${roundEnd.stampedes} wolves=${roundEnd.wolves} routs=${roundEnd.routs} tribe=${roundEnd.tribe}` : '—');
 
+    const challengeResult = await page.evaluate(async (base) => {
+      const { HuntSession } = await import(`${base}src/game/session.ts`);
+      const beat = new HuntSession({
+        tribe: 'sapiens', roundSeconds: 1,
+        challenge: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, deaths: 0,
+          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0,
+          wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, style: 'longThrow' },
+      });
+      let beatEnd: any = null;
+      beat.on('roundEnd', (r: any) => { beatEnd = r; });
+      beat.setFeast(60);
+      beat.update(2);
+      const miss = new HuntSession({
+        tribe: 'sapiens', roundSeconds: 1,
+        challenge: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, deaths: 0,
+          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0,
+          wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, style: 'longThrow' },
+      });
+      let missEnd: any = null;
+      miss.on('roundEnd', (r: any) => { missEnd = r; });
+      miss.setFeast(40);
+      miss.update(2);
+      return { beat: beatEnd?.challenge, miss: missEnd?.challenge };
+    }, URL_ROOT);
+    check('daily challenge roundEnd records beat/miss delta',
+      challengeResult.beat?.state === 'beat' && challengeResult.beat?.delta === 6
+      && challengeResult.miss?.state === 'missed' && challengeResult.miss?.delta === -14,
+      `beat=${JSON.stringify(challengeResult.beat)} miss=${JSON.stringify(challengeResult.miss)}`);
+
     // ---- 6: HUD kill burst is the F2 celebration surface ----
     const burst = await page.evaluate(async (base) => {
       const { HUD } = await import(`${base}src/ui/hud.ts`);
@@ -178,6 +207,10 @@ async function main(): Promise<number> {
         mode: 'coop', win: true, winner: null, starved: false,
         feastTier: { tier: 4, label: 'LEGENDARY FEAST' },
         scores: { sapiens: 36, neanderthal: 0 }, survivedS: 720,
+        challenge: { target: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, deaths: 0,
+          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0,
+          wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, style: 'longThrow' },
+        finalMeat: 100, delta: 46, state: 'beat' },
         saga: { mammoths: 3, deer: 2, hares: 3, wolves: 1, throws: 14, hits: 9,
           deaths: 1, spearsLost: 5, bestThrowM: 47, longestChaseS: 18,
           iceTraps: 1, bolasSnared: 2, kylieArcs: 1, stampedes: 1, wolfSteals: 1, wolfRouts: 1, tribeDowns: 1, feast: 100 },
@@ -189,6 +222,11 @@ async function main(): Promise<number> {
     const legendaryShown = await page.evaluate(
       () => document.querySelector('.ph-saga-tier')?.textContent ?? '');
     check('saga card renders LEGENDARY FEAST', legendaryShown === 'LEGENDARY FEAST', `"${legendaryShown}"`);
+    const challengeBadge = await page.evaluate(
+      () => document.querySelector('.ph-saga-challenge')?.textContent ?? '');
+    check('saga card renders challenge result badge',
+      challengeBadge === 'CHALLENGE BEAT +46 · TARGET 54 MEAT',
+      `"${challengeBadge}"`);
     const shareActions = await page.evaluate(() => {
       const labels = [...document.querySelectorAll('.ph-saga-btn')]
         .map((b) => b.textContent?.trim() ?? '');
