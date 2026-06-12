@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 
-/** Woolly mammoth coat: reddish-brown guard hair over darker under-wool. */
-const PALETTE = ['#5a3a22', '#644126', '#6e4a2a', '#7a5230', '#4a2f1c', '#71492d', '#8a6238'];
-const BASE_COAT = '#69452a';
-// Layered color story: dark under-wool deep in the coat, mid-tone body hair,
-// sun-bleached guard-hair tips on the outermost shells.
-const UNDER_WOOL = '#3d2817';
-const MID_COAT = '#5a3a22';
-const GUARD_TIP = '#8a6238';
+/** Woolly mammoth coat: warm dark-umber guard hair over deep-brown under-wool.
+ *  Up close it shows rich combed-fur texture + warmth; the DISTANCE silhouette
+ *  darkening (fur shader, past ~60m) takes it to a near-black mass against the
+ *  snow so the herd reads at 200m (ART-DIRECTION "Silhouette first"). The two
+ *  jobs are split: palette = near detail, shader = far silhouette. */
+const PALETTE = ['#5a3a22', '#503320', '#634428', '#6e4d2e', '#43291a', '#5c3d25', '#7a5536'];
+const BASE_COAT = '#574029';
+// Layered color story: deep-brown under-wool, warm umber body hair, sun-touched
+// guard-hair tips on the outer shells (rim-light catches these).
+const UNDER_WOOL = '#33241a';
+const MID_COAT = '#543923';
+const GUARD_TIP = '#7a5536';
 const BASE_LIN = new THREE.Color(BASE_COAT);
 
 /** Per-shell tint = (target layer color / base map color) + slight hue jitter. */
@@ -108,6 +112,7 @@ export class FurMaterialSet {
   readonly materials: THREE.MeshStandardMaterial[] = [];
   private timeU = { value: 0 };
   private windU = { value: 1 };
+  private camU = { value: new THREE.Vector3() };
 
   constructor(shells = 10) {
     const { color, alpha } = furTextures();
@@ -124,22 +129,43 @@ export class FurMaterialSet {
       });
       const timeU = this.timeU;
       const windU = this.windU;
+      const camU = this.camU;
       m.onBeforeCompile = (shader) => {
         shader.uniforms.uTime = timeU;
         shader.uniforms.uWind = windU;
+        shader.uniforms.uCam = camU;
         shader.uniforms.uShell = { value: r };
         shader.uniforms.uLenJit = { value: 1 + 0.07 * Math.sin(i * 7.31) }; // per-shell length variation
         shader.vertexShader =
-          'uniform float uTime;\nuniform float uWind;\nuniform float uShell;\nuniform float uLenJit;\nattribute float furLen;\n' +
-          shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
+          'uniform float uTime;\nuniform float uWind;\nuniform float uShell;\nuniform float uLenJit;\nuniform vec3 uCam;\nattribute float furLen;\nvarying float vCamDist;\n' +
+          shader.vertexShader
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
             float fOff = uShell * furLen * uLenJit;
             transformed += normal * fOff;
             transformed.y -= 0.38 * fOff * uShell; // gravity droop on long guard hair
             float w = fOff * uShell * uWind;
             transformed.x += sin(uTime * 2.0 + position.y * 1.9 + position.z * 2.7) * 0.16 * w;
             transformed.z += cos(uTime * 1.5 + position.x * 3.1 + position.y * 1.3) * 0.11 * w;`,
+            )
+            .replace(
+              '#include <project_vertex>',
+              `#include <project_vertex>
+            vCamDist = length((modelMatrix * vec4(transformed, 1.0)).xz - uCam.xz);`,
+            );
+        // Fragment: past ~60m, darken+desaturate toward a cool steppe-silhouette so
+        // the herd reads as a dark mass at distance instead of dissolving into fog.
+        shader.fragmentShader =
+          'uniform vec3 uCam;\nvarying float vCamDist;\n' +
+          shader.fragmentShader.replace(
+            '#include <dithering_fragment>',
+            `#include <dithering_fragment>
+            float farK = smoothstep(45.0, 150.0, vCamDist);
+            vec3 lum = vec3(dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114)));
+            vec3 sil = mix(gl_FragColor.rgb, lum, 0.5) * 0.34; // desaturate + darken hard
+            sil = mix(sil, sil * vec3(0.82, 0.88, 1.0), 0.45);  // cool the deep silhouette
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, sil, farK);`,
           );
       };
       m.customProgramCacheKey = () => 'mammothFur';
@@ -154,6 +180,11 @@ export class FurMaterialSet {
   /** 0 = dead calm, 1 = default breeze, >1 = storm. */
   setWind(strength: number): void {
     this.windU.value = strength;
+  }
+
+  /** Camera world position — drives the distance-silhouette darkening. */
+  setCamera(p: THREE.Vector3): void {
+    this.camU.value.copy(p);
   }
 }
 
@@ -180,7 +211,7 @@ export function makeSkinMaterial(): THREE.MeshStandardMaterial {
   const { color } = furTextures();
   return new THREE.MeshStandardMaterial({
     map: color,
-    color: 0x6b5642, // tints the fur map darker — reads as packed under-wool
+    color: 0x5c4632, // tints the fur map darker — reads as packed under-wool
     roughness: 1,
     metalness: 0,
     vertexColors: true, // shares the baked AO/marking tints with the shells

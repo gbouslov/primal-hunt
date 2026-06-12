@@ -1,83 +1,27 @@
 import * as THREE from 'three';
 import {
-  loft, makeTube, updateTube, legGeometry, scaleUV, bakeFurLen, bakeTint, type Station,
+  loft, makeTube, updateTube, legGeometry, scaleUV, bakeFurLen, bakeTint,
 } from './mammoth-geo';
 import {
   FurMaterialSet, addFurShells, makeSkinMaterial, makeIvoryMaterial,
 } from './mammoth-fur';
 import { addEyeCatch } from './quadruped';
+import {
+  TORSO, HEAD, HEAD_PIVOT, TRUNK_REST, TRUNK_CURL, TRUNK_W, trunkRadius,
+  TUSK, tuskRadius, TAIL, LEGS, type LegCfg,
+} from './mammoth-rig';
 
 const sstep = THREE.MathUtils.smoothstep;
 
-// Silhouette: high shoulder hump, back sloping to lower hindquarters. +Z = forward.
-const TORSO: Station[] = [
-  { z: 1.55, y: 2.40, rx: 0.30, ry: 0.38 },
-  { z: 1.35, y: 2.38, rx: 0.62, ry: 0.80 },
-  { z: 1.05, y: 2.32, rx: 0.88, ry: 1.06 },
-  { z: 0.60, y: 2.30, rx: 1.00, ry: 1.16 }, // hump apex (top ~3.46 m)
-  { z: 0.05, y: 2.20, rx: 1.05, ry: 1.04 },
-  { z: -0.65, y: 2.14, rx: 1.00, ry: 1.00 },
-  { z: -1.25, y: 2.08, rx: 0.86, ry: 0.86 },
-  { z: -1.70, y: 2.02, rx: 0.62, ry: 0.66 },
-  { z: -1.98, y: 1.98, rx: 0.30, ry: 0.34 },
-];
-// Head local (pivot = neck base): domed crown, face dropping to the trunk root.
-const HEAD: Station[] = [
-  { z: -0.15, y: 0.10, rx: 0.22, ry: 0.26 },
-  { z: 0.10, y: 0.22, rx: 0.46, ry: 0.55 },
-  { z: 0.42, y: 0.28, rx: 0.52, ry: 0.56 }, // dome apex
-  { z: 0.72, y: 0.18, rx: 0.46, ry: 0.50 },
-  { z: 0.98, y: -0.02, rx: 0.37, ry: 0.42 },
-  { z: 1.16, y: -0.24, rx: 0.30, ry: 0.32 },
-  { z: 1.28, y: -0.42, rx: 0.22, ry: 0.24 },
-  { z: 1.34, y: -0.52, rx: 0.12, ry: 0.13 },
-];
-const HEAD_PIVOT = new THREE.Vector3(0, 2.62, 1.45);
+interface Leg {
+  root: THREE.Group;
+  lower: THREE.Group;
+  cfg: LegCfg;
+  planted: boolean; // gait-cycle stance flag, for footfall edge detection
+}
 
-const TRUNK_REST = [
-  new THREE.Vector3(0, -0.30, 1.10),
-  new THREE.Vector3(0, -0.72, 1.38),
-  new THREE.Vector3(0, -1.30, 1.50),
-  new THREE.Vector3(0, -1.85, 1.42),
-  new THREE.Vector3(0, -2.30, 1.18),
-];
-const TRUNK_CURL = [
-  TRUNK_REST[0],
-  new THREE.Vector3(0, -0.70, 1.44),
-  new THREE.Vector3(0, -1.10, 1.60),
-  new THREE.Vector3(0, -0.95, 1.75),
-  new THREE.Vector3(0, -0.95, 1.30), // tip tucked toward mouth
-];
-const TRUNK_W = [0, 0.15, 0.55, 0.85, 1];
-const trunkRadius = (t: number): number =>
-  THREE.MathUtils.lerp(0.28, 0.08, Math.pow(t, 0.85));
-
-const TUSK = [
-  new THREE.Vector3(0.24, -0.42, 1.10),
-  new THREE.Vector3(0.38, -0.92, 1.42),
-  new THREE.Vector3(0.52, -1.30, 1.88),
-  new THREE.Vector3(0.50, -1.10, 2.38), // out + down, then sweeping up
-  new THREE.Vector3(0.34, -0.62, 2.62),
-  new THREE.Vector3(0.20, -0.30, 2.60), // tips curl up and inward (spiral)
-];
-const tuskRadius = (t: number): number => 0.13 * (1 - 0.8 * t);
-
-const TAIL = [
-  new THREE.Vector3(0, 0, 0),
-  new THREE.Vector3(0, -0.35, -0.30),
-  new THREE.Vector3(0, -0.85, -0.38),
-  new THREE.Vector3(0, -1.25, -0.30),
-];
-
-interface LegCfg { x: number; y: number; z: number; up: number; lo: number; hind: boolean; ph: number; }
-const LEGS: LegCfg[] = [ // diagonal pairs: FL+HR in phase, FR+HL opposite
-  { x: 0.55, y: 2.15, z: 1.05, up: 1.08, lo: 1.07, hind: false, ph: 0 },
-  { x: -0.55, y: 2.15, z: 1.05, up: 1.08, lo: 1.07, hind: false, ph: Math.PI },
-  { x: 0.52, y: 2.02, z: -1.30, up: 0.98, lo: 1.04, hind: true, ph: Math.PI },
-  { x: -0.52, y: 2.02, z: -1.30, up: 0.98, lo: 1.04, hind: true, ph: 0 },
-];
-
-interface Leg { root: THREE.Group; lower: THREE.Group; cfg: LegCfg; }
+/** Per-foot plant report: world position of the foot + which leg, heavy flag. */
+export interface Footfall { x: number; y: number; z: number; index: number; hind: boolean; }
 
 /**
  * Procedural woolly mammoth, ~3.2 m at the shoulder. Group origin sits at
@@ -101,6 +45,15 @@ export class Mammoth {
   private fur: FurMaterialSet;
   private phase = 0;
   private curl = 0;
+  private headSway = 0; // smoothed head yaw the trunk lags behind
+  private trunkLag = 0; // trunk base x-offset, momentum-lagged from headSway
+  private limp = 0; // 0 = sound, 1 = full wounded limp (right side shortened)
+  private aggro = 0; // 0 = calm, 1 = charging head-low/tusks-forward pose
+  private alertLook = 0; // -1..1 head turn toward a threat when alerted
+  private alertUp = 0; // 0..1 ears-up / head-raised alert blend
+  private onFoot?: (f: Footfall) => void;
+  private readonly _foot = new THREE.Vector3();
+  private wound!: THREE.Mesh; // matted blood patch, opacity driven by limp
 
   constructor(fur?: FurMaterialSet) {
     this.fur = fur ?? new FurMaterialSet(10);
@@ -164,6 +117,15 @@ export class Mammoth {
     trunk.castShadow = true;
     this.head.add(trunk);
     addFurShells(trunk, this.fur, 3);
+
+    // dark matted blood-soaked patch on the right flank, faded in when wounded
+    const woundGeo = new THREE.SphereGeometry(0.55, 14, 10).scale(0.5, 0.7, 0.9);
+    this.wound = new THREE.Mesh(woundGeo, new THREE.MeshStandardMaterial({
+      color: 0x1a0c08, roughness: 1, metalness: 0, transparent: true, opacity: 0, depthWrite: false,
+    }));
+    this.wound.position.set(0.95, 2.2, -0.3);
+    this.wound.renderOrder = 2;
+    this.body.add(this.wound);
   }
 
   private furMesh(
@@ -227,7 +189,31 @@ export class Mammoth {
     const loMesh = new THREE.Mesh(loGeo, skin);
     loMesh.castShadow = true;
     lower.add(loMesh);
-    this.legs.push({ root, lower, cfg });
+    this.legs.push({ root, lower, cfg, planted: true });
+  }
+
+  /** Register a per-foot-plant callback (herd forwards it to puffs + net event). */
+  onFootfall(cb: (f: Footfall) => void): void {
+    this.onFoot = cb;
+  }
+
+  /**
+   * Pose/state blend targets, smoothed inside update().
+   * @param limp 0 sound, 1 fully wounded (right-side step shortened — visible drag).
+   * @param aggro 0 calm, 1 charging (head low, tusks forward, hunched).
+   * @param alertLook -1..1 head turn toward threat; alertUp 0..1 ears-up startle.
+   */
+  setPose(limp: number, aggro: number, alertLook: number, alertUp: number): void {
+    this.limp = limp;
+    this.aggro = aggro;
+    this.alertLook = alertLook;
+    this.alertUp = alertUp;
+  }
+
+  /** World position of the trunk tip — breath vapor jets from here. */
+  trunkTip(out: THREE.Vector3): THREE.Vector3 {
+    const tip = this.trunkPts[this.trunkPts.length - 1];
+    return out.copy(tip).applyMatrix4(this.head.matrixWorld);
   }
 
   /**
@@ -239,46 +225,75 @@ export class Mammoth {
     const s = THREE.MathUtils.clamp(speed01, 0, 1);
     const move = THREE.MathUtils.smoothstep(s, 0.02, 0.15);
     const run = THREE.MathUtils.smoothstep(s, 0.45, 0.95);
-    this.phase += dt * Math.PI * 2 * (0.5 + 0.7 * run) * move;
+    // SLOW cadence: a 3.5 m animal plods. Frequency scales with speed but stays low.
+    this.phase += dt * Math.PI * 2 * (0.42 + 0.62 * run) * move;
     const ph = this.phase;
 
-    const swing = move * (0.30 + 0.22 * run);
+    const swing = move * (0.32 + 0.24 * run);
     const knee = move * (0.45 + 0.30 * run);
-    for (const leg of this.legs) {
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i];
+      const right = leg.cfg.x < 0;
+      // wounded limp: shorten the swing of the right legs (visible drag/hitch)
+      const limpF = right ? 1 - this.limp * 0.6 : 1;
       const p = ph + leg.cfg.ph;
       const f = leg.cfg.hind ? 0.85 : 1;
-      leg.root.rotation.x = -Math.sin(p) * swing * f;
-      leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee * (leg.cfg.hind ? 0.7 : 1);
+      leg.root.rotation.x = -Math.sin(p) * swing * f * limpF;
+      leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee * (leg.cfg.hind ? 0.7 : 1) * limpF;
+
+      // footfall edge: foot plants as sin(p) crosses 0 going positive (swings back)
+      const planted = Math.sin(p) > 0;
+      if (planted && !leg.planted && move > 0.05 && this.onFoot) {
+        leg.root.getWorldPosition(this._foot);
+        this._foot.y -= leg.cfg.up + leg.cfg.lo - 0.1; // descend to the foot pad
+        this.onFoot({ x: this._foot.x, y: this._foot.y, z: this._foot.z, index: i, hind: leg.cfg.hind });
+      }
+      leg.planted = planted;
     }
 
-    // weight: vertical bob at 2x stride, lateral sway at stride, run pitch
-    this.body.position.y = move * (0.04 + 0.05 * run) * Math.sin(ph * 2 + 0.6);
-    this.body.rotation.z = move * 0.035 * Math.sin(ph) + (1 - move) * 0.012 * Math.sin(time * 0.45);
-    this.body.rotation.x = run * 0.05;
+    // weight: vertical bob at 2x stride, lateral sway at stride, charge/run pitch.
+    // Each footfall plants a beat — the body dips on the down-phase (heavier read).
+    this.body.position.y = move * (0.05 + 0.06 * run) * Math.sin(ph * 2 + 0.6) - move * 0.02;
+    this.body.rotation.z = move * 0.045 * Math.sin(ph) + (1 - move) * 0.012 * Math.sin(time * 0.45);
+    this.body.rotation.x = run * 0.05 + this.aggro * 0.12 + move * 0.02 * Math.sin(ph * 2);
     const breathe = 1 + 0.012 * Math.sin(time * 0.9) * (1 - 0.5 * move);
     this.torso.scale.set(breathe, breathe, 1);
 
-    this.head.rotation.x = 0.06 + move * 0.05 * Math.sin(ph * 2) + run * 0.16
+    // head sway leads; trunk momentum LAGS the sway (follows with delay).
+    const swayTarget = move * 0.05 * Math.sin(ph) + (1 - move) * 0.05 * Math.sin(time * 0.5)
+      + this.alertLook * 0.5; // turn toward a threat when alerted
+    this.headSway += (swayTarget - this.headSway) * Math.min(1, dt * 6);
+    this.trunkLag += (this.headSway - this.trunkLag) * Math.min(1, dt * 3); // delayed follow
+
+    // alert = head/ears UP; charge = head LOW + tusks forward (negative pitch dips face).
+    const headBase = 0.06 - this.alertUp * 0.22 - this.aggro * 0.34;
+    this.head.rotation.x = headBase + move * 0.05 * Math.sin(ph * 2) + run * 0.12
       + (1 - move) * 0.02 * Math.sin(time * 0.7);
-    this.head.rotation.y = move * 0.04 * Math.sin(ph) + (1 - move) * 0.05 * Math.sin(time * 0.5);
+    this.head.rotation.y = this.headSway;
 
     for (let i = 0; i < this.ears.length; i++) {
       const side = i === 0 ? 1 : -1;
-      this.ears[i].rotation.y = -0.55 * side
-        + side * 0.12 * Math.sin(time * 1.1 + i * 2.1) * (1 - 0.5 * move) + side * 0.1 * run;
+      // idle flap; alert pins them forward+up; charge flattens them back.
+      this.ears[i].rotation.y = -0.55 * side + this.alertUp * 0.35 * side - this.aggro * 0.3 * side
+        + side * 0.14 * Math.sin(time * 1.1 + i * 2.1) * (1 - 0.5 * move) * (1 - this.alertUp);
+      this.ears[i].rotation.x = this.alertUp * 0.2;
     }
-    this.tail.rotation.z = 0.22 * Math.sin(time * 1.3) + move * 0.18 * Math.sin(ph);
-    this.tail.rotation.x = -0.1 + run * 0.25;
+    this.tail.rotation.z = 0.22 * Math.sin(time * 1.3) + move * 0.20 * Math.sin(ph);
+    this.tail.rotation.x = -0.1 + run * 0.25 + this.aggro * 0.3;
 
-    const targetCurl = THREE.MathUtils.clamp(trunkCurl + run * 0.35, 0, 1);
+    const targetCurl = THREE.MathUtils.clamp(trunkCurl + run * 0.3 + this.aggro * 0.2, 0, 1);
     this.curl += (targetCurl - this.curl) * Math.min(1, dt * 5);
     for (let k = 0; k < this.trunkPts.length; k++) {
       const p = this.trunkPts[k];
       p.copy(TRUNK_REST[k]).lerp(TRUNK_CURL[k], this.curl * TRUNK_W[k]);
-      p.x += TRUNK_W[k] * (Math.sin(time * 0.8 + k * 0.9) * 0.09 * (1 - 0.6 * move)
-        + Math.sin(ph) * 0.06 * move);
+      // momentum lag: lower trunk segments swing wider and later than the head.
+      p.x += TRUNK_W[k] * (this.trunkLag * 1.4
+        + Math.sin(time * 0.8 + k * 0.9) * 0.09 * (1 - 0.6 * move)
+        + Math.sin(ph - k * 0.5) * 0.07 * move); // phase-delayed sway down the trunk
     }
     updateTube(this.trunkGeo, this.trunkCurve, trunkRadius);
+
+    (this.wound.material as THREE.MeshStandardMaterial).opacity = THREE.MathUtils.clamp(this.limp, 0, 1) * 0.85;
 
     this.fur.setTime(time);
   }

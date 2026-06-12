@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { Mammoth } from './mammoth';
+import { Mammoth, type Footfall } from './mammoth';
 import { FurMaterialSet } from './mammoth-fur';
+import { FootfallPuffs, BreathVapor } from './mammoth-gait';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { WORLD_SIZE, type Terrain } from '../world/terrain';
 import { encodeAnimal, type AnimalWire } from '../net/protocol';
@@ -10,6 +11,12 @@ import {
 
 export interface Threat { x: number; z: number; id: string }
 export interface HerdOpts { count?: number; spawnCenter?: { x: number; z: number }; seed?: number }
+
+/** Per-foot-plant event for the orchestrator (audio stomp + camera shake). Lives
+ *  on a SEPARATE callback from onEvent so the net GameEvent path is untouched. */
+export interface FootfallEvent { type: 'footfall'; memberIndex: number; x: number; z: number; heavy: boolean; }
+
+const FOOTFALL_RANGE = 60; // only emit/puff when a mammoth is within this of the camera
 
 const HALF = WORLD_SIZE / 2;
 const BOUND = HALF - 70; // start steering back toward center past this
@@ -25,12 +32,22 @@ export class MammothHerd {
   private members: Member[] = [];
   private terrain: Terrain;
   private cb?: (e: HerdEvent) => void;
+  private footCb?: (e: FootfallEvent) => void;
+  private fur: FurMaterialSet;
+  private puffs: FootfallPuffs;
+  private vapor: BreathVapor;
+  private camPos = new THREE.Vector3(0, 1.7, 8); // updated each frame via setCamera
+  private breathTimers: number[] = [];
+  private readonly _v = new THREE.Vector3();
 
   constructor(scene: THREE.Object3D, terrain: Terrain, opts: HerdOpts = {}) {
     this.terrain = terrain;
     const { count = 7, spawnCenter = { x: 220, z: -180 }, seed = WORLD_SEED + 4242 } = opts;
     const rng = mulberry32(seed);
     const fur = new FurMaterialSet(10); // one shared shader program for the whole herd
+    this.fur = fur;
+    this.puffs = new FootfallPuffs(scene);
+    this.vapor = new BreathVapor(scene);
     for (let i = 0; i < count; i++) {
       const a = rng() * Math.PI * 2;
       const r = i === 0 ? 0 : 8 + rng() * 22;
@@ -44,12 +61,37 @@ export class MammothHerd {
       g.rotation.y = yaw;
       if (i > 0) g.scale.setScalar(0.9 + rng() * 0.12); // matriarch stays full-size
       scene.add(g);
+      const idx = i;
+      mammoth.onFootfall((f) => this.onFootfall(idx, f));
       this.members.push(createMember(mammoth, x, z, yaw, rng() * Math.PI * 2));
+      this.breathTimers.push(2 + rng() * 4);
     }
   }
 
   onEvent(cb: (e: HerdEvent) => void): void {
     this.cb = cb;
+  }
+
+  /** Per-footfall callback for the orchestrator (audio stomp + camera shake).
+   *  SEPARATE from onEvent — never touches the net GameEvent stream. */
+  onFootfall(cb: (e: FootfallEvent) => void): void;
+  onFootfall(memberIndex: number, f: Footfall): void;
+  onFootfall(a: ((e: FootfallEvent) => void) | number, f?: Footfall): void {
+    if (typeof a === 'function') { this.footCb = a; return; }
+    // a foot planted on member `a`. Local puff + (if near camera) net event.
+    const m = this.members[a];
+    if (!m || m.mode === 'DEAD' || !f) return;
+    const near = (m.x - this.camPos.x) ** 2 + (m.z - this.camPos.z) ** 2 < FOOTFALL_RANGE * FOOTFALL_RANGE;
+    if (!near) return; // only the cheap stuff matters this far out; skip puffs/events
+    const heavy = a === 0 || m.mode === 'CHARGE' || m.mode === 'WOUNDED';
+    this.puffs.burst(f.x, f.y, f.z, heavy);
+    this.footCb?.({ type: 'footfall', memberIndex: a, x: m.x, z: m.z, heavy });
+  }
+
+  /** Camera world position — drives footfall culling + distance-silhouette fur. */
+  setCamera(p: THREE.Vector3): void {
+    this.camPos.copy(p);
+    this.fur.setCamera(p);
   }
 
   update(dt: number, time: number, threats: Threat[] = []): void {
@@ -87,7 +129,10 @@ export class MammothHerd {
 
     for (let i = 0; i < ms.length; i++) {
       if (ms[i].mode !== 'DEAD') this.steerAndMove(ms[i], i, dt, time, cx, cz);
+      this.breathe(ms[i], i, dt);
     }
+    this.puffs.update(dt);
+    this.vapor.update(dt);
   }
 
   /** Direction the attack travelled (attacker -> mammoth); it flees along it. */
@@ -157,12 +202,43 @@ export class MammothHerd {
     const tp = clamp(-Math.atan2(rise, 5) * 0.6, -0.3, 0.3);
     m.pitch += (tp - m.pitch) * Math.min(1, dt * 3);
     g.rotation.set(m.pitch, yaw, 0);
+    this.applyPose(m);
     m.mammoth.update(dt, time, m.speed01);
+    this.breathe(m, i, dt);
+    if (i === 0) { this.puffs.update(dt); this.vapor.update(dt); } // guest VFX tick (once/frame)
   }
 
   private emit(type: HerdEvent['type'], i: number): void {
     const m = this.members[i];
     this.cb?.({ type, memberIndex: i, x: m.x, z: m.z });
+  }
+
+  /** Map FSM mode → mammoth visual pose (limp / charge / alert head-turn). */
+  private applyPose(m: Member): void {
+    const limp = m.mode === 'WOUNDED' ? 1 : 0;
+    const aggro = m.mode === 'CHARGE' ? 1 : 0;
+    let look = 0, up = 0;
+    if (m.mode === 'ALERT') {
+      up = 1;
+      if (m.threatDist < Infinity) {
+        const want = Math.atan2(m.tx - m.x, m.tz - m.z); // bearing to threat
+        look = clamp(Math.atan2(Math.sin(want - m.yaw), Math.cos(want - m.yaw)) / 1.2, -1, 1);
+      }
+    }
+    m.mammoth.setPose(limp, aggro, look, up);
+  }
+
+  /** Jet a breath puff from a member's trunk tip when its timer elapses. */
+  private breathe(m: Member, i: number, dt: number): void {
+    if (m.mode === 'DEAD') return;
+    const winded = m.mode === 'CHARGE' || m.mode === 'FLEE' || m.mode === 'WOUNDED';
+    this.breathTimers[i] -= dt * (winded ? 2.5 : 1);
+    if (this.breathTimers[i] > 0) return;
+    this.breathTimers[i] = winded ? 0.6 + Math.random() * 0.6 : 2.5 + Math.random() * 3;
+    // only spend the sprite if near enough to read it
+    if ((m.x - this.camPos.x) ** 2 + (m.z - this.camPos.z) ** 2 > 90 * 90) return;
+    m.mammoth.trunkTip(this._v);
+    this.vapor.jet(this._v.x, this._v.y, this._v.z, Math.sin(m.yaw), Math.cos(m.yaw), winded ? 1.3 : 1);
   }
 
   private steerAndMove(m: Member, i: number, dt: number, time: number, cx: number, cz: number): void {
@@ -235,6 +311,7 @@ export class MammothHerd {
     const tp = clamp(-Math.atan2(rise, 5) * 0.6, -0.3, 0.3); // gentle slope pitch
     m.pitch += (tp - m.pitch) * Math.min(1, dt * 3);
     g.rotation.set(m.pitch, m.yaw, 0);
+    this.applyPose(m);
     m.mammoth.update(dt, time, m.speed01);
   }
 
