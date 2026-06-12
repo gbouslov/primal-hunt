@@ -6,12 +6,23 @@
 // the herd so their flanking positions + the player's = a free drive lane (the
 // PINCER, INTEGRATION-driving §7). SOLO ONLY — gate construction on net===null;
 // with real peers, friends fill this role. Wiring asks: INTEGRATION-tribe.md.
+//
+// PERF:
+//  - MateCtx objects are pre-allocated and reused each frame (no per-frame alloc).
+//  - throwAt closures are bound once per mate at construction.
+//  - RemoteAvatar.update() is skipped when the mate is >CULL_DIST from the camera
+//    (frozen pose, cheap insurance for edge cases).
 import * as THREE from 'three';
 import type { Terrain } from '../world/terrain';
 import type { CavemanAppearance, PlayerState, Species } from '../net/protocol';
 import { RemoteAvatar } from '../entities/remote-avatar';
-import { TribeMate } from './tribe-mate';
+import { TribeMate, type MateCtx } from './tribe-mate';
 import { mulberry32 } from '../core/rng';
+
+/** Skip avatar skinning/animation beyond this distance from the player/camera.
+ *  Mates follow the player, so this only fires when they are downed/left behind. */
+const CULL_DIST = 60;
+const CULL_DIST_SQ = CULL_DIST * CULL_DIST;
 
 const DEFAULT_NAMES = ['ZUMA', 'KETA'] as const;
 const HAIR = ['black', 'brown', 'red', 'grey'] as const;
@@ -60,6 +71,11 @@ export class TribeMates {
   /** Cached hunt target so all mates flank the same herd member. */
   private targetIndex = -1;
 
+  // PERF: pre-allocated per-mate MateCtx objects (avoids per-frame GC pressure).
+  // Populated in update() before passing to each mate's update().
+  // throwAt closures live in ctxs[i].throwAt (bound once at construction).
+  private ctxs: MateCtx[] = [];
+
   constructor(
     scene: THREE.Scene, private terrain: Terrain, species: Species,
     opts: { seed?: number; names?: readonly string[] } = {},
@@ -87,8 +103,23 @@ export class TribeMates {
       this.avatars.push(new RemoteAvatar(scene, appearance, name));
       this.states.push({ id, x: sx, y: terrain.height(sx, sz) + 1.7, z: sz, yaw: 0, pitch: 0, anim: 'idle', species, name });
       this.wasDown.push(false);
+
+      // Pre-allocate a stable MateCtx. Fields updated each frame in update().
+      // throwAt bound once per mate — stable closure, no per-frame allocation.
+      const throwCb = (idx: number, fx2: number, fz2: number): void => {
+        this.onThrow(idx, fx2, fz2, this._lastU!);
+      };
+      this.ctxs.push({
+        terrain: this.terrain,
+        px: sx, pz: sz, pyaw: 0, playerCrouched: false,
+        target: null, charger: null, celebrating: false,
+        rand: this.rand, throwAt: throwCb,
+      });
     }
   }
+
+  // Transient storage: the current TribeUpdate so stable throwAt closures can reach it.
+  private _lastU: TribeUpdate | null = null;
 
   onEvent(cb: (e: TribeEvent) => void): void { this.cbs.push(cb); }
 
@@ -101,18 +132,20 @@ export class TribeMates {
   /** Step every mate's brain, then push their poses into the render avatars. */
   update(dt: number, time: number, u: TribeUpdate): void {
     if (dt <= 0) return;
+    this._lastU = u; // stable ref for bound throwAt closures
     const charger = u.herd.charger(u.px, u.pz);
     const target = u.playerEngaged ? this.resolveTarget(u) : null;
     if (!u.playerEngaged) this.targetIndex = -1;
 
     for (let i = 0; i < this.mates.length; i++) {
       const m = this.mates[i];
-      m.update(dt, {
-        terrain: this.terrain,
-        px: u.px, pz: u.pz, pyaw: u.pyaw, playerCrouched: u.playerCrouched,
-        target, charger, celebrating: u.celebrating, rand: this.rand,
-        throwAt: (idx, fx, fz) => this.onThrow(idx, fx, fz, u),
-      });
+      // Update pre-allocated MateCtx in-place — no per-frame allocation.
+      const ctx = this.ctxs[i];
+      ctx.px = u.px; ctx.pz = u.pz; ctx.pyaw = u.pyaw;
+      ctx.playerCrouched = u.playerCrouched;
+      ctx.target = target; ctx.charger = charger;
+      ctx.celebrating = u.celebrating;
+      m.update(dt, ctx);
       // down/up transition toasts
       if (m.isDown && !this.wasDown[i]) { this.emit({ type: 'down', name: m.name }); this.shout(m.name, 'trample'); }
       if (!m.isDown && this.wasDown[i]) { this.emit({ type: 'up', name: m.name }); this.shout(m.name, 'up'); }
@@ -122,10 +155,19 @@ export class TribeMates {
       st.x = m.x; st.y = m.eyeY; st.z = m.z; st.yaw = m.yaw; st.anim = m.anim;
     }
 
-    // render: feed poses to avatars (apply takes a PlayerState; update animates)
+    // render: feed poses to avatars; skip skinning/animation when >CULL_DIST from camera.
+    // Mates follow the player so this only fires for downed/left-behind mates.
     for (let i = 0; i < this.avatars.length; i++) {
-      this.avatars[i].apply(this.states[i]);
-      this.avatars[i].update(dt, time);
+      const st = this.states[i];
+      const av = this.avatars[i];
+      av.apply(st);
+      // PERF render-skip: player pos ≈ camera pos for culling. Fires only when
+      // a mate is downed or left behind beyond CULL_DIST (normal play: always near).
+      const dx = st.x - u.px, dz = st.z - u.pz;
+      if (dx * dx + dz * dz <= CULL_DIST_SQ) {
+        av.update(dt, time);
+      }
+      // else: avatar retains its last animated pose (frozen) — invisible at distance
     }
   }
 

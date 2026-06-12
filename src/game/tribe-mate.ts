@@ -4,12 +4,20 @@
 // celebrates at the fire. Pose output (x, eyeY, z, yaw, anim) is packed into a
 // PlayerState by TribeMates and rendered through the normal RemoteAvatar path.
 // Movement constants are borrowed from bot-brain.ts so a mate obeys human speed caps.
+//
+// PERF: AI decision logic (state transitions, target selection, flank pathing) runs
+// at AI_HZ (8Hz) via a dt-accumulator. Movement integration + anim stays per-frame
+// driven by the last decision's wish vector. This is the primary tribe-mate CPU save.
 import type { Terrain } from '../world/terrain';
 import type { Anim } from '../net/protocol';
 
 const WALK = 5.2, SPRINT = 8.6, CROUCH_SPEED = 2.2;
 const ACCEL = 30, FRICTION = 11;
 const EYE_STAND = 1.7, EYE_CROUCH = 1.05, CROUCH_LERP = 8;
+/** AI decision rate. State transitions, target selection, and flank-path recalc
+ *  run at this Hz; movement integration stays per-frame for smooth locomotion. */
+const AI_HZ = 8;
+const AI_DT = 1 / AI_HZ;
 
 /** A mate stays in this band behind the player when following (metres). */
 const FOLLOW_NEAR = 8, FOLLOW_FAR = 15;
@@ -55,6 +63,13 @@ export class TribeMate {
   private downT = 0;
   private wanderPhase: number;
 
+  // PERF: AI tick throttle — decision-layer accumulator + cached wish vector.
+  private aiAcc = 0;      // seconds since last AI tick
+  private wishX = 0;      // last decided wish direction (unit or zero)
+  private wishZ = 0;
+  private capCache = WALK; // speed cap decided by last AI tick
+  private crouchCache = false;
+
   constructor(readonly id: string, readonly name: string, side: 1 | -1, phase: number) {
     this.side = side;
     this.wanderPhase = phase;
@@ -68,6 +83,8 @@ export class TribeMate {
     this.x = x; this.z = z; this.feetY = groundY;
     this.vx = this.vz = 0; this.state = 'follow'; this.anim = 'idle';
     this.eyeH = EYE_STAND; this.downT = 0; this.windupT = -1; this.fear01 = 0;
+    this.aiAcc = AI_DT; // fire first AI tick immediately
+    this.wishX = 0; this.wishZ = 0; this.capCache = WALK; this.crouchCache = false;
   }
 
   /** External trample event: knock the mate down for DOWN_S, then it crawls up. */
@@ -82,7 +99,6 @@ export class TribeMate {
 
   update(dt: number, ctx: MateCtx): void {
     this.throwCd -= dt;
-    let wishX = 0, wishZ = 0, cap = WALK, crouch = false;
 
     if (this.state === 'down') {
       this.downT -= dt;
@@ -94,6 +110,43 @@ export class TribeMate {
       return;
     }
 
+    // --- AI decision layer: runs at AI_HZ (8Hz), not every frame ---
+    this.aiAcc += dt;
+    if (this.aiAcc >= AI_DT) {
+      this.aiAcc -= AI_DT;
+      // clamp accumulator so a long hitch doesn't fire multiple ticks
+      if (this.aiAcc > AI_DT) this.aiAcc = 0;
+      this.tickAI(ctx);
+    }
+
+    // --- per-frame: movement integration + smooth facing + eye lerp ---
+    // celebrate: face player, no movement (wish is already 0,0 from tickAI)
+    if (this.state === 'celebrate') {
+      this.faceToward(ctx.px, ctx.pz, dt);
+      this.anim = 'idle';
+      this.integrate(dt, ctx, 0, 0, WALK);
+      this.eyeH += (EYE_STAND - this.eyeH) * Math.min(1, CROUCH_LERP * dt);
+      return;
+    }
+
+    // per-frame facing + throw advance
+    if ((this.state === 'flank' || this.state === 'press') && ctx.target) {
+      this.faceToward(ctx.target.x, ctx.target.z, dt);
+      this.tryThrow(dt, ctx.target, ctx);
+    } else if (this.wishX !== 0 || this.wishZ !== 0) {
+      this.faceToward(this.x + this.wishX, this.z + this.wishZ, dt);
+    } else if (this.state === 'follow') {
+      // close to player — face toward them while loitering
+      this.faceToward(ctx.px, ctx.pz, dt);
+    }
+
+    const effCap = this.crouchCache ? Math.min(this.capCache, CROUCH_SPEED) : this.capCache;
+    this.integrate(dt, ctx, this.wishX, this.wishZ, effCap);
+    this.eyeH += ((this.crouchCache ? EYE_CROUCH : EYE_STAND) - this.eyeH) * Math.min(1, CROUCH_LERP * dt);
+  }
+
+  /** AI decision tick: state transitions, target/waypoint selection, fear. ~8Hz. */
+  private tickAI(ctx: MateCtx): void {
     // --- state selection (priority: panic > celebrate > hunt > follow) ---
     if (ctx.charger && dist(this.x, this.z, ctx.charger.x, ctx.charger.z) < PANIC_RADIUS) {
       this.state = 'panic';
@@ -105,22 +158,22 @@ export class TribeMate {
       this.state = 'follow';
     }
 
+    this.wishX = 0; this.wishZ = 0;
+    this.crouchCache = false;
+    this.capCache = WALK;
+
     switch (this.state) {
       case 'panic': {
         const a = Math.atan2(this.z - ctx.charger!.z, this.x - ctx.charger!.x);
         const weave = Math.sin(this.wanderPhase) * 0.7;
-        wishX = Math.cos(a + weave); wishZ = Math.sin(a + weave);
-        cap = SPRINT;
+        this.wishX = Math.cos(a + weave); this.wishZ = Math.sin(a + weave);
+        this.capCache = SPRINT;
         this.fear01 = 0;
         break;
       }
       case 'celebrate': {
-        // hold near the fire, arms up — face the player, no movement
-        this.faceToward(ctx.px, ctx.pz, dt);
-        this.anim = 'idle';
         this.fear01 = 0;
-        this.integrate(dt, ctx, 0, 0, WALK);
-        return;
+        break;
       }
       case 'flank':
       case 'press': {
@@ -132,21 +185,18 @@ export class TribeMate {
         const wpz = t.z - Math.sin(bear) * FLANK_STANDOFF;
         const d = dist(this.x, this.z, wpx, wpz);
         if (d > 2.5) {
-          wishX = (wpx - this.x) / d; wishZ = (wpz - this.z) / d;
-          cap = d > 12 ? SPRINT : WALK;
+          this.wishX = (wpx - this.x) / d; this.wishZ = (wpz - this.z) / d;
+          this.capCache = d > 12 ? SPRINT : WALK;
           this.state = 'flank';
         } else {
           this.state = 'press'; // in position — pressure + throw
         }
         this.fear01 = 0.45; // 0.3..0.6 band — bends the herd's flee lane (the pincer)
-        // face the herd; throw on cadence
-        this.faceToward(t.x, t.z, dt);
-        this.tryThrow(dt, t, ctx);
         break;
       }
       case 'follow': {
         this.fear01 = 0;
-        if (ctx.playerCrouched) { crouch = true; cap = CROUCH_SPEED; }
+        if (ctx.playerCrouched) { this.crouchCache = true; this.capCache = CROUCH_SPEED; }
         // sit in the FOLLOW band behind the player; pause when close enough
         const behind = ctx.pyaw + Math.PI; // opposite of view dir
         const anchorX = ctx.px + Math.sin(behind) * FOLLOW_NEAR + this.side * 2.5;
@@ -154,17 +204,13 @@ export class TribeMate {
         const dp = dist(this.x, this.z, ctx.px, ctx.pz);
         if (dp > FOLLOW_FAR) {
           const d = dist(this.x, this.z, anchorX, anchorZ) || 1;
-          wishX = (anchorX - this.x) / d; wishZ = (anchorZ - this.z) / d;
-          cap = dp > FOLLOW_FAR + 8 ? SPRINT : WALK;
-        } else if (dp < FOLLOW_NEAR - 2) {
-          this.faceToward(ctx.px, ctx.pz, dt); // close enough — just loiter facing player
+          this.wishX = (anchorX - this.x) / d; this.wishZ = (anchorZ - this.z) / d;
+          this.capCache = dp > FOLLOW_FAR + 8 ? SPRINT : WALK;
         }
+        // else: close enough — facing happens in the per-frame path below
         break;
       }
     }
-    if (wishX !== 0 || wishZ !== 0) this.faceToward(this.x + wishX, this.z + wishZ, dt);
-    this.integrate(dt, ctx, wishX, wishZ, crouch ? Math.min(cap, CROUCH_SPEED) : cap);
-    this.eyeH += ((crouch ? EYE_CROUCH : EYE_STAND) - this.eyeH) * Math.min(1, CROUCH_LERP * dt);
   }
 
   private tryThrow(dt: number, t: { x: number; z: number; index: number }, ctx: MateCtx): void {
