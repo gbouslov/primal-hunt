@@ -25,20 +25,21 @@ import {
 } from 'three';
 // @ts-expect-error -- n8ao ships a plain-JS dist with no type declarations
 import { N8AOPostPass } from 'n8ao';
+import { GradeEffect } from './grade';
 
 // ---- god-rays tunables -------------------------------------------------------
 const SUN_DISTANCE = 2800; // m from camera (< camera.far 4000, inside sky dome)
 const SUN_RADIUS = 52; // ~2° disc — ~4x the real sun, reads right in-game
-const SUN_DISC_COLOR = new Color(1.0, 0.94, 0.83).multiplyScalar(4); // HDR: >1 so bloom catches it
+const SUN_DISC_COLOR = new Color(1.0, 0.95, 0.85).multiplyScalar(3.6); // HDR warm-white: even clip → white core, no magenta fringe
 // Must mirror SkySystem's default sun (elevation 14°, azimuth 205°) — same
 // duplication grass-shader.ts already makes. setSunDirection() exists for day-night.
 const SUN_ELEV_DEG = 14;
 const SUN_AZIMUTH_DEG = 205;
 const GODRAYS = {
-  density: 0.92, // ray length along the screen-space sun vector
-  decay: 0.94, // per-sample falloff; lower = shorter, subtler rays
-  weight: 0.25, // overall ray brightness — primary strength knob
-  exposure: 0.45, // constant attenuation; raise with weight for drama
+  density: 0.93, // ray length along the screen-space sun vector
+  decay: 0.95, // per-sample falloff; lower = shorter, subtler rays
+  weight: 0.26, // overall ray brightness — primary strength knob
+  exposure: 0.38, // constant attenuation; raise with weight for drama
   samples: 48, // marching steps; 32 is the cheap fallback
   clampMax: 0.95, // caps saturation so rays never white out the frame
   resolutionScale: 0.5, // internal buffers at half res (the perf saver)
@@ -108,16 +109,21 @@ export class PostFX {
     this.composer.addPass(this.godRaysPass);
 
     const smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
+    // Warm-biased, tight bloom: catches sun glint / bright snow without hazing the
+    // frame. Threshold sits just under 1 so blown snow highlights bloom too.
     const bloom = new BloomEffect({
       mipmapBlur: true,
-      luminanceThreshold: 1.0, // pre-tonemap HDR: only sun glints/sky highlights exceed 1
-      luminanceSmoothing: 0.3,
-      intensity: 0.4,
-      radius: 0.7,
+      luminanceThreshold: 0.85, // pre-tonemap HDR: sun glints + bright snow exceed this
+      luminanceSmoothing: 0.4,
+      intensity: 0.55,
+      radius: 0.62,
     });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-    const vignette = new VignetteEffect({ offset: 0.35, darkness: 0.45 });
-    this.composer.addPass(new EffectPass(camera, smaa, bloom, tone, vignette));
+    // Cinematic grade runs AFTER the tonemap (display-referred color): teal shadows,
+    // amber highlights, filmic S-curve, blue-lifted blacks, grain, edge aberration.
+    const grade = new GradeEffect();
+    const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.5 });
+    this.composer.addPass(new EffectPass(camera, smaa, bloom, tone, grade, vignette));
   }
 
   render(dt: number): void {

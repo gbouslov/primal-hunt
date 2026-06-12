@@ -27,7 +27,7 @@ export class Engine {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // ACES happens in PostFX's ToneMappingEffect; renderer must stay linear.
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.toneMappingExposure = 0.78; // still feeds the effect's exposure uniform
+    this.renderer.toneMappingExposure = 1.12; // brighter: snow reads luminous, ACES protects highlights
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 

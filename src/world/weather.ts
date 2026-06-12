@@ -23,6 +23,12 @@ const GUST_DECAY = 4;
 const GUST_SNOW_ALPHA = 0.8; // +80% flake alpha at gust peak (density pulse)
 const GUST_DRIFT_MULT = 2.2; // +220% horizontal drift at peak
 const GUST_FOG_MULT = 1.1; // +110% fog density at peak (the faint screen haze)
+// Default sun direction (12° elev, 205° az) — mirrors sky.ts SUN_ELEV_DEFAULT_DEG.
+// Override via the optional ctor arg for a day-night cycle.
+const DEFAULT_SUN_ELEV_DEG = 12;
+const DEFAULT_SUN_AZIMUTH_DEG = 205;
+const SCATTER_POWER = 6.0; // tightness of the forward-scatter lobe toward the sun
+const SCATTER_GAIN = 1.4; // how much flakes brighten when looking into the sun
 // --------------------------------------------------------------------------------
 
 const VERT = /* glsl */ `
@@ -31,8 +37,10 @@ uniform vec3 uPlayer;
 uniform float uFallOff;  // accumulated fall distance (CPU-integrated)
 uniform vec2 uDriftOff;  // accumulated wind drift (CPU-integrated)
 uniform float uScale;    // px per metre at 1m
+uniform vec3 uSunDir;    // world-space direction toward the sun (unit)
 attribute float aSeed;
 varying float vFade;
+varying float vScatter;  // 0..1 forward-scatter: bright when looking into the sun
 
 void main() {
   const float BOX = ${BOX_XZ.toFixed(1)};
@@ -52,6 +60,12 @@ void main() {
 
   vec4 mv = viewMatrix * vec4(p, 1.0);
   vFade *= smoothstep(0.4, 1.5, -mv.z); // don't pop flakes through the camera
+
+  // forward-scatter: flakes between camera and sun catch the light and glow.
+  // dir from eye (≈uPlayer) to flake, aligned with the sun → bright halo.
+  vec3 viewDir = normalize(p - uPlayer);
+  vScatter = pow(max(dot(viewDir, uSunDir), 0.0), ${SCATTER_POWER.toFixed(1)});
+
   gl_PointSize = uScale * ${FLAKE_SIZE.toFixed(3)} * (0.7 + 0.6 * aSeed) / -mv.z;
   gl_Position = projectionMatrix * mv;
 }
@@ -59,12 +73,19 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform float uAlpha;
+uniform float uScatterGain;
 varying float vFade;
+varying float vScatter;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float a = (1.0 - smoothstep(0.35, 1.0, r)) * vFade * uAlpha;
+  // looking into the sun: brighten toward warm-white and lift alpha (sun-lit snow)
+  a *= 1.0 + uScatterGain * vScatter;
+  vec3 cool = vec3(0.92, 0.94, 0.98);
+  vec3 warm = vec3(1.0, 0.97, 0.9);
+  vec3 col = mix(cool, warm, vScatter);
   if (a < 0.01) discard;
-  gl_FragColor = vec4(0.92, 0.94, 0.98, a);
+  gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
 }
 `;
 
@@ -83,7 +104,14 @@ export class WeatherSystem {
   private gust = 0; // 0..1 envelope
   private rng = mulberry32(WORLD_SEED + 99);
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sunDir?: THREE.Vector3) {
+    const sun = sunDir
+      ? sunDir.clone().normalize()
+      : new THREE.Vector3().setFromSphericalCoords(
+          1,
+          Math.PI / 2 - THREE.MathUtils.degToRad(DEFAULT_SUN_ELEV_DEG),
+          THREE.MathUtils.degToRad(DEFAULT_SUN_AZIMUTH_DEG),
+        );
     const seeds = new Float32Array(SNOW_COUNT * 3);
     const extra = new Float32Array(SNOW_COUNT);
     const rng = mulberry32(WORLD_SEED + 98);
@@ -107,6 +135,8 @@ export class WeatherSystem {
         uDriftOff: { value: this.driftOff },
         uScale: { value: 1 },
         uAlpha: { value: FLAKE_ALPHA },
+        uSunDir: { value: sun },
+        uScatterGain: { value: SCATTER_GAIN },
       },
       transparent: true,
       depthWrite: false,
