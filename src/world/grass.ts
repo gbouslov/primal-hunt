@@ -6,15 +6,15 @@ import { createGrassMaterial } from './grass-shader';
 // --- Tunables -------------------------------------------------------------
 export const GRASS_TILE = 24; // meters per tile
 export const GRASS_RING = 2; // tiles each side of the player tile -> 5x5 grid
-export const GRASS_BLADES_PER_TILE = 6000; // inner-ring density (~10.4 blades/m^2)
+export const GRASS_BLADES_PER_TILE = 7500; // inner-ring density (~13 blades/m^2; finer blades need more)
 export const GRASS_RING_DENSITY = [1, 1, 0.6]; // multiplier by Chebyshev ring index
 export const GRASS_FADE_START = 50; // m — blades start shrinking
 export const GRASS_FADE_END = 65; // m — fully gone; vegetation tufts take over
 export const GRASS_H_MIN = 1; // terrain band (matches tuft rules)
 export const GRASS_H_MAX = 50;
 export const GRASS_SLOPE_MAX = 0.55;
-export const GRASS_BLADE_H_MIN = 0.45; // blade height range, meters
-export const GRASS_BLADE_H_MAX = 1.0;
+export const GRASS_BLADE_H_MIN = 0.3; // blade height range, meters (40-70cm dry steppe)
+export const GRASS_BLADE_H_MAX = 0.62;
 export const GRASS_WIND_STRENGTH = 0.45; // tip deflection scale, meters
 export const GRASS_WIND_DIR = new THREE.Vector2(0.78, 0.62).normalize();
 const ATTEMPTS_PER_FRAME = 1600; // placement attempts/frame while rebuilding (~1.5ms)
@@ -213,7 +213,7 @@ export class GrassSystem {
       o[i * 3 + 1] = h - 0.03; // sink roots slightly
       o[i * 3 + 2] = z;
       p[i * 4] = GRASS_BLADE_H_MIN + rng() * (GRASS_BLADE_H_MAX - GRASS_BLADE_H_MIN);
-      p[i * 4 + 1] = 0.016 + rng() * 0.022; // half width
+      p[i * 4 + 1] = 0.006 + rng() * 0.011; // half width — fine steppe blades
       p[i * 4 + 2] = rng() * Math.PI * 2; // yaw
       p[i * 4 + 3] = rng() * Math.PI * 2; // wind phase
       m[i * 4] = -gx * 0.35 + (rng() - 0.5) * 0.22; // lean downhill + jitter

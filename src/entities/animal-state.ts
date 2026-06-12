@@ -1,0 +1,105 @@
+import type { Mammoth } from './mammoth';
+
+/** Behavior modes for a herd member. */
+export type Mode = 'GRAZE' | 'ALERT' | 'FLEE' | 'CHARGE' | 'WOUNDED' | 'DEAD';
+
+export interface HerdEvent {
+  type: 'trample' | 'kill' | 'alert';
+  memberIndex: number;
+  x: number;
+  z: number;
+}
+
+/** Sim state for one herd member; the Mammoth instance is render-only. */
+export interface Member {
+  mammoth: Mammoth;
+  x: number;
+  z: number;
+  yaw: number; // 0 = facing +Z, matches mammoth group rotation.y
+  pitch: number; // smoothed terrain-slope body pitch
+  speed01: number; // smoothed, fed to mammoth.update
+  hp: number;
+  mode: Mode;
+  alertT: number; // ALERT hold countdown (s)
+  fleeT: number; // FLEE countdown (s)
+  chargeT: number; // CHARGE give-up countdown (s)
+  nearT: number; // continuous time nearest threat has been < 8 m
+  deadT: number; // time since death, drives the carcass fold
+  trampleCd: number; // min gap between trample events
+  wanderPhase: number; // per-member offset for graze wander
+  threatDist: number; // nearest threat distance last update (Infinity = none)
+  tx: number; // nearest threat position last update
+  tz: number;
+  fleeX: number; // unit vector to run along when fleeing
+  fleeZ: number;
+}
+
+export function createMember(
+  mammoth: Mammoth, x: number, z: number, yaw: number, wanderPhase: number,
+): Member {
+  return {
+    mammoth, x, z, yaw, wanderPhase,
+    pitch: 0, speed01: 0, hp: 100, mode: 'GRAZE',
+    alertT: 0, fleeT: 0, chargeT: 0, nearT: 0, deadT: 0, trampleCd: 0,
+    threatDist: Infinity, tx: 0, tz: 0,
+    fleeX: Math.sin(yaw), fleeZ: Math.cos(yaw),
+  };
+}
+
+/** Enter FLEE (or its slower WOUNDED variant when hp is low). */
+export function enterFlee(m: Member): void {
+  if (m.mode === 'DEAD') return;
+  m.mode = m.hp < 30 ? 'WOUNDED' : 'FLEE';
+  m.fleeT = 25;
+}
+
+export function enterCharge(m: Member): void {
+  if (m.mode === 'DEAD') return;
+  m.mode = 'CHARGE';
+  m.chargeT = 12;
+  m.nearT = 0;
+}
+
+/**
+ * Per-member mode transitions. `dist` = nearest threat distance (Infinity when
+ * no threats). Steering/movement live in herd.ts; herd-wide flee contagion too.
+ */
+export function stepMode(m: Member, dt: number, dist: number, onAlert: () => void): void {
+  if (m.mode === 'DEAD') return;
+  m.nearT = dist < 8 ? m.nearT + dt : 0;
+  if (m.hp < 30) { // wounded overrides everything but death
+    if (m.mode !== 'WOUNDED') enterFlee(m);
+    return;
+  }
+  if (m.mode !== 'CHARGE' && m.nearT >= 2) { // crowded for 2 s = provoked
+    enterCharge(m);
+    return;
+  }
+  switch (m.mode) {
+    case 'GRAZE':
+      if (dist < 35) {
+        m.mode = 'ALERT';
+        m.alertT = 1.5;
+        onAlert();
+      }
+      break;
+    case 'ALERT':
+      if (dist > 45) {
+        m.mode = 'GRAZE';
+        break;
+      }
+      m.alertT -= dt;
+      if (m.alertT <= 0) enterFlee(m);
+      break;
+    case 'FLEE':
+      m.fleeT -= dt;
+      if (m.fleeT <= 0) m.mode = 'GRAZE'; // re-alerts next step if threat still near
+      break;
+    case 'CHARGE':
+      m.chargeT -= dt;
+      if (m.chargeT <= 0) enterFlee(m); // gave up
+      break;
+    case 'WOUNDED':
+      break; // persistent while hp < 30; speed handled by herd steering
+  }
+}

@@ -1,45 +1,42 @@
 # PROGRESS — read me first every iteration
 
-**Current phase:** P1 World realism (visual overhaul — TOP PRIORITY per user directive)
-**Loop iteration:** 1 done (2026-06-11). P0 complete.
+**Current phase:** P1 tuning + P2/P3/P4 building in parallel
+**Last update:** 2026-06-11 ~19:45 (iteration 3)
 
 ## State
-- P0 DONE: engine, terrain, sky, FP controls, instanced veg. 120fps, build clean.
-  Evidence: verification/p0/spawn-view.png. Commit d307e4f.
-- Visual bar raised by user: must look "8k beautiful", prefer tuned off-the-shelf components.
-- FIVE parallel agents dispatched 2026-06-11 evening (file-ownership partitioned, deps
-  preinstalled by orchestrator so nobody touches package.json):
-  - asset-scout → public/assets/, ASSETS.md
-  - postfx → src/core/engine.ts (+postfx.ts), INTEGRATION-postfx.md
-  - grass → src/world/grass.ts, INTEGRATION-grass.md
-  - mammoth → src/entities/mammoth*.ts, mammoth.html, src/dev/, INTEGRATION-mammoth.md
-  - netcode → src/net/*, src/ui/lobby.*, INTEGRATION-net.md
-- ORCHESTRATOR-RESERVED files (integrate as agents finish): main.ts, terrain.ts
-  (splat shader once textures land), vegetation.ts (tree swap), PROGRESS/FACTS.
-- Integration order when agents complete: postfx → grass → terrain splat → trees →
-  screenshot+verifier → mammoth demo check → netcode wiring (lobby gates world boot).
+- DONE+committed (86abcc4): P0 world, postfx (N8AO/SMAA/bloom/ACES), PBR terrain
+  splatting (4-way, BASE_LIFT=10 fixed barren-floor bug), ez-tree pines (5 variants),
+  111k-blade grass system, trystero lobby + 10Hz pstate presence mesh, remote capsule
+  avatars, controls yaw/pitch/speed getters. tsc clean, build clean, 120fps.
+- Mammoth module DONE (uncommitted): src/entities/mammoth*.ts, preview /mammoth.html.
+  NOT visually verified yet (browser was busy with tuner).
+- KNOWN ISSUES: (a) untuned visuals — grass too tall/pale, ground too white at spawn,
+  trees too dark + floating white specks, mountains lost in fog (visual-tuner agent on it,
+  max 10 experiments); (b) bundle 3.3MB gzip vs 1.5MB rubric — ez-tree data-URI textures
+  suspected, P7 task; (c) favicon 404.
 
-## Next step (exact) — iteration 2
-1. Read ASSETS.md (scout output). If scout still running, start with non-asset work below.
-2. Install `postprocessing`; wire EffectComposer in engine.ts: N8AO/SSAO + bloom + SMAA
-   + vignette. Verify fps ≥55.
-3. Terrain splat shader: 3-4 Poly Haven texture sets (grass/rock/snow/dirt: albedo+normal+rough)
-   blended by height/slope (replace vertex-color-only look). Triplanar on steep slopes.
-4. Replace cone pines with ez-tree generated trees (or scout's best alternative);
-   add dense near-field shader grass with wind + distance fade.
-5. Screenshot sequence → verification/p1/. Spawn SEPARATE verifier agent to grade
-   against RUBRIC P1 + "would a gamer call this beautiful?" — do not self-grade.
-6. Commit, update PROGRESS + FACTS.
+## Agents in flight
+- visual-tuner (owns: grass*, trees, vegetation, terrain tunables, terrain-material, sky,
+  exposure) → verification/p1/tuned-*.png + notes in INTEGRATION-postfx.md
+- herd-ai → src/entities/herd.ts (graze/alert/flee/charge/wounded/dead, net wire state)
+- spear → src/player/spear.ts + fp-rig.ts (aim/throw/stick/retrieve, FP viewmodel)
+- caveman → src/entities/caveman.ts + /caveman.html (sapiens vs neanderthal bodies)
 
-## Phase queue after P1
-P2 animals (mammoth herd — fur shells, use scout's model if found, else high-detail
-procedural), P3 hunting, P4 avatars, P5 trystero multiplayer, P6 game loop, P7 polish,
-P8 deploy (Vercel BSLV personal team).
+## Next steps (orchestrator, in order)
+1. When visual-tuner done: screenshot-check /mammoth.html + tuned world myself.
+2. Integrate herd (main.ts: construct + update w/ player threat; wire spear.intersect
+   to herd hit-test; trample → player damage TBD), spear+fp-rig, caveman into
+   remote-avatar (per INTEGRATION-*.md docs).
+3. Commit each integration. Then: 2-tab multiplayer smoke test (P5 rubric).
+4. Then P6 game loop (hunger/score/rounds — new builder agent), P3 player damage/death,
+   deer+wolf, P7 audio+polish, P8 verifier fleet + Vercel BSLV deploy.
 
 ## Evidence log
-- 2026-06-11 — P0 build clean — `bun run build` ok, 138.96 kB gzip
-- 2026-06-11 — P0 fps — 120 fps @1280x800 (stats overlay via evaluate_script)
-- 2026-06-11 — P0 screenshot — verification/p0/spawn-view.png
+- 2026-06-11 — P0 — verification/p0/spawn-view.png, 120fps, build 139kB gz
+- 2026-06-11 — postfx in — verification/p1/postfx-only.png, 120fps
+- 2026-06-11 — full stack untuned — verification/p1/full-stack-spawn.png, 120fps,
+  defects listed above
+- 2026-06-11 — lobby UI — verification/p5/lobby.png (species cards, party buttons render)
 
 ## Human flags
 (none)

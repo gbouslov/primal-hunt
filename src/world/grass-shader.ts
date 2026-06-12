@@ -111,7 +111,7 @@ void main() {
   if (!gl_FrontFacing) n = -n;
 
   vec3 albedo = mix(uRoot, uTip, pow(vT, 1.35));
-  albedo *= mix(vec3(0.85, 0.92, 0.78), vec3(1.18, 1.08, 0.85), vVar); // green<->dry per blade
+  albedo *= mix(vec3(0.72, 0.9, 0.58), vec3(1.1, 1.0, 0.72), vVar); // green<->dry per blade
 
   vec3 viewDir = normalize(cameraPosition - vWorldPos);
   float wrap = clamp((dot(n, uSunDir) + 0.4) / 1.4, 0.0, 1.0);          // soft wrap diffuse
@@ -121,7 +121,7 @@ void main() {
 
   vec3 col = albedo * (amb + uSunColor * (wrap * 0.9 + back)) * ao;
   vec3 h = normalize(uSunDir + viewDir);
-  col += uSunColor * pow(clamp(dot(n, h), 0.0, 1.0), 28.0) * (0.12 + 0.25 * vGust) * vT * vT;
+  col += uSunColor * pow(clamp(dot(n, h), 0.0, 1.0), 28.0) * (0.05 + 0.12 * vGust) * vT * vT;
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -146,10 +146,10 @@ export function createGrassMaterial(opts: GrassMaterialOpts): THREE.ShaderMateri
       uWindDir: { value: opts.windDir.clone() },
       uWindStrength: { value: opts.windStrength },
       uFade: { value: new THREE.Vector2(opts.fadeStart, opts.fadeEnd) },
-      uRoot: { value: new THREE.Color(0.2, 0.25, 0.12) }, // blends into terrain greens
-      uTip: { value: new THREE.Color(0.55, 0.51, 0.27) }, // dry steppe straw
+      uRoot: { value: new THREE.Color(0.13, 0.16, 0.07) }, // blends into terrain greens
+      uTip: { value: new THREE.Color(0.37, 0.33, 0.17) }, // dry steppe straw (muted)
       uSunDir: { value: sunDir },
-      uSunColor: { value: new THREE.Color(0xfff0dd).multiplyScalar(2.0) },
+      uSunColor: { value: new THREE.Color(0xfff0dd).multiplyScalar(1.35) },
       uSkyAmb: { value: new THREE.Color(0xb9c9e2).multiplyScalar(0.55) },
       uGroundAmb: { value: new THREE.Color(0x57503f).multiplyScalar(0.55) },
     },

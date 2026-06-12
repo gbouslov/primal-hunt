@@ -26,15 +26,15 @@ interface VariantSpec {
 
 /** 5 taiga pine variants, heights 6-14 m, seed-varied density and lean. */
 const SPECS: VariantSpec[] = [
-  { name: 'pine-small', seed: 1071, height: 6, branches: 24, branchLen: 1.3, leafCount: 7, leafSize: 1.1, lean: 0.06, gnarl: 0.06 },
-  { name: 'pine-mid', seed: 2304, height: 8.5, branches: 30, branchLen: 1.7, leafCount: 7, leafSize: 1.3, lean: 0.03, gnarl: 0.05 },
-  { name: 'pine-tall', seed: 3911, height: 11, branches: 36, branchLen: 2.1, leafCount: 8, leafSize: 1.4, lean: 0.04, gnarl: 0.05 },
-  { name: 'pine-giant', seed: 4583, height: 14, branches: 42, branchLen: 2.5, leafCount: 8, leafSize: 1.55, lean: 0.02, gnarl: 0.04 },
-  { name: 'pine-leaning', seed: 5240, height: 9.5, branches: 22, branchLen: 1.9, leafCount: 6, leafSize: 1.35, lean: 0.14, gnarl: 0.12 },
+  { name: 'pine-small', seed: 1071, height: 6, branches: 24, branchLen: 1.3, leafCount: 9, leafSize: 1.25, lean: 0.06, gnarl: 0.06 },
+  { name: 'pine-mid', seed: 2304, height: 8.5, branches: 30, branchLen: 1.7, leafCount: 9, leafSize: 1.45, lean: 0.03, gnarl: 0.05 },
+  { name: 'pine-tall', seed: 3911, height: 11, branches: 36, branchLen: 2.1, leafCount: 10, leafSize: 1.55, lean: 0.04, gnarl: 0.05 },
+  { name: 'pine-giant', seed: 4583, height: 14, branches: 42, branchLen: 2.5, leafCount: 10, leafSize: 1.7, lean: 0.02, gnarl: 0.04 },
+  { name: 'pine-leaning', seed: 5240, height: 9.5, branches: 22, branchLen: 1.9, leafCount: 8, leafSize: 1.5, lean: 0.14, gnarl: 0.12 },
 ];
 
 const BARK_TINT = 0x8a7a66; // greyer dead-winter bark
-const LEAF_TINT = new THREE.Color(0x4a5a40); // dark blue-green taiga (multiplied with needle map)
+const LEAF_TINT = new THREE.Color(0x77976a); // dark blue-green taiga (multiplied with needle map; sRGB→linear darkens it)
 const SNOW_TINT = new THREE.Color(0xdce6ec); // light snow dusting on upper canopy
 
 function applySpec(tree: Tree, s: VariantSpec): void {
@@ -64,7 +64,7 @@ function applySpec(tree: Tree, s: VariantSpec): void {
   l.count = s.leafCount;
   l.size = s.leafSize;
   l.sizeVariance = 0.3;
-  l.alphaTest = 0.5;
+  l.alphaTest = 0.35;
 }
 
 /** Bake winter tint + snow dusting into leaf vertex colors (top of canopy whitens). */
@@ -77,7 +77,7 @@ function addLeafColors(geo: THREE.BufferGeometry): void {
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const t = (pos.getY(i) - bb.min.y) / span;
-    const snow = THREE.MathUtils.smoothstep(t, 0.55, 1) * 0.6;
+    const snow = THREE.MathUtils.smoothstep(t, 0.7, 1) * 0.3; // subtle dusting, top only
     c.copy(LEAF_TINT).lerp(SNOW_TINT, snow);
     colors[i * 3] = c.r;
     colors[i * 3 + 1] = c.g;
@@ -106,7 +106,7 @@ function extractMaterials(tree: Tree): { branchMat: THREE.MeshStandardMaterial; 
   const srcL = tree.leavesMesh.material as THREE.MeshPhongMaterial;
   const leafMat = new THREE.MeshStandardMaterial({
     map: srcL.map, // needle billboard texture, alpha in map
-    alphaTest: 0.5,
+    alphaTest: 0.35, // lower than 0.5 so distant mips keep canopy density
     side: THREE.DoubleSide,
     vertexColors: true, // winter tint + snow baked per-vertex
     roughness: 0.9,

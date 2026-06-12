@@ -1,0 +1,215 @@
+import * as THREE from 'three';
+import { Mammoth } from './mammoth';
+import { FurMaterialSet } from './mammoth-fur';
+import { mulberry32, WORLD_SEED } from '../core/rng';
+import { WORLD_SIZE, type Terrain } from '../world/terrain';
+import { encodeAnimal, type AnimalWire } from '../net/protocol';
+import {
+  createMember, enterCharge, enterFlee, stepMode, type HerdEvent, type Member,
+} from './animal-state';
+
+export interface Threat { x: number; z: number; id: string }
+export interface HerdOpts { count?: number; spawnCenter?: { x: number; z: number }; seed?: number }
+
+const HALF = WORLD_SIZE / 2;
+const BOUND = HALF - 70; // start steering back toward center past this
+const SPEED_MS = 4.5; // meters/sec at speed01 = 1 (minimizes foot slide)
+const clamp = THREE.MathUtils.clamp;
+
+/**
+ * Host-authoritative mammoth herd: GRAZE / ALERT / FLEE (contagious,
+ * matriarch-led) / CHARGE (provoked only) / WOUNDED / DEAD. Member 0 is the
+ * matriarch. Deterministic spawn via mulberry32; update is RNG-free.
+ */
+export class MammothHerd {
+  private members: Member[] = [];
+  private terrain: Terrain;
+  private cb?: (e: HerdEvent) => void;
+
+  constructor(scene: THREE.Object3D, terrain: Terrain, opts: HerdOpts = {}) {
+    this.terrain = terrain;
+    const { count = 7, spawnCenter = { x: 220, z: -180 }, seed = WORLD_SEED + 4242 } = opts;
+    const rng = mulberry32(seed);
+    const fur = new FurMaterialSet(10); // one shared shader program for the whole herd
+    for (let i = 0; i < count; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = i === 0 ? 0 : 8 + rng() * 22;
+      const x = clamp(spawnCenter.x + Math.cos(a) * r, -BOUND, BOUND);
+      const z = clamp(spawnCenter.z + Math.sin(a) * r, -BOUND, BOUND);
+      const yaw = rng() * Math.PI * 2;
+      const mammoth = new Mammoth(fur);
+      const g = mammoth.group;
+      g.rotation.order = 'YXZ'; // yaw, then slope pitch, then death roll
+      g.position.set(x, terrain.height(x, z), z);
+      g.rotation.y = yaw;
+      if (i > 0) g.scale.setScalar(0.9 + rng() * 0.12); // matriarch stays full-size
+      scene.add(g);
+      this.members.push(createMember(mammoth, x, z, yaw, rng() * Math.PI * 2));
+    }
+  }
+
+  onEvent(cb: (e: HerdEvent) => void): void {
+    this.cb = cb;
+  }
+
+  update(dt: number, time: number, threats: Threat[] = []): void {
+    dt = Math.min(dt, 0.1);
+    const ms = this.members;
+    let cx = 0, cz = 0, alive = 0;
+    for (const m of ms) {
+      if (m.mode === 'DEAD') continue;
+      cx += m.x; cz += m.z; alive++;
+    }
+    if (alive > 0) { cx /= alive; cz /= alive; }
+
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i];
+      if (m.mode === 'DEAD') { this.applyDead(m, dt); continue; }
+      let td = Infinity, tx = 0, tz = 0;
+      for (const t of threats) {
+        const d = Math.hypot(t.x - m.x, t.z - m.z);
+        if (d < td) { td = d; tx = t.x; tz = t.z; }
+      }
+      m.threatDist = td;
+      if (td < Infinity) {
+        m.tx = tx; m.tz = tz;
+        const inv = 1 / Math.max(td, 1e-3);
+        m.fleeX = (m.x - tx) * inv; // away-vector, kept fresh for flee modes
+        m.fleeZ = (m.z - tz) * inv;
+      }
+      stepMode(m, dt, td, () => this.emit('alert', i));
+    }
+
+    // Herd-wide flee contagion: one runner panics every grazer/watcher.
+    if (ms.some((m) => m.mode === 'FLEE' || m.mode === 'WOUNDED')) {
+      for (const m of ms) if (m.mode === 'GRAZE' || m.mode === 'ALERT') enterFlee(m);
+    }
+
+    for (let i = 0; i < ms.length; i++) {
+      if (ms[i].mode !== 'DEAD') this.steerAndMove(ms[i], i, dt, time, cx, cz);
+    }
+  }
+
+  /** Direction the attack travelled (attacker -> mammoth); it flees along it. */
+  takeDamage(memberIndex: number, amount: number, fromDir?: { x: number; z: number }): number {
+    const m = this.members[memberIndex];
+    if (!m || m.mode === 'DEAD') return m ? m.hp : 0;
+    m.hp = Math.max(0, m.hp - amount);
+    if (fromDir) {
+      const l = Math.hypot(fromDir.x, fromDir.z);
+      if (l > 1e-4) { m.fleeX = fromDir.x / l; m.fleeZ = fromDir.z / l; }
+    }
+    if (m.hp <= 0) {
+      m.mode = 'DEAD';
+      m.deadT = 0;
+      m.speed01 = 0;
+      this.emit('kill', memberIndex);
+    } else if (m.hp < 30) enterFlee(m); // routes to WOUNDED
+    else if (m.threatDist < 20) enterCharge(m); // provoked at close range
+    else enterFlee(m);
+    return m.hp;
+  }
+
+  isDead(i: number): boolean {
+    return this.members[i]?.mode === 'DEAD';
+  }
+
+  carcassPosition(i: number): THREE.Vector3 | null {
+    const m = this.members[i];
+    return m && m.mode === 'DEAD' ? m.mammoth.group.position.clone() : null;
+  }
+
+  /** AnimalWire tuples [id, kind=0 (mammoth), x, z, yaw, speed01, hp]. */
+  state(): AnimalWire[] {
+    return this.members.map((m, i) => encodeAnimal({
+      id: i, kind: 'mammoth', x: m.x, z: m.z, yaw: m.yaw, speed01: m.speed01, hp: m.hp,
+    }));
+  }
+
+  private emit(type: HerdEvent['type'], i: number): void {
+    const m = this.members[i];
+    this.cb?.({ type, memberIndex: i, x: m.x, z: m.z });
+  }
+
+  private steerAndMove(m: Member, i: number, dt: number, time: number, cx: number, cz: number): void {
+    let dx = 0, dz = 0, target = 0, turn = 1.2;
+    m.trampleCd = Math.max(0, m.trampleCd - dt);
+
+    if (m.mode === 'GRAZE') {
+      const w = m.yaw + 0.8 * Math.sin(time * 0.11 + m.wanderPhase); // lazy wander
+      dx = Math.sin(w); dz = Math.cos(w);
+      const cd = Math.hypot(cx - m.x, cz - m.z);
+      if (cd > 60) { dx += ((cx - m.x) / cd) * 1.4; dz += ((cz - m.z) / cd) * 1.4; } // cohesion
+      target = Math.max(0, 0.09 + 0.06 * Math.sin(time * 0.07 + m.wanderPhase * 1.7));
+    } else if (m.mode === 'ALERT') {
+      if (m.threatDist < Infinity) { dx = m.tx - m.x; dz = m.tz - m.z; } // face the threat
+      target = 0;
+    } else if (m.mode === 'CHARGE') {
+      if (m.threatDist < Infinity) { dx = m.tx - m.x; dz = m.tz - m.z; }
+      else { dx = -m.fleeX; dz = -m.fleeZ; } // threat vanished: keep momentum
+      target = 1;
+      turn = 0.6; // heavy — wide turning arc
+      if (m.threatDist < 2.5 && m.trampleCd <= 0) {
+        this.emit('trample', i);
+        m.trampleCd = 1.2;
+      }
+    } else { // FLEE | WOUNDED
+      dx = m.fleeX; dz = m.fleeZ;
+      const mat = this.members[0];
+      if (m !== mat && (mat.mode === 'FLEE' || mat.mode === 'WOUNDED')) {
+        dx = dx * 0.5 + mat.fleeX * 0.6; // follow the matriarch's escape line
+        dz = dz * 0.5 + mat.fleeZ * 0.6;
+      }
+      target = m.mode === 'WOUNDED' ? 0.6 : 1;
+      if (m.mode === 'WOUNDED' && m.threatDist > 60) target = 0.1; // limp, don't sprint
+    }
+
+    for (const o of this.members) { // separation, all modes
+      if (o === m || o.mode === 'DEAD') continue;
+      const sx = m.x - o.x, sz = m.z - o.z;
+      const d = Math.hypot(sx, sz);
+      if (d < 8 && d > 1e-3) { const w = ((8 - d) / 8) * 2.2 / d; dx += sx * w; dz += sz * w; }
+    }
+    if (m.mode !== 'ALERT') { // slope + world-bound avoidance while moving
+      const look = 6 + 10 * m.speed01;
+      if (this.terrain.slope(m.x + Math.sin(m.yaw) * look, m.z + Math.cos(m.yaw) * look) > 0.6) {
+        const lY = m.yaw - 0.9, rY = m.yaw + 0.9;
+        const ls = this.terrain.slope(m.x + Math.sin(lY) * look, m.z + Math.cos(lY) * look);
+        const rs = this.terrain.slope(m.x + Math.sin(rY) * look, m.z + Math.cos(rY) * look);
+        const aY = ls < rs ? lY : rY;
+        dx += Math.sin(aY) * 2.5; dz += Math.cos(aY) * 2.5;
+      }
+      if (Math.abs(m.x) > BOUND) dx -= Math.sign(m.x) * 2;
+      if (Math.abs(m.z) > BOUND) dz -= Math.sign(m.z) * 2;
+    }
+
+    const len = Math.hypot(dx, dz);
+    if (len > 1e-4) {
+      const want = Math.atan2(dx, dz); // 0 = +Z, matches mammoth forward
+      const diff = Math.atan2(Math.sin(want - m.yaw), Math.cos(want - m.yaw));
+      m.yaw += clamp(diff, -turn * dt, turn * dt);
+    }
+    m.speed01 += (target - m.speed01) * Math.min(1, dt * 2.2);
+    const v = m.speed01 * SPEED_MS * dt;
+    m.x = clamp(m.x + Math.sin(m.yaw) * v, -HALF + 10, HALF - 10);
+    m.z = clamp(m.z + Math.cos(m.yaw) * v, -HALF + 10, HALF - 10);
+
+    const g = m.mammoth.group;
+    g.position.set(m.x, this.terrain.height(m.x, m.z), m.z);
+    const fx = Math.sin(m.yaw) * 2.5, fz = Math.cos(m.yaw) * 2.5;
+    const rise = this.terrain.height(m.x + fx, m.z + fz) - this.terrain.height(m.x - fx, m.z - fz);
+    const tp = clamp(-Math.atan2(rise, 5) * 0.6, -0.3, 0.3); // gentle slope pitch
+    m.pitch += (tp - m.pitch) * Math.min(1, dt * 3);
+    g.rotation.set(m.pitch, m.yaw, 0);
+    m.mammoth.update(dt, time, m.speed01);
+  }
+
+  /** Carcass: gait frozen, body rolls ~0.45 rad over 2 s, stays in scene. */
+  private applyDead(m: Member, dt: number): void {
+    m.deadT += dt;
+    m.speed01 = 0;
+    const t = Math.min(1, m.deadT / 2);
+    const k = t * t * (3 - 2 * t);
+    m.mammoth.group.rotation.set(m.pitch * (1 - k), m.yaw, 0.45 * k);
+  }
+}

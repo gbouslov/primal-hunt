@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { Engine } from './core/engine';
 import { Input } from './core/input';
 import { Terrain } from './world/terrain';
@@ -10,6 +11,11 @@ import { NetRoom, RemotePlayerBuffer } from './net/room';
 import { encodePlayer, decodePlayer } from './net/protocol';
 import type { PlayerProfile, PlayerState } from './net/protocol';
 import { RemoteAvatar } from './entities/remote-avatar';
+import { MammothHerd } from './entities/herd';
+import { HerdHitTest } from './entities/herd-hittest';
+import { FPRig } from './player/fp-rig';
+import { SpearSystem } from './player/spear';
+import { WORLD_SEED } from './core/rng';
 
 new Lobby(({ net, self }) => bootGame(net, self));
 
@@ -21,12 +27,46 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   const sky = new SkySystem(engine.scene);
   buildVegetation(engine.scene, terrain);
   const grass = new GrassSystem(engine.scene, terrain);
+  const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED });
   const player = new PlayerControls(engine.camera, input, terrain);
 
-  (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, net };
+  const hitTest = new HerdHitTest();
+  const fpRig = new FPRig(engine.camera, engine.scene);
+  const spears = new SpearSystem(
+    engine.camera,
+    terrain,
+    engine.scene,
+    engine.renderer.domElement,
+    {
+      onThrow: () => {},
+      onStick: () => {},
+      onHit: (targetId, zone) => {
+        const idx = Number(targetId.split('-')[1]);
+        const dir = engine.camera.getWorldDirection(new THREE.Vector3());
+        herd.takeDamage(idx, zone === 'head' ? 20 : 10, { x: dir.x, z: dir.z });
+      },
+      onPickup: () => {},
+    },
+    {
+      isAimKeyDown: () => input.down('KeyF'),
+      isActive: () => input.locked,
+    },
+  );
+  spears.setIntersect((from, to) => hitTest.intersect(from, to));
+  let rigBob = 0;
+
+  (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, herd, net };
 
   const world = (dt: number, time: number) => {
     player.update(dt);
+    // Host (or solo) is animal-authoritative; guests will consume snapshots in P3.
+    if (!net || net.isHost) {
+      herd.update(dt, time, [{ x: player.position.x, z: player.position.z, id: 'self' }]);
+    }
+    hitTest.refresh(herd, terrain);
+    spears.update(dt);
+    rigBob = player.groundSpeed > 0.5 ? rigBob + dt * (2.8 + player.groundSpeed) : 0;
+    fpRig.update(dt, spears.rigState, rigBob);
     grass.update(dt, time, player.position);
     sky.update(player.position);
   };
