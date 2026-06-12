@@ -134,7 +134,8 @@ export type HitMsg = {
  *  same trust model as HitMsg.dmg — host clamps yields itself). */
 export type ActMsg =
   | { act: 'feed' }
-  | { act: 'butcher'; carcass: number; tribe: Species };
+  | { act: 'butcher'; carcass: number; tribe: Species }
+  | { act: 'noise'; x: number; z: number };
 
 /** Host → clients, 15Hz. `t` is the host's sim clock in seconds. */
 export type Snapshot = {

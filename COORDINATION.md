@@ -666,3 +666,16 @@ feedback into prioritized fixes within one iteration of receiving it.
   gauntlet expectation from 11 to 12 checks.
 - Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
   tests/e2e.ts` PASS 12/12.
+
+## C-LANDED Rock-noise herd drive (Codex, 2026-06-12)
+- Closed the GAME-DESIGN noise half of "TORCH + noise pushes animals directionally":
+  terrain-landed rocks now create a fading noise fear source that bends the herd
+  away from the impact point. Throw a rock behind/aside the herd to shape the drive.
+- Guest rock impacts report `{act:'noise'}` to the host through the existing act
+  channel, so host-authoritative herd movement still responds in party play without
+  a new snapshot field or Trystero action.
+- Guide copy now teaches both pressure tools: `5` torch herd drive and `6` rock
+  noise drive. Added deterministic `noise-drive` e2e coverage and raised the ship
+  gauntlet expectation from 12 to 13 checks.
+- Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
+  tests/e2e.ts` PASS 13/13 (`noise-drive` west/east impact flipped flee x sign).

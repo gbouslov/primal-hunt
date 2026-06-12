@@ -198,6 +198,22 @@ function bootGame(
       hud.toast('KYLIE ARC', 1800);
     }
   };
+  type NoiseThreat = { x: number; z: number; id: string; t: number; life: number; strength: number };
+  const noiseThreats: NoiseThreat[] = [];
+  let noiseSeq = 0;
+  const addNoiseDrive = (
+    point: { x: number; z: number }, strength = 0.82, life = 4.5, quiet = false,
+  ): void => {
+    noiseThreats.push({ x: point.x, z: point.z, id: `noise-${noiseSeq++}`, t: life, life, strength });
+    if (!quiet) {
+      hud.toast('ROCK CLATTER — HERD SPOOKED', 1500);
+      guide.notify('noiseDrive');
+    }
+  };
+  const wireHostNoise = (): void => {
+    if (sync.host) sync.host.onNoise = (x, z) => addNoiseDrive({ x, z }, 0.82, 4.5, true);
+  };
+  wireHostNoise();
   // Shared animal-hit application (blood + host damage / guest report). Used by both
   // onHit (legacy kinds) and onHitAny (new kinds) so the kill/attribution path is one.
   const applyAnimalHit = (
@@ -265,7 +281,11 @@ function bootGame(
       onSwitch: () => audio.play('uiClick'),
       onMeleeSwing: () => audio.play('meleeWhoosh'),
       onDust: () => {},
-      onDistract: () => {},
+      onDistract: (point) => {
+        audio.play('thunk', { x: point.x, z: point.z });
+        if (sync.guest && net) net.sendAct({ act: 'noise', x: point.x, z: point.z });
+        else addNoiseDrive(point);
+      },
     },
     {
       isAimKeyDown: () => input.down('KeyF'),
@@ -357,6 +377,11 @@ function bootGame(
 
   (window as unknown as Record<string, unknown>).__ph =
     { engine, terrain, player, grass, herd, fauna, weapons, net, session,
+      noiseDrive: {
+        add: (x: number, z: number): void => addNoiseDrive({ x, z }, 0.82, 4.5, true),
+        clear: (): void => { noiseThreats.length = 0; },
+        active: (): number => noiseThreats.length,
+      },
       daily: isDaily ? { date: roundDateStr, seed: activeSeed, practice: practiceRun } : null,
       // Verification signals: the applied per-species hunt feel + perk (species5).
       species: self.species, perk, huntProfile: buildHuntProfile(self.species),
@@ -394,6 +419,10 @@ function bootGame(
     player.invertY = settings.invertY;
     herd.setCamera(engine.camera.position); // distance-silhouette + footfall/VFX culling
     player.update(dt);
+    for (let i = noiseThreats.length - 1; i >= 0; i--) {
+      noiseThreats[i].t -= realDt;
+      if (noiseThreats[i].t <= 0) noiseThreats.splice(i, 1);
+    }
     // Host (or solo) simulates; guests interpolate host snapshots instead.
     if (!net || net.isHost) {
       threats.length = 0;
@@ -403,6 +432,10 @@ function bootGame(
         fear01: scariness(), // STEERABLE FEAR — drives the herd's flee lane (§2)
         stealth01: stanceStealth(), // DETECTION cut — crouch-creep closes to spear range
       });
+      for (const n of noiseThreats) {
+        const fade = THREE.MathUtils.clamp(n.t / n.life, 0, 1);
+        threats.push({ x: n.x, z: n.z, id: n.id, fear01: n.strength * fade, stealth01: 0 });
+      }
       for (const t of remoteThreats.values()) threats.push(t);
       herd.update(dt, time, threats);
       fauna.update(dt, time, threats, herd.state()); // a charging mammoth routs the pack
@@ -474,6 +507,7 @@ function bootGame(
       // We were elected: stamp last snapshot state into the herd, start simulating.
       sync.host = promoteToHost(net, herd, sync.guest, fauna, session); // inherits shared state
       sync.host.onEvent = onGameEvent;
+      wireHostNoise();
       sync.guest = null;
       wiring.isGuest = false;
     }

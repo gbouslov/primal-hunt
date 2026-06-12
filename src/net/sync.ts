@@ -34,6 +34,8 @@ export const damageFor = (zone: 'head' | 'body'): number => (zone === 'head' ? 2
 export class HostSync {
   /** Mirrored locally too, so the host HUD sees the same events guests do. */
   onEvent: ((e: GameEvent) => void) | null = null;
+  /** Guest rock/noise drive request; main.ts owns the actual temporary threat. */
+  onNoise: ((x: number, z: number, from: string) => void) | null = null;
   /** PvP hit claims (HitMsg.targetPlayerId set). The evolution wiring owns
    *  validation (alive / range / invuln / pvpDamage clamp) — HostSync only
    *  routes, because it has no player positions or EvolutionMode reference. */
@@ -149,6 +151,10 @@ export class HostSync {
   }
 
   private applyAct(act: ActMsg, from: string): void {
+    if (act.act === 'noise') {
+      if (Number.isFinite(act.x) && Number.isFinite(act.z)) this.onNoise?.(act.x, act.z, from);
+      return;
+    }
     const s = this.session;
     if (!s) return;
     if (act.act === 'feed') {

@@ -20,16 +20,17 @@ async function main(): Promise<number> {
     if (solo) {
       await testAnimals(solo); // 3
       await testGuideTorch(solo); // 4
-      await testSnowHares(solo); // 5
-      await testMovement(solo); // 6
-      await testThrow(solo); // 7
+      await testNoiseDrive(solo); // 5
+      await testSnowHares(solo); // 6
+      await testMovement(solo); // 7
+      await testThrow(solo); // 8
       await solo.close();
     } else {
-      for (const n of ['animals', 'guide-torch', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'guide-torch', 'noise-drive', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
-    await testEvolutionMode(browser); // 8 (cheap, before MP relay traffic)
-    await testMultiplayer(browser); // 9 — FLAKY-tolerant, 2 retries
-    await testEvolutionParty(browser); // 10 — FLAKY-tolerant (trystero relays)
+    await testEvolutionMode(browser); // 9 (cheap, before MP relay traffic)
+    await testMultiplayer(browser); // 10 — FLAKY-tolerant, 2 retries
+    await testEvolutionParty(browser); // 11 — FLAKY-tolerant (trystero relays)
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
@@ -139,6 +140,38 @@ async function testGuideTorch(page: Page): Promise<void> {
   record('guide-torch', ok ? 'PASS' : 'FAIL',
     ok ? 'guide teaches 1-9 weapons + Digit5 torch herd drive'
       : `open=${guide.open} text=${guide.text.slice(0, 120)}`);
+}
+
+async function testNoiseDrive(page: Page): Promise<void> {
+  const HC = { x: 136, z: -94 };
+  const driveVec = async (nx: number): Promise<{ x: number; n: number; active: number }> => {
+    await page.evaluate((d) => {
+      const ph = (window as any).__ph;
+      ph.noiseDrive.clear();
+      for (let i = 0; i < 7; i++) ph.herd.devPlace(i, d.c.x + (i % 3) - 1, d.c.z + Math.floor(i / 3) - 1);
+      ph.noiseDrive.add(d.nx, d.c.z);
+    }, { c: HC, nx });
+    for (let k = 0; k < 26; k++) {
+      await page.evaluate((c) => {
+        const ph = (window as any).__ph;
+        for (let i = 0; i < 7; i++) ph.herd.devPlace(i, c.x + (i % 3) - 1, c.z + Math.floor(i / 3) - 1);
+      }, HC);
+      await sleep(100);
+    }
+    return page.evaluate(() => {
+      const ph = (window as any).__ph;
+      const v = ph.herd.devFleeVector();
+      const l = Math.hypot(v.x, v.z) || 1;
+      return { x: v.x / l, n: v.n, active: ph.noiseDrive.active() };
+    });
+  };
+  const west = await driveVec(HC.x - 16);
+  const east = await driveVec(HC.x + 16);
+  await page.evaluate(() => (window as any).__ph.noiseDrive.clear());
+  const ok = west.x > 0.3 && east.x < -0.3 && west.n > 0 && east.n > 0;
+  record('noise-drive', ok ? 'PASS' : 'FAIL',
+    `rock-noise WEST→x=${west.x.toFixed(2)} n=${west.n} active=${west.active}; `
+    + `EAST→x=${east.x.toFixed(2)} n=${east.n} active=${east.active}`);
 }
 
 async function testSnowHares(page: Page): Promise<void> {
