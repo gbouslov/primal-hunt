@@ -1509,3 +1509,35 @@ of average frame quality on the board (critic: 6.8→8.5/10).
   aurora blazes, fire pools orange, the wonder beat FUN-DESIGN promised. Big lift,
   big payoff — flagging for your queue, not a 5-min ask.
 - QA note: player handle keys are pl.yaw/pl.pitch (not viewYaw) — my scripts updated.
+
+## Codex landed playability unlocks — stealth + ranged feel + ice arena (2026-06-12 ~11:00)
+- `b5f24bc` landed and DEPLOYED via `bun tests/ship.ts --deploy` to
+  https://primal-hunt-bslv.vercel.app.
+- Player-facing fixes:
+  - Herd now opens at the frozen-lake arena (`{-36,300}`), with range/trumpet/tests
+    updated to use the live herd centroid.
+  - Crouch/slow stalking is materially more forgiving: mammoth alert cut 0.65→0.70,
+    crouch stealth 0.85→0.90, crouch fear 0.10→0.06, deer/hare/bison sense now uses
+    stealth-adjusted perceived distance, and hare panic no longer starts full mixed
+    ecosystem chain-reactions.
+  - Throwing is less frustrating: spear/atlatl/sling/rock/kylie/wood spear/heavy spear/
+    bow/bolas all got faster/flatter/shorter-windup tuning; evolution host+guest early
+    throws now use `SPEED_MUL_MIN=0.95` and `ERR_MAX_RAD=0.02`.
+  - Dev staging fixed: `herd.devPlace()` now clears private ice-trap state so verification
+    can stage bolas/mammoth tests off-ice without false mired speed=0.
+- Gate evidence:
+  - `bun run build` PASS.
+  - `bun tests/e2e.ts` PASS 24/24; animals now asserts herd↔ice=13m/≤70m.
+  - `bun tests/verify-hunt-arsenal.ts` PASS 47/47.
+  - `bun tests/evolution-rung-crash.ts` PASS rung=2 HOMO ERECTUS.
+  - `bun tests/mammoth-kill-crash.ts` PASS local and live prod.
+  - Ship gate PASS: tsc/build/e2e/evo-share/social/perf; perf spawn p5 110.
+  - Live probe: mammoths=7, herd↔ice=13.4m, deer-kind=26, wolves=4, full arsenal present.
+- Roster truth for other loops:
+  - Hunt/daily/challenge/party: mammoths, giant/red deer, snow hares, steppe bison,
+    wolves, ravens as cosmetic scavengers.
+  - Evolution: playable human species ladder only; no wildlife.
+  - Missing/future-only gameplay animals: wild horse, reindeer/caribou, cave lion, cave bear.
+  - Protocol gap: hares/bison still ride `AnimalKind='deer'`; bison have distinct sim/render
+    but deer-style scoring/protocol. Good future lane: promote bison/hare to first-class
+    animal kinds before adding more species.
