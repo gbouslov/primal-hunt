@@ -72,6 +72,7 @@ async function main(): Promise<number> {
           buttons: [...document.querySelectorAll('.ph-evo-end .ph-evo-btn')]
             .map((b) => b.textContent?.trim() ?? ''),
           href: document.querySelector<HTMLAnchorElement>('.ph-evo-end a[href*="/api/share-evolution"]')?.href ?? '',
+          partyHref: document.querySelector<HTMLAnchorElement>('.ph-evo-end a[href*="party="]')?.href ?? '',
           awards: [...document.querySelectorAll('.ph-evo-award')]
             .map((n) => n.textContent?.trim() ?? ''),
           overflow: [...document.querySelectorAll('.ph-evo-end *')]
@@ -82,6 +83,7 @@ async function main(): Promise<number> {
         /GABE STANDS ALONE/.test(overlay.title)
         && overlay.buttons.includes('COPY EVOLUTION')
         && overlay.buttons.includes('CHALLENGE')
+        && overlay.buttons.includes('PARTY DUEL')
         && overlay.buttons.includes('EVOLVE AGAIN')
         && overlay.href.includes('/api/share-evolution')
         && overlay.href.includes('winner=Gabe')
@@ -92,11 +94,17 @@ async function main(): Promise<number> {
         && overlay.href.includes('rivalRung=4')
         && overlay.href.includes('rivalKills=5')
         && overlay.href.includes('beat=duel')
+        && overlay.partyHref.startsWith(URL_ROOT)
+        && overlay.partyHref.includes('mode=evolution')
+        && /[?&]party=[A-Z]{4}\b/.test(overlay.partyHref)
+        && overlay.partyHref.includes('challenge=')
+        && decodeURIComponent(new URL(overlay.partyHref).searchParams.get('challenge') ?? '').includes('winner=Gabe')
+        && decodeURIComponent(new URL(overlay.partyHref).searchParams.get('challenge') ?? '').includes('rival=Og')
         && overlay.awards.some((a) => /APEX PREDATORGABE · 9 KILLS/.test(a))
         && overlay.awards.some((a) => /CLOSEST RIVALOG · RUNG 4 · 5 KILLS/.test(a))
         && overlay.awards.some((a) => /MATCH BEATFINAL-FORM DUEL/.test(a))
         && overlay.overflow === 0,
-        `${overlay.title} buttons=${overlay.buttons.join('|')} awards=${overlay.awards.join('|')} href=${overlay.href} overflow=${overlay.overflow}`);
+        `${overlay.title} buttons=${overlay.buttons.join('|')} awards=${overlay.awards.join('|')} href=${overlay.href} party=${overlay.partyHref} overflow=${overlay.overflow}`);
     }
 
     const duelPath = 'share/evolution-duel.html?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=4&players=12&top=Gabe&topKills=9&rival=Og&rivalRung=4&rivalKills=5&beat=duel&date=2026-06-12';
@@ -133,6 +141,14 @@ async function main(): Promise<number> {
         text: document.querySelector<HTMLAnchorElement>('#play-link')?.textContent ?? '',
         href: document.querySelector<HTMLAnchorElement>('#play-link')?.href ?? '',
       },
+      party: {
+        text: document.querySelector<HTMLAnchorElement>('#party-link')?.textContent ?? '',
+        href: document.querySelector<HTMLAnchorElement>('#party-link')?.href ?? '',
+        code: new URL(document.querySelector<HTMLAnchorElement>('#party-link')?.href ?? location.href)
+          .searchParams.get('party') ?? '',
+        challenge: new URL(document.querySelector<HTMLAnchorElement>('#party-link')?.href ?? location.href)
+          .searchParams.get('challenge') ?? '',
+      },
       overflow: [...document.querySelectorAll('*')].filter((el) => el.scrollWidth > el.clientWidth + 1).length,
     }));
     check('static evolution share card renders mobile-safe',
@@ -147,6 +163,11 @@ async function main(): Promise<number> {
       && /^(PLAY EVOLUTION|ACCEPT DUEL)$/.test(card.play.text)
       && card.play.href.includes('/?mode=evolution')
       && card.play.href.includes('challenge=')
+      && card.party.text === 'PARTY DUEL'
+      && card.party.href.includes('/?mode=evolution')
+      && /^[A-Z]{4}$/.test(card.party.code)
+      && decodeURIComponent(card.party.challenge).includes('winner=Gabe')
+      && decodeURIComponent(card.party.challenge).includes('rival=Og')
       && !card.play.href.includes('/daily/')
       && card.overflow === 0,
       `${JSON.stringify(card)}`);

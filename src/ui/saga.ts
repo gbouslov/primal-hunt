@@ -35,7 +35,7 @@ const CSS = `
 .ph-saga-line{margin:18px 4px 6px;text-align:center;font-size:14px;font-style:italic;letter-spacing:.06em;line-height:1.6;color:${BONE}}
 .ph-saga-line em{color:#e0a35c;font-style:italic}
 .ph-saga-line .lbl{display:block;font-style:normal;font-size:9px;letter-spacing:.42em;color:#8d7c60;margin-bottom:6px}
-.ph-saga-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin:22px auto 2px}
+.ph-saga-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:9px;margin:22px auto 2px}
 .ph-saga-btn{display:block;width:100%;padding:11px 14px;background:linear-gradient(180deg,${OCHRE},${OCHRE_DK});border:1px solid rgba(232,223,200,.3);color:#fff4e2;font:inherit;font-size:12px;font-weight:700;letter-spacing:.2em;text-align:center;text-decoration:none;cursor:pointer;transition:filter .15s,transform .1s}
 .ph-saga-btn.is-secondary{background:rgba(20,16,12,.62);color:#e0a35c;border-color:rgba(184,116,47,.45)}
 .ph-saga-btn:hover{filter:brightness(1.12)}
@@ -129,7 +129,11 @@ const shareStyle = (s: SagaStats): string => {
   return '';
 };
 
-const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: URL; text: string } => {
+const PARTY_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+const randomPartyCode = (): string =>
+  Array.from({ length: 4 }, () => PARTY_CODE_ALPHABET[Math.floor(Math.random() * PARTY_CODE_ALPHABET.length)]).join('');
+
+const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: URL; party: URL | null; text: string } => {
   const s = r.saga;
   const date = new Date().toISOString().slice(0, 10);
   const style = shareStyle(s);
@@ -151,6 +155,11 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
   if (style) params.set('style', style);
   const recap = new URL(`/api/share-daily?${params}`, location.origin);
   const challenge = new URL(`/api/share-challenge?${params}`, location.origin);
+  const party = r.mode === 'daily' ? null : new URL('/', location.origin);
+  if (party) {
+    party.searchParams.set('mode', 'hunt');
+    party.searchParams.set('party', randomPartyCode());
+  }
   const line = sagaLine(s, r.feastTier.tier).html.replace(/<[^>]+>/g, '');
   const text = [
     `PRIMAL HUNT SAGA - ${r.feastTier.label}`,
@@ -161,7 +170,7 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
     practice ? 'Practice replay - first run counts' : '',
     recap.href,
   ].filter(Boolean).join('\n');
-  return { recap, challenge, text };
+  return { recap, challenge, party, text };
 };
 
 const copyText = async (text: string): Promise<void> => {
@@ -272,6 +281,12 @@ export class SagaCard {
     challenge.href = share.challenge.href;
     challenge.target = '_blank';
     challenge.rel = 'noopener';
+    const party = share.party ? el('a', 'ph-saga-btn is-secondary', 'PARTY HUNT') : null;
+    if (party && share.party) {
+      party.href = share.party.href;
+      party.target = '_blank';
+      party.rel = 'noopener';
+    }
     const btn = el('button', 'ph-saga-btn', 'PLAY AGAIN');
     const status = el('div', 'ph-saga-status');
     copy.onclick = async () => {
@@ -285,7 +300,8 @@ export class SagaCard {
       }
     };
     btn.onclick = onPlayAgain;
-    actions.append(copy, challenge, btn);
+    if (party) actions.append(copy, challenge, party, btn);
+    else actions.append(copy, challenge, btn);
     card.append(actions, status);
     return card;
   }

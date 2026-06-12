@@ -4,6 +4,7 @@ import type { Terrain } from '../world/terrain';
 import { encodeAnimal, type AnimalKind, type AnimalWire } from '../net/protocol';
 import { Deer, enterDeerFlee, stepDeer } from './deer';
 import { SnowHare } from './hare';
+import { SteppeBison, BISON_PROFILE, makeBisonSim, stepBison, enterBisonBolt, type BisonSim } from './bison';
 import { Wolf, stepWolfPack, makeMeatChunk, type CarcassInfo, type PackCtx, type WolfSim } from './wolf';
 import { Scavengers } from './scavengers';
 import {
@@ -35,8 +36,11 @@ export interface FaunaSphere {
 }
 
 interface DeerMember extends Critter {
-  deer: Deer | SnowHare; snare: THREE.Group; isHare?: boolean;
+  deer: Deer | SnowHare | SteppeBison; snare: THREE.Group; isHare?: boolean; isBison?: boolean;
   isStampede?: boolean; stampedeLane?: number;
+}
+interface BisonMember extends BisonSim {
+  deer: SteppeBison; snare: THREE.Group; isBison: true;
 }
 interface WolfMember extends WolfSim { wolf: Wolf; meatChunk: THREE.Mesh; snare: THREE.Group }
 
@@ -45,9 +49,11 @@ const DEER_SPAWN = { x: -160, z: 110 }; // within a short walk of camp (discover
 const HARE_SPAWNS = [
   { x: 24, z: -12 }, { x: 36, z: -26 }, { x: 50, z: -42 }, { x: 58, z: -14 }, { x: 72, z: -36 },
 ] as const;
+const BISON_SPAWN = { x: -235, z: 175 };
 const DEN = { x: 80, z: 380 };
 const DEER_MS = 9; // flee speed, m/s at speed01 = 1
 const HARE_MS = 7.4; // fast enough to be funny, slow enough to hit
+const BISON_MS = BISON_PROFILE.maxSpeed; // heavy panic grazer: slower than deer, much bulkier
 const WOLF_MS = 9.8; // slightly faster — zigzag is the deer's equalizer
 const STAMPEDE_COUNT = 7;
 const STAMPEDE_MS = 12.5;
@@ -103,6 +109,18 @@ export class Fauna {
       const snare = makeSnareVfx('hare');
       deer.group.add(snare);
       this.deerM.push({ ...makeCritter(x, z, yaw, 1, rng() * Math.PI * 2, 'GRAZE'), deer, snare, isHare: true });
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 8 + rng() * 24;
+      const x = BISON_SPAWN.x + Math.cos(a) * r;
+      const z = BISON_SPAWN.z + Math.sin(a) * r;
+      const yaw = rng() * Math.PI * 2;
+      const deer = new SteppeBison(seed + 340 + i);
+      this.place(deer.group, x, z, yaw, scene);
+      const snare = makeSnareVfx('deer');
+      deer.group.add(snare);
+      this.deerM.push({ ...makeBisonSim(x, z, yaw, rng() * Math.PI * 2), deer, snare, isBison: true });
     }
     // Rare red-deer crossing (GAME-DESIGN §3): preallocated so multiplayer guests
     // have matching animal ids; hidden until the host starts the once-per-run beat.
@@ -178,6 +196,7 @@ export class Fauna {
       }
       sense(m, deerThreats);
       if (m.isHare) stepHare(m, dt, time);
+      else if (m.isBison) stepBison(m as BisonMember, { cx, cz }, dt, time);
       else stepDeer(m, dt, time, cx, cz, () => {});
     }
     for (const m of this.deerM) { // panic contagion: a runner spooks calm neighbours
@@ -193,12 +212,14 @@ export class Fauna {
     for (const m of this.deerM) {
       if (m.isStampede) continue; // moved by stepStampede(), not herd separation
       if (m.mode === 'DEAD') continue;
-      separate(m, this.deerM, m.isHare ? 2.2 : 5, m.isHare ? 1.2 : 1.8);
+      separate(m, this.deerM, m.isHare ? 2.2 : m.isBison ? BISON_PROFILE.separationRadius : 5, m.isHare ? 1.2 : m.isBison ? 2.2 : 1.8);
       pushBounds(m);
       applySteer(m, dt);
-      moveCritter(m, m.deer.group, dt, this.terrain, m.isHare ? HARE_MS : DEER_MS, m.isHare ? 5 : 3);
+      moveCritter(m, m.deer.group, dt, this.terrain, m.isBison ? BISON_MS : m.isHare ? HARE_MS : DEER_MS, m.isHare ? 5 : m.isBison ? 2.4 : 3);
       this.updateSnare(m, time);
-      m.deer.update(dt, time, m.speed01, m.mode === 'ALERT' ? 1 : 0);
+      if (m.isBison) {
+        (m.deer as SteppeBison).update(dt, time, m.speed01, m.mode === 'WATCH' || m.mode === 'BOLT' ? 1 : 0, m.mode === 'GRAZE' ? 1 : 0);
+      } else m.deer.update(dt, time, m.speed01, m.mode === 'ALERT' ? 1 : 0);
     }
 
     this.stepWolves(dt, time, threats, herdState, cx, cz, alive);
@@ -334,7 +355,8 @@ export class Fauna {
       m.speed01 = 0;
       this.emit({ type: 'kill', id, kind: isDeer ? 'deer' : 'wolf', x: m.x, z: m.z,
         small: isDeer && this.deerM[id]?.isHare ? 'hare' : undefined });
-    } else if (isDeer) enterDeerFlee(m);
+    } else if (isDeer && this.deerM[id]?.isBison) enterBisonBolt(m as BisonMember);
+    else if (isDeer) enterDeerFlee(m);
     else {
       const n = this.routWoundedPack(id - WOLF_ID, fromDir);
       if (n > 0) this.emit({ type: 'wolfRouted', wolfId: id, x: m.x, z: m.z, n });
@@ -380,7 +402,8 @@ export class Fauna {
       const l = Math.hypot(fromDir.x, fromDir.z);
       if (l > 1e-4) { m.fleeX = fromDir.x / l; m.fleeZ = fromDir.z / l; }
     }
-    if (id < WOLF_ID) enterDeerFlee(m);
+    if (id < WOLF_ID && this.deerM[id]?.isBison) enterBisonBolt(m as BisonMember);
+    else if (id < WOLF_ID) enterDeerFlee(m);
     else { m.mode = 'FLEE'; m.modeT = 0; m.cd = Math.max(m.cd, dur); }
     return true;
   }
@@ -391,6 +414,10 @@ export class Fauna {
 
   isHare(id: number): boolean {
     return !!this.deerM[id]?.isHare;
+  }
+
+  isBison(id: number): boolean {
+    return !!this.deerM[id]?.isBison;
   }
 
   carcassPosition(id: number): THREE.Vector3 | null {
@@ -425,7 +452,8 @@ export class Fauna {
     const tp = THREE.MathUtils.clamp(-Math.atan2(rise, 2.8) * 0.6, -0.35, 0.35);
     m.pitch += (tp - m.pitch) * Math.min(1, dt * 4);
     g.rotation.set(m.pitch, yaw, 0);
-    if (isDeer) this.deerM[id].deer.update(dt, time, m.speed01, 0);
+    if (isDeer && this.deerM[id].isBison) (this.deerM[id].deer as SteppeBison).update(dt, time, m.speed01, 0, 0);
+    else if (isDeer) this.deerM[id].deer.update(dt, time, m.speed01, 0);
     else this.wolfM[id - WOLF_ID].wolf.update(dt, time, m.speed01, 0);
     this.updateSnare(m, time);
   }
@@ -456,6 +484,14 @@ export class Fauna {
         out.push({
           id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 0.32, cy: h + 0.52,
           cz: m.z + Math.cos(m.yaw) * 0.32, r: 0.18, zone: 'head',
+        });
+        continue;
+      }
+      if (m.isBison) {
+        out.push({ id: i, kind: 1, cx: m.x, cy: h + 1.12, cz: m.z, r: 1.05, zone: 'body' });
+        out.push({
+          id: i, kind: 1, cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 1.45,
+          cz: m.z + Math.cos(m.yaw) * 1.15, r: 0.55, zone: 'head',
         });
         continue;
       }
@@ -549,6 +585,16 @@ export class Fauna {
     return this.wolfM.map((m, i) => ({
       id: WOLF_ID + i, mode: m.mode, cd: m.cd, hp: m.hp, hasMeat: m.hasMeat, x: m.x, z: m.z,
     }));
+  }
+
+  devEcosystemState(): { bison: number; hares: number; deer: number; wolves: number; modes: string[] } {
+    return {
+      bison: this.deerM.filter((m) => m.isBison && m.mode !== 'DEAD').length,
+      hares: this.deerM.filter((m) => m.isHare && m.mode !== 'DEAD').length,
+      deer: this.deerM.filter((m) => !m.isHare && !m.isBison && !m.isStampede && m.mode !== 'DEAD').length,
+      wolves: this.wolfM.filter((m) => m.mode !== 'DEAD').length,
+      modes: this.deerM.filter((m) => m.isBison).map((m) => m.mode),
+    };
   }
 
   private updateSnare(m: DeerMember | WolfMember | Critter, time: number): void {

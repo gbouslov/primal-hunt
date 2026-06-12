@@ -103,6 +103,10 @@ const copyText = async (text: string): Promise<void> => {
   ta.remove();
 };
 
+const PARTY_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+const randomPartyCode = (): string =>
+  Array.from({ length: 4 }, () => PARTY_CODE_ALPHABET[Math.floor(Math.random() * PARTY_CODE_ALPHABET.length)]).join('');
+
 type EvoAwards = {
   top: Standing | undefined;
   rival: Standing | undefined;
@@ -310,6 +314,10 @@ export class EvoHUD {
     challenge.href = share.challenge.href;
     challenge.target = '_blank';
     challenge.rel = 'noopener';
+    const party = el('a', 'ph-evo-btn is-secondary', 'PARTY DUEL');
+    party.href = share.party.href;
+    party.target = '_blank';
+    party.rel = 'noopener';
     const btn = el('button', 'ph-evo-btn', 'EVOLVE AGAIN');
     const status = el('div', 'ph-evo-status');
     copy.onclick = async () => {
@@ -323,7 +331,7 @@ export class EvoHUD {
       }
     };
     btn.onclick = onRestart;
-    actions.append(copy, challenge, btn);
+    actions.append(copy, challenge, party, btn);
     p.append(actions, status);
     o.append(p);
     this.root.append(o);
@@ -331,7 +339,7 @@ export class EvoHUD {
 
   private shareUrls(
     winner: Standing | undefined, mine: Standing | undefined, standings: Standing[],
-  ): { challenge: URL; text: string } {
+  ): { challenge: URL; party: URL; text: string } {
     const champ = winner ?? standings[0];
     const me = mine ?? champ;
     const awards = awardsFor(champ, standings);
@@ -355,6 +363,10 @@ export class EvoHUD {
       date,
     });
     const challenge = new URL(`/api/share-evolution?${params}`, location.origin);
+    const party = new URL('/', location.origin);
+    party.searchParams.set('mode', 'evolution');
+    party.searchParams.set('party', randomPartyCode());
+    party.searchParams.set('challenge', params.toString());
     const text = [
       'PRIMAL HUNT EVOLUTION',
       `${champ?.name ?? 'Unknown'} stood alone: ${champ?.kills ?? 0} kills / rung ${champ?.rung ?? 1}`,
@@ -365,7 +377,7 @@ export class EvoHUD {
       'Climb from ape to archer. Get clubbed, go back to ape.',
       challenge.href,
     ].filter(Boolean).join('\n');
-    return { challenge, text };
+    return { challenge, party, text };
   }
 
   dispose(): void {

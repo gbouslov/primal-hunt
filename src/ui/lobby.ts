@@ -571,6 +571,11 @@ export class Lobby {
     const u = new URL('/', location.origin);
     u.searchParams.set('party', this.net?.code ?? '');
     u.searchParams.set('mode', this.gameMode);
+    if (this.gameMode === 'evolution' && this.evoChallenge) {
+      const current = new URLSearchParams(location.search);
+      const challenge = current.get('challenge');
+      if (challenge) u.searchParams.set('challenge', challenge);
+    }
     return u;
   }
 

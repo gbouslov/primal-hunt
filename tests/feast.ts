@@ -231,7 +231,13 @@ async function main(): Promise<number> {
       const labels = [...document.querySelectorAll('.ph-saga-btn')]
         .map((b) => b.textContent?.trim() ?? '');
       const href = document.querySelector<HTMLAnchorElement>('.ph-saga-btn[href*="challenge"]')?.href ?? '';
-      return { labels, href };
+      const partyHref = document.querySelector<HTMLAnchorElement>('.ph-saga-btn[href*="party="]')?.href ?? '';
+      const party = partyHref ? new URL(partyHref) : null;
+      return {
+        labels, href, partyHref,
+        partyCode: party?.searchParams.get('party') ?? '',
+        partyMode: party?.searchParams.get('mode') ?? '',
+      };
     });
     check('saga card exposes viral actions',
       shareActions.labels.includes('COPY SAGA')
@@ -241,6 +247,13 @@ async function main(): Promise<number> {
       && shareActions.href.includes('mammoths=3')
       && shareActions.href.includes('deaths=1'),
       `${shareActions.labels.join('|')} href=${shareActions.href}`);
+    check('saga card exposes direct party hunt invite',
+      shareActions.labels.includes('PARTY HUNT')
+      && shareActions.partyHref.startsWith(URL_ROOT)
+      && /^[A-Z]{4}$/.test(shareActions.partyCode)
+      && shareActions.partyMode === 'hunt'
+      && !shareActions.partyHref.includes('/api/share-'),
+      `${shareActions.labels.join('|')} party=${shareActions.partyHref}`);
     check('saga challenge URL preserves signature style',
       shareActions.href.includes('style=iceTrap')
       && shareActions.href.includes('hares=3')

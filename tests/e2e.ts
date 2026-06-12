@@ -119,12 +119,14 @@ async function testAnimals(page: Page): Promise<void> {
   const aliveM = herd.filter((a) => a.hp > 0);
   const deer = fauna.filter((a) => a.kind === 1 && a.hp > 0);
   const wolves = fauna.filter((a) => a.kind === 2 && a.hp > 0);
+  const ecosystem = await page.evaluate(() => (window as any).__ph.fauna.devEcosystemState?.());
   const cx = aliveM.reduce((s, a) => s + a.x, 0) / Math.max(1, aliveM.length);
   const cz = aliveM.reduce((s, a) => s + a.z, 0) / Math.max(1, aliveM.length);
   const campDist = dist2d({ x: cx, z: cz }, CAMP);
-  const ok = aliveM.length >= 6 && deer.length >= 8 && wolves.length >= 4 && campDist <= 400;
+  const ok = aliveM.length >= 6 && deer.length >= 13 && wolves.length >= 4
+    && ecosystem?.bison >= 5 && ecosystem?.hares >= 5 && campDist <= 400;
   record('animals', ok ? 'PASS' : 'FAIL',
-    `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥8 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+    `mammoths=${aliveM.length}/≥6 deer-kind=${deer.length}/≥13 bison=${ecosystem?.bison ?? 0}/≥5 hares=${ecosystem?.hares ?? 0}/≥5 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
 }
 
 async function testTribeMates(page: Page): Promise<void> {
@@ -451,9 +453,23 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
 // ---- 7b: one-click party URLs (lobby-only, no relay peers required) ----
 
 async function testOneClickPartyUrls(browser: Browser): Promise<void> {
+  const encodedDuel = encodeURIComponent(new URLSearchParams({
+    winner: 'Gabe',
+    kills: '9',
+    rung: '5',
+    rival: 'Zed',
+    rivalRung: '4',
+  }).toString());
   const cases = [
     { name: 'one-click-party-url', url: '?party=ABCD', mode: null },
+    { name: 'one-click-party-url-hunt', url: '?mode=hunt&party=ABCD', mode: 'hunt' },
     { name: 'one-click-join-url-evolution', url: '?mode=evolution&join=ABCD', mode: 'evolution' },
+    {
+      name: 'one-click-party-url-evolution-challenge',
+      url: `?mode=evolution&party=ABCD&challenge=${encodedDuel}`,
+      mode: 'evolution',
+      challenge: true,
+    },
   ];
 
   for (const c of cases) {
@@ -481,6 +497,8 @@ async function testOneClickPartyUrls(browser: Browser): Promise<void> {
           })
           .map((s) => s.trim())
           .filter(Boolean);
+        const invite = strings.find((s) => /[?&]party=ABCD\b/.test(s) || /\bparty=ABCD\b/.test(s)) ?? '';
+        const url = invite && /^https?:\/\//.test(invite) ? new URL(invite) : null;
         return {
           code: [...document.querySelectorAll('.ph-code-letter')].map((e) => e.textContent ?? '').join(''),
           titleActions: [...document.querySelectorAll('button')]
@@ -488,7 +506,9 @@ async function testOneClickPartyUrls(browser: Browser): Promise<void> {
             .map((b) => b.textContent?.trim() ?? '')
             .filter((text) => /^(HUNT ALONE|CREATE PARTY|JOIN PARTY)$/.test(text)),
           startText: document.querySelector('.ph-start')?.textContent?.trim() ?? '',
-          invite: strings.find((s) => /[?&]party=ABCD\b/.test(s) || /\bparty=ABCD\b/.test(s)) ?? '',
+          invite,
+          inviteMode: url?.searchParams.get('mode') ?? '',
+          inviteChallenge: url?.searchParams.get('challenge') ?? '',
           allInviteText: strings.join(' | '),
         };
       });
@@ -496,11 +516,15 @@ async function testOneClickPartyUrls(browser: Browser): Promise<void> {
       const ok = probe.code === 'ABCD'
         && probe.titleActions.length === 0
         && /\bparty=ABCD\b/.test(probe.invite)
-        && (!c.mode || /\bmode=evolution\b/.test(probe.invite))
+        && (!c.mode || probe.inviteMode === c.mode)
+        && (c.mode !== 'hunt' || probe.startText === 'BEGIN HUNT')
+        && (c.mode !== 'evolution' || probe.startText === 'BEGIN EVOLUTION')
+        && (!('challenge' in c) || decodeURIComponent(probe.inviteChallenge).includes('winner=Gabe'))
         && errorsClean.length === 0;
       record(c.name, ok ? 'PASS' : 'FAIL',
         `code=${probe.code || 'missing'} titleActions=[${probe.titleActions.join(',')}] start="${probe.startText}" `
-        + `invite=${probe.invite || 'missing'}${c.mode ? ' mode=evolution-required' : ''}`
+        + `invite=${probe.invite || 'missing'}${c.mode ? ` mode=${c.mode}-required` : ''}`
+        + `${'challenge' in c ? ` challenge=${probe.inviteChallenge || 'missing'}` : ''}`
         + `${errorsClean.length ? ` errors=${errorsClean.slice(0, 2).join(' | ')}` : ''}`
         + `${!probe.invite && probe.allInviteText ? ` visible=${probe.allInviteText.slice(0, 160)}` : ''}`);
     } catch (e) {
