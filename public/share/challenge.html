@@ -109,6 +109,7 @@
     const best = intParam('best', 0);
     const ice = intParam('ice', 0);
     const bolas = intParam('bolas', 0);
+    const kylie = intParam('kylie', 0);
     const stampedes = intParam('stampedes', 0);
     const wolves = intParam('wolves', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
@@ -153,6 +154,7 @@
     shareUrl.searchParams.set('best', String(best));
     shareUrl.searchParams.set('ice', String(ice));
     shareUrl.searchParams.set('bolas', String(bolas));
+    shareUrl.searchParams.set('kylie', String(kylie));
     shareUrl.searchParams.set('stampedes', String(stampedes));
     shareUrl.searchParams.set('wolves', String(wolves));
     shareUrl.searchParams.set('date', date);

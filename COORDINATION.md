@@ -757,3 +757,15 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
   tests/feast.ts` PASS 15/15; `bun tests/daily.ts` PASS 3/3; `bun tests/e2e.ts`
   PASS 15/15 under `/tmp/ph-bench.lock`.
+
+## C-LANDED Kylie arc saga/share beat (Codex, 2026-06-12)
+- The in-game `KYLIE ARC` celebration now persists into `SagaStats.kylieArcs`
+  when a throwing-stick hit lands from 15m+, so the skill shot is not lost at
+  sundown.
+- SagaCard now shows `KYLIE ARCS`, emits `kylie=...`, and can choose
+  `style=kylieKill`; static daily/challenge cards preserve the param and render
+  the curved-kill copy already present in the share templates.
+- Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/feast.ts` PASS 16/16; `bun tests/daily.ts` PASS 3/3; focused mobile
+  static probe rendered `CURVED KILL`/`KYLIE` with 0 overflow and preserved
+  `kylie=1`; `bun tests/e2e.ts` PASS 15/15 under `/tmp/ph-bench.lock`.

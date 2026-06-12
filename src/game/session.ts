@@ -92,6 +92,7 @@ export type SagaStats = {
   longestChaseS: number; // longest continuous sprint, seconds
   iceTraps: number; // mammoth kills while mired on lake ice
   bolasSnared: number; // live animals snared by bolas
+  kylieArcs: number; // memorable throwing-stick arcs landed at range
   stampedes: number; // red-deer crossings witnessed
   wolfSteals: number; // times wolves tore meat from an undefended carcass
   feast: number; // final feast-meter value
@@ -169,7 +170,7 @@ export class HuntSession {
   private readonly saga: SagaStats = {
     mammoths: 0, deer: 0, wolves: 0, throws: 0, hits: 0,
     deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0,
-    iceTraps: 0, bolasSnared: 0, stampedes: 0, wolfSteals: 0, feast: 0,
+    iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, feast: 0,
   };
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
     { update: [], death: [], respawn: [], roundEnd: [], feastTier: [], harvest: [], fed: [] };
@@ -243,6 +244,8 @@ export class HuntSession {
   noteIceTrap(): void { if (!this.ended) this.saga.iceTraps++; }
   /** Record a bolas snare, even if the follow-up kill has not happened yet. */
   noteBolas(): void { if (!this.ended) this.saga.bolasSnared++; }
+  /** Record a memorable kylie/throwing-stick arc at range. */
+  noteKylie(): void { if (!this.ended) this.saga.kylieArcs++; }
   /** Record a red-deer stampede crossing witnessed during the hunt. */
   noteStampede(): void { if (!this.ended) this.saga.stampedes++; }
   /** Record wolves stealing from a carcass — a funny failure beat for the saga. */

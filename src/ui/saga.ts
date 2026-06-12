@@ -87,6 +87,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   const best = Math.round(s.bestThrowM);
   const ice = s.iceTraps ?? 0;
   const bolas = s.bolasSnared ?? 0;
+  const kylie = s.kylieArcs ?? 0;
   const stampedes = s.stampedes ?? 0;
   const wolfSteals = s.wolfSteals ?? 0;
   // Priority: the rarest/funniest beat first.
@@ -95,6 +96,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   if (bolas > 0 && s.mammoths > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the bolas snare, the panic, and <em>the spear that followed</em>' };
   if (bolas > 0) return { lbl: 'THE ELDERS LAUGH', html: `<em>${bolas} bolas snare${bolas === 1 ? '' : 's'}</em> turned the chase sideways` };
   if (wolfSteals > 0) return { lbl: 'THE ELDERS LAUGH', html: `the wolves who stole <em>${wolfSteals} piece${wolfSteals === 1 ? '' : 's'} from the feast</em>` };
+  if (kylie > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the throwing stick that <em>bent around fate</em>' };
   if (tier >= 4) return { lbl: 'THE TRIBE REMEMBERS', html: 'the night the fire <em>roared to the stars</em>' };
   if (s.mammoths >= 2) return { lbl: 'THE TRIBE REMEMBERS', html: `the day <em>${s.mammoths} mammoths</em> fell to the spear` };
   if (best >= 30) return { lbl: 'THE TRIBE REMEMBERS', html: `the throw that flew <em>${best} paces</em> and struck true` };
@@ -110,6 +112,7 @@ const shareStyle = (s: SagaStats): string => {
   if ((s.stampedes ?? 0) > 0) return 'stampede';
   if ((s.bolasSnared ?? 0) > 0) return 'bolas';
   if ((s.wolfSteals ?? 0) > 0) return 'wolfSteal';
+  if ((s.kylieArcs ?? 0) > 0) return 'kylieKill';
   if (s.mammoths >= 2) return 'multiKill';
   if (s.bestThrowM >= 25) return 'longThrow';
   return '';
@@ -126,6 +129,7 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
     best: String(Math.round(s.bestThrowM)),
     ice: String(s.iceTraps ?? 0),
     bolas: String(s.bolasSnared ?? 0),
+    kylie: String(s.kylieArcs ?? 0),
     stampedes: String(s.stampedes ?? 0),
     wolves: String(s.wolfSteals ?? 0),
     date,
@@ -215,6 +219,7 @@ export class SagaCard {
       ['ICE DRIVES', String(s.iceTraps ?? 0)],
       ['STAMPEDE', String(s.stampedes ?? 0)],
       ['BOLAS SNARES', String(s.bolasSnared ?? 0)],
+      ['KYLIE ARCS', String(s.kylieArcs ?? 0)],
       ['WOLF THEFTS', String(s.wolfSteals ?? 0)],
       ['SPEARS LOST', String(s.spearsLost)],
       ['LONGEST CHASE', s.longestChaseS > 0 ? `${Math.round(s.longestChaseS)} S` : '—'],

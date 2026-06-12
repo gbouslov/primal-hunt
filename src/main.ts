@@ -195,6 +195,7 @@ function bootGame(
       hud.toast(`${rounded}M THROW`, 1800);
     } else if (!kylieCelebrated && kind === 'stick' && distM >= 15) {
       kylieCelebrated = true;
+      session.noteKylie();
       hud.addKill(`KYLIE ARC — ${rounded}M`);
       hud.toast('KYLIE ARC', 1800);
     }
