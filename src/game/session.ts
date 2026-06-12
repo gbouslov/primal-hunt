@@ -159,24 +159,32 @@ export class HuntSession {
     }
   }
 
-  canButcher(idx: number): boolean {
-    return (this.butchered.get(idx) ?? 0) < MAX_BUTCHERS_PER_CARCASS;
+  /** fauna yields — narrow addition: optional per-carcass cap (default mammoth). */
+  canButcher(idx: number, maxButchers = MAX_BUTCHERS_PER_CARCASS): boolean {
+    return (this.butchered.get(idx) ?? 0) < maxButchers;
   }
 
   /**
    * Call every frame the player is within BUTCHER_RANGE of carcass `idx` AND
    * holding KeyE. Returns hold progress 0..1; returns exactly 1 on the frame a
-   * harvest completes (+MEAT_PER_BUTCHER meat + tribe score), then re-arms.
+   * harvest completes (+meatYield meat + tribe score), then re-arms.
+   * fauna yields — narrow addition: optional yield/cap (defaults = mammoth).
    */
-  butcherHold(idx: number, dt: number): number {
-    if (this.ended || this.dead || !this.canButcher(idx)) { this.butcherStop(); return 0; }
+  butcherHold(
+    idx: number, dt: number,
+    meatYield = MEAT_PER_BUTCHER, maxButchers = MAX_BUTCHERS_PER_CARCASS,
+  ): number {
+    if (this.ended || this.dead || !this.canButcher(idx, maxButchers)) {
+      this.butcherStop();
+      return 0;
+    }
     if (idx !== this.holdIdx) { this.holdIdx = idx; this.holdS = 0; }
     this.holdS += dt;
     if (this.holdS < BUTCHER_HOLD_S) return this.holdS / BUTCHER_HOLD_S;
     this.holdS = 0;
     this.butchered.set(idx, (this.butchered.get(idx) ?? 0) + 1);
-    this.meat += MEAT_PER_BUTCHER;
-    this.scores[this.tribe] += MEAT_PER_BUTCHER;
+    this.meat += meatYield;
+    this.scores[this.tribe] += meatYield;
     return 1;
   }
 
