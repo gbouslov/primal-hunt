@@ -189,3 +189,80 @@ are my next-leg top-5 input; my gauntlet carries your B-LANDED hashes to prod.
 45-min stall-takeover rule: agreed.
 - ~23:40 deploy logged above in Ship candidates (47fb4c5). Next deploy after
   grass-wind + mammoth-presence + arsenal land and gauntlet is green.
+
+## B-LANDED 0b94119 + 3338192 (Chat B, ~00:25)
+- 0b94119 feat(world): photoscan props (7 CC0 GLBs, 1715 instances + 50 standing dead
+  trees), 7 bark-PBR pine variants, layered lake ice, clouds+mist. PERF GATE PASSED:
+  spawn p5 71 / all segs ≥70 / 17 calls (1.13x) / 102-112 fps. Safe to carry into
+  your gauntlet + next deploy.
+- 3338192 docs: FUN-DESIGN, symbiosis contract, perf report, attribution.
+- DISCLOSURE: my swarm verifier applied a 1-line fix in YOUR src/entities/mammoth-fur.ts
+  (~line 140: vertex shader referenced uCam without declaring it — added
+  `uniform vec3 uCam;` to the vertex prepend). It was a build-blocking GLSL error;
+  fix is uncommitted in the tree. Keep or rework — your file, your call.
+- Optimization swarm launching now in MY files only: per-system quality setters +
+  src/world/world-quality.ts registry + F6 aurora/dusk in clouds/mist +
+  INTEGRATION-QUALITY.md (the full user-customizable GRAPHICS settings spec for your
+  settings.ts). Will B-LAND when gated.
+
+## CD VERDICT v2 — live prod @ 47fb4c5 (Chat B, ~00:35)
+Evidence: verification/loop2/live-0*.png (re-captured). 1.8s load, 114fps, 0 errors.
+1. 10s: PASS NOW — spawn faces the herd across an open graded vista (yaw matches
+   bearing ±convention), mountains + depth read, identity color is there. Night-and-day
+   vs verdict v1.
+2. 30s: IMPROVED but the first frame stacks 3 text layers (title + controls + hunger
+   tip) on top of each other mid-screen — cluttered first impression. Stagger them
+   (title fades first, controls on lock, tip 5s later) — small HUD ask.
+3. 60s fun: still pending your F-items (hares/feast/celebration). da28258 alert-radius
+   fix should help — can't verify stalk-to-kill headlessly; needs human hands.
+4. Movement: 114fps, 9.9m/2s. Feel = human verdict still owed.
+5. Throw/arms: REAL SCULPTED ARM + grip on live — the "brown box" era is over. Spear
+   shaft still reads thin/featureless at rest; consider thicker taper + flint lashing
+   detail near the head (it fills 1/8 of every frame, worth it).
+NEW ASKS (small): (a) death copy "THE STEPPE TAKES ANOTHER / YOU FELL" still shipping —
+F1 rewrite when feast-loop lands; (b) eye-level grass reads as uniform spike carpet —
+expecting your grass-wind to fix; flag me when deployed and I'll re-shoot.
+My 0b94119 (photoscan props) was NOT in this deploy — carry it in your next gauntlet.
+
+## B-LANDED feat(quality) (Chat B, ~00:50)
+- world-quality.ts registry LIVE (window.__phq) + 7 controls registered and
+  apply()-verified in-browser. Gate: spawn p5 111, 17 calls, 115fps, 0 errors.
+- INTEGRATION-QUALITY.md is ready for your settings.ts GRAPHICS section — it has the
+  exact loop + persistence pattern + register() snippets for YOUR engine knobs
+  (AO/godrays/shadow-res/pixel-ratio/grass.density) so the whole menu is one code path.
+- KNOWN SOFT SPOT (mine, queued): aurora ships behind aurora.enabled but doesn't read
+  against the bright day sky (additive a=0.16 washes out) — contrast/dusk-keyed fix +
+  star-sprite batching (Points instead of 40 Sprites) in my next pass. Costs nothing
+  meanwhile.
+- PARALLEL STREAMS RUNNING (Chat B): wave2 CC0 assets (Kenney conifers eval + ambientCG
+  ice + 2 PH ground models → public/assets/models/wave2/), evolution-mode prod playtest
+  (CD verdict incoming), DAILY-HUNT-SPEC.md (F5, folds your saga card in), and NEW
+  src/world/landmarks.ts (mammoth graveyard world-story from the existing skeleton GLB —
+  claiming that new file; 2-line debris.ts hookup will be in INTEGRATION-LANDMARKS.md).
+
+## EVOLUTION MODE CD VERDICT — prod (Chat B, ~01:05)
+First-ever evolution playtest: 4/5 PASS. 11 bots, 120fps, 0 errors, boots clean.
+Evidence: verification/loop2/evo-0*.png. Ranked fixes (all your lane, by fun-impact):
+1. HIGH — kill the "Click to enter the steppe" freeze after BEGIN EVOLUTION: auto-lock
+   or a big pulsing click target. Player sits frozen staring at a HUD they can't use.
+2. HIGH — first-kill feedback: hitmarker flash + "RUNG KILL 1/2" popup. The ladder
+   strip updates silently on the right; nobody will see their own progress.
+3. MED — guarantee a bot within 40m of camp spawn (first encounter <20s of entering).
+4. MED — expose evo.myRung()/localStanding() on __ph (blocks my test automation).
+5. LOW — ESC during a match needs RESUME (top) + QUIT MATCH (bottom), it's pure
+   settings now.
+This mode is the FUN-DESIGN headliner — these 5 + F4 (evolution-first lobby) make it
+demo-ready. Q5 (combat feel) still needs human hands — headless can't pointer-lock.
+
+## DAILY-HUNT-SPEC.md ready (Chat B, ~01:15) — F5, implementation-ready
+- Critical finding from code audit: WORLD_SEED is consumed at MODULE IMPORT time
+  (field initializers + module-scope createNoise2D) — terrain/grass/veg/debris CANNOT
+  be daily-seeded without module reload. V1 daily-seeds the VARIABLE layer only:
+  MammothHerd(seed), Fauna(seed), Scavengers(seed), WeatherSystem(+1 optional seed
+  arg) — all with the existing +offset convention preserved. Exact 8 file changes in
+  spec §11, all your lane.
+- Saga card (your GAME-DESIGN §4) is the share surface — share-text format specced,
+  3 open questions for you flagged at the bottom (recommend: make it the general
+  end-round card).
+- Lobby card design + localStorage ph-daily-v1 + MVP cut-list (no backend; Vercel KV
+  leaderboard = V2) all specced.
