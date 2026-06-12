@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mulberry32 } from '../core/rng';
 import { bakeTint, loft, makeTube, updateTube, type Station } from './mammoth-geo';
 import { addEyeCatch, addRuff, makeCoat, slimLeg, type Critter, type FaunaThreat } from './quadruped';
 
@@ -155,20 +156,57 @@ export class Wolf {
   }
 }
 
+let meatGeo: THREE.BufferGeometry | null = null;
+let meatMat: THREE.MeshStandardMaterial | null = null;
+
+/** Bloody meat chunk gripped in a scavenger's jaws (cheap shared geo/mat). Caller
+ *  positions it at jaw height on the wolf group and toggles .visible on hasMeat. */
+export function makeMeatChunk(): THREE.Mesh {
+  if (!meatGeo) {
+    const g = new THREE.IcosahedronGeometry(0.11, 1); // lumpy, irregular
+    const p = g.attributes.position as THREE.BufferAttribute;
+    const rng = mulberry32(7711);
+    for (let i = 0; i < p.count; i++) {
+      const s = 0.7 + rng() * 0.6;
+      p.setXYZ(i, p.getX(i) * s, p.getY(i) * 0.7 * s, p.getZ(i) * 1.35 * s); // stretched gobbet
+    }
+    g.computeVertexNormals();
+    meatGeo = g;
+    meatMat = new THREE.MeshStandardMaterial({
+      color: 0x7a1f1c, roughness: 0.55, metalness: 0,
+      emissive: 0x3a0806, emissiveIntensity: 0.25, // wet sheen reads at dusk
+    });
+  }
+  const m = new THREE.Mesh(meatGeo, meatMat!);
+  m.castShadow = true;
+  m.visible = false;
+  return m;
+}
+
 export interface WolfSim extends Critter {
   flank: number; // signed flank-arc preference, fixed per wolf
   lungeCd: number;
   creep01: number;
+  hasMeat: boolean; // carrying a stolen chunk back to the den
 }
 export interface DeerInfo { x: number; z: number; hp: number; alive: boolean }
+/** A butcherable carcass the pack will try to scavenge (player's or wolf's own kill). */
+export interface CarcassInfo {
+  id: string; // session/orchestrator butcher key, echoed back on the steal event
+  x: number; z: number;
+  defended: boolean; // a player is close and facing it — wolves hesitate
+}
 export interface PackCtx {
   wolves: WolfSim[];
   home: { x: number; z: number }; // roam-loop center (den, drifting when hungry)
   deer: DeerInfo[];
   players: FaunaThreat[];
   charge: { x: number; z: number } | null; // nearest charging mammoth, if any
+  carcass: CarcassInfo | null; // nearest scavengeable carcass, if any
   onBiteDeer(wolfIdx: number, deerIdx: number): void;
   onBitePlayer(wolfIdx: number, target: FaunaThreat): void;
+  /** A wolf reached an undefended carcass and tore a chunk free. */
+  onStealMeat(wolfIdx: number, carcass: CarcassInfo): void;
 }
 
 /**
@@ -201,6 +239,13 @@ export function stepWolfPack(ctx: PackCtx, dt: number, time: number): void {
   if (pld > 60) pl = null;
   const courage = dead >= 2 ? 0 : aliveN / ws.length + (pl?.hp !== undefined && pl.hp < 40 ? 0.25 : 0);
 
+  // Scavenge pull: a carcass within ~120 m draws the pack off other intents
+  // (the famous wolves-steal-your-kill beat). A DEFENDED carcass (player close +
+  // facing) makes them hesitate — converge but never close inside the bristle ring.
+  const carc = ctx.carcass;
+  const carcD = carc ? Math.hypot(carc.x - cx, carc.z - cz) : Infinity;
+  const wantSteal = !!carc && carcD < 120 && dead < 2;
+
   for (let i = 0; i < ws.length; i++) {
     const w = ws[i];
     if (w.mode === 'DEAD') continue;
@@ -225,6 +270,41 @@ export function stepWolfPack(ctx: PackCtx, dt: number, time: number): void {
         w.fleeZ = (w.z - pl.z) / Math.max(dp, 1e-3);
       }
     }
+    // Carrying a stolen chunk: bolt for the den, drop it there, then ROAM.
+    if (w.hasMeat && w.mode !== 'FLEE') {
+      w.mode = 'CARRY';
+      const dh = Math.hypot(ctx.home.x - w.x, ctx.home.z - w.z);
+      w.dirX = ctx.home.x - w.x; w.dirZ = ctx.home.z - w.z;
+      w.target01 = 0.85; w.turn = 3;
+      if (dh < 8) { w.hasMeat = false; w.mode = 'ROAM'; }
+      w.creep01 += (0 - w.creep01) * Math.min(1, dt * 4);
+      continue;
+    }
+    // Steal-the-kill: converge on the carcass, ring it, then dart in for a chunk.
+    // A defended carcass holds them at the bristle radius (hesitate + retreat-circle).
+    if (wantSteal && carc && w.mode !== 'FLEE') {
+      const dcx = carc.x - w.x, dcz = carc.z - w.z;
+      const dc = Math.hypot(dcx, dcz);
+      const ring = carc.defended ? 11 : 2.0; // hold off when guarded; bite when not
+      if (dc > ring + 1.2) { // CONVERGE — lope straight in, slight flank for a ring
+        w.mode = 'STEAL';
+        const a = Math.atan2(dcx, dcz) + w.flank * 0.25;
+        w.dirX = Math.sin(a); w.dirZ = Math.cos(a);
+        w.target01 = carc.defended ? 0.55 : 0.8; w.turn = 3; creep = carc.defended ? 0.5 : 0;
+      } else if (carc.defended) { // CIRCLE the guarded kill, hackles up, looking for a gap
+        w.mode = 'STEAL';
+        const ux = -dcx / Math.max(dc, 1e-3), uz = -dcz / Math.max(dc, 1e-3);
+        w.dirX = -uz * Math.sign(w.flank) + ux * (11 - dc) * 0.2;
+        w.dirZ = ux * Math.sign(w.flank) + uz * (11 - dc) * 0.2;
+        w.target01 = 0.4; w.turn = 3; creep = 0.5;
+      } else { // DART IN — reached an undefended carcass: tear a chunk and bolt
+        ctx.onStealMeat(i, carc);
+        w.hasMeat = true; w.mode = 'CARRY';
+      }
+      w.creep01 += (creep - w.creep01) * Math.min(1, dt * 4);
+      continue;
+    }
+    if (w.mode === 'STEAL') w.mode = 'ROAM'; // carcass gone / defended off — release
     if (w.mode === 'FLEE') {
       w.dirX = w.fleeX; w.dirZ = w.fleeZ; w.target01 = 1;
       if (w.cd <= 0) w.mode = 'ROAM';

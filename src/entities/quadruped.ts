@@ -3,8 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/rng';
 import { WORLD_SIZE, type Terrain } from '../world/terrain';
 
-/** Threat fed by the orchestrator. yaw/hp (player view dir + health) refine wolf lunges/courage. */
-export interface FaunaThreat { x: number; z: number; id: string; yaw?: number; hp?: number }
+/** Threat fed by the orchestrator. yaw/hp (player view dir + health) refine wolf
+ *  lunges/courage. fear01 (0..1 scariness) steers the mammoth herd's flee lane
+ *  (GAME-DESIGN §2 STEERABLE FEAR); fauna ignores it — absent = legacy behaviour. */
+export interface FaunaThreat { x: number; z: number; id: string; yaw?: number; hp?: number; fear01?: number }
 
 const HALF = WORLD_SIZE / 2;
 const BOUND = HALF - 70;

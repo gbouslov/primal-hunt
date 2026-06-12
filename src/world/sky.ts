@@ -37,6 +37,7 @@ export class SkySystem {
   private scene: THREE.Scene;
   private renderer?: THREE.WebGLRenderer;
   private envRT: THREE.WebGLRenderTarget | null = null;
+  private aurora: Aurora | null = null;
 
   constructor(scene: THREE.Scene, renderer?: THREE.WebGLRenderer) {
     this.scene = scene;
@@ -138,5 +139,135 @@ export class SkySystem {
     this.sun.target.position.copy(focus);
     this.rim.position.copy(focus).addScaledVector(this.rimDir, 300);
     this.rim.target.position.copy(focus);
+    this.aurora?.follow(focus);
+  }
+
+  /**
+   * Light up a rare aurora curtain over the horizon opposite the sun. The
+   * always-day sun would drown a full-sky aurora, so it's a RARE EVENT: pass a
+   * round seed and it self-decides (~AURORA_CHANCE of rounds), or force=true to
+   * show it unconditionally (debug / scripted moment). Quality 'low' skips it.
+   * Additive-blended + low intensity so it brightens the dim horizon band without
+   * fighting the snow exposure. Idempotent; call once after the renderer is set.
+   */
+  enableAurora(roundSeed = Math.random() * 1e9, opts: { force?: boolean; quality?: 'high' | 'low' } = {}): boolean {
+    if (this.aurora || opts.quality === 'low') return false;
+    const roll = mulberry32Once(roundSeed);
+    if (!opts.force && roll > AURORA_CHANCE) return false;
+    // Place the band opposite the sun azimuth so it reads against the cool sky, not the glare.
+    this.aurora = new Aurora(SUN_AZIMUTH_DEG + 180);
+    this.scene.add(this.aurora.group);
+    return true;
+  }
+
+  /** Advance the curtain shimmer. Cheap no-op until enableAurora() succeeds. */
+  updateAurora(time: number): void {
+    this.aurora?.update(time);
+  }
+
+  get auroraActive(): boolean { return !!this.aurora; }
+}
+
+// ---- aurora -----------------------------------------------------------------
+
+const AURORA_CHANCE = 0.05; // ~5% of rounds get the night-lights moment
+const AURORA_RADIUS = 1500; // band sits just inside the sky dome (scale 3800)
+const AURORA_BASE_Y = 360; // bottom of the curtains, well above the horizon line
+const AURORA_HEIGHT = 520; // vertical extent of the streaming curtains
+
+/** One-shot hash → [0,1) for the rare-event roll (no stateful RNG needed). */
+function mulberry32Once(seed: number): number {
+  let a = (seed | 0) >>> 0;
+  a += 0x6d2b79f5;
+  let t = a;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+/**
+ * Flowing vertical aurora curtains on a curved band. A single additive-blended
+ * arc mesh whose fragment shader layers scrolling fbm-ish noise into vertical
+ * streaks, teal-green core with a magenta lower edge. No lights, no shadow cost —
+ * pure emissive geometry that the bloom pass picks up softly.
+ */
+class Aurora {
+  readonly group = new THREE.Group();
+  private mat: THREE.ShaderMaterial;
+
+  constructor(azimuthDeg: number) {
+    // A ~120°-wide cylindrical band section, facing inward.
+    const geo = new THREE.CylinderGeometry(
+      AURORA_RADIUS, AURORA_RADIUS, AURORA_HEIGHT, 64, 24, true,
+      0, Math.PI * 1.15,
+    );
+    this.mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.BackSide,
+      toneMapped: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uTeal: { value: new THREE.Color(0x3affc4) },
+        uMagenta: { value: new THREE.Color(0xc850ff) },
+        uIntensity: { value: 0.58 }, // low — reads at the horizon, never blows out snow
+      },
+      vertexShader: /* glsl */`
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        varying vec2 vUv;
+        uniform float uTime;
+        uniform vec3 uTeal;
+        uniform vec3 uMagenta;
+        uniform float uIntensity;
+        // cheap value-noise + fbm for the flowing curtain folds
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3,289.1)))*43758.5); }
+        float noise(vec2 p){
+          vec2 i=floor(p), f=fract(p);
+          float a=hash(i), b=hash(i+vec2(1,0)), c=hash(i+vec2(0,1)), d=hash(i+vec2(1,1));
+          vec2 u=f*f*(3.0-2.0*f);
+          return mix(mix(a,b,u.x), mix(c,d,u.x), u.y);
+        }
+        float fbm(vec2 p){
+          float v=0.0, a=0.5;
+          for(int i=0;i<4;i++){ v+=a*noise(p); p*=2.0; a*=0.5; }
+          return v;
+        }
+        void main(){
+          float t = uTime * 0.04;
+          // vertical streaks that drift sideways + slowly morph (the curtain ripple)
+          float streak = fbm(vec2(vUv.x*9.0 + t, vUv.y*1.6 - t*0.5));
+          float curtain = smoothstep(0.35, 0.85, streak);
+          // brightest mid-height, fading top + bottom into the sky
+          float vfade = smoothstep(0.0,0.25,vUv.y) * (1.0 - smoothstep(0.6,1.0,vUv.y));
+          float a = curtain * vfade * uIntensity;
+          // magenta hangs along the lower fringe, teal climbs the rays
+          vec3 col = mix(uMagenta, uTeal, smoothstep(0.15, 0.55, vUv.y));
+          gl_FragColor = vec4(col * a, a);
+        }
+      `,
+    });
+    const mesh = new THREE.Mesh(geo, this.mat);
+    mesh.rotation.y = THREE.MathUtils.degToRad(azimuthDeg);
+    mesh.position.y = AURORA_BASE_Y + AURORA_HEIGHT / 2;
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+  }
+
+  /** Keep the band centered on the player (it's effectively at infinity). */
+  follow(focus: THREE.Vector3): void {
+    this.group.position.set(focus.x, 0, focus.z);
+  }
+
+  update(time: number): void {
+    this.mat.uniforms.uTime.value = time;
   }
 }

@@ -3,7 +3,8 @@ import { mulberry32, WORLD_SEED } from '../core/rng';
 import type { Terrain } from '../world/terrain';
 import { encodeAnimal, type AnimalKind, type AnimalWire } from '../net/protocol';
 import { Deer, enterDeerFlee, stepDeer } from './deer';
-import { Wolf, stepWolfPack, type PackCtx, type WolfSim } from './wolf';
+import { Wolf, stepWolfPack, makeMeatChunk, type CarcassInfo, type PackCtx, type WolfSim } from './wolf';
+import { Scavengers } from './scavengers';
 import {
   applySteer, carcassStep, makeCritter, moveCritter, pushBounds, sense, separate,
   type Critter, type FaunaThreat,
@@ -14,7 +15,13 @@ export type { FaunaThreat } from './quadruped';
 export type FaunaEvent =
   | { type: 'bite'; wolfId: number; targetId: string; dmg: number; x: number; z: number }
   | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number }
-  | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number };
+  | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number }
+  /** A wolf tore a chunk off an undefended carcass. carcass = session butcher key
+   *  (mammoth member index | FAUNA_ID_OFFSET + fauna id); the orchestrator decrements
+   *  that carcass's remaining butcher yield and toasts "WOLVES TOOK MEAT". */
+  | { type: 'meatSteal'; wolfId: number; carcass: number; x: number; z: number };
+
+const FAUNA_ID_OFFSET = 1000; // mirror of net/sync.ts — fauna butcher keys are id + this
 
 /** Hit-test sphere, same convention as herd-hittest. kind: 1 = deer, 2 = wolf. */
 export interface FaunaSphere {
@@ -24,7 +31,7 @@ export interface FaunaSphere {
 }
 
 interface DeerMember extends Critter { deer: Deer }
-interface WolfMember extends WolfSim { wolf: Wolf }
+interface WolfMember extends WolfSim { wolf: Wolf; meatChunk: THREE.Mesh }
 
 const WOLF_ID = 100; // global ids: deer 0..n-1, wolves 100..103
 const DEER_SPAWN = { x: -160, z: 110 }; // within a short walk of camp (discoverability)
@@ -32,6 +39,8 @@ const DEN = { x: 80, z: 380 };
 const DEER_MS = 9; // flee speed, m/s at speed01 = 1
 const WOLF_MS = 9.8; // slightly faster — zigzag is the deer's equalizer
 const BITE_DMG = 12;
+const STEAL_RANGE = 120; // a carcass within this draws the pack to scavenge
+const DEFEND_RADIUS = 10; // player this close (and facing) makes wolves hesitate
 
 /**
  * Host-authoritative deer herd + wolf pack. Deer: GRAZE/ALERT/FLEE/DEAD,
@@ -46,9 +55,13 @@ export class Fauna {
   private terrain: Terrain;
   private hungerT = 0; // drives the pack's roam loop toward the deer grounds
   private cb?: (e: FaunaEvent) => void;
+  /** Ravens self-register here — no main.ts wiring needed (see INTEGRATION-stories.md). */
+  readonly scavengers: Scavengers;
+  private playerEye = new THREE.Vector3();
 
   constructor(scene: THREE.Object3D, terrain: Terrain, seed = WORLD_SEED + 6100) {
     this.terrain = terrain;
+    this.scavengers = new Scavengers(scene, terrain);
     const rng = mulberry32(seed);
     for (let i = 0; i < 9; i++) { // looser spread than the mammoth herd
       const a = rng() * Math.PI * 2;
@@ -65,9 +78,13 @@ export class Fauna {
       const yaw = rng() * Math.PI * 2;
       const wolf = new Wolf();
       this.place(wolf.group, x, z, yaw, scene);
+      const meatChunk = makeMeatChunk();
+      meatChunk.position.set(0, 0.62, 0.55); // gripped at the muzzle (+Z forward)
+      wolf.group.add(meatChunk);
       this.wolfM.push({
         ...makeCritter(x, z, yaw, 25, rng() * Math.PI * 2, 'ROAM'),
         wolf, flank: (i % 2 === 0 ? 1 : -1) * (0.7 + rng() * 0.6), lungeCd: 2 + i, creep01: 0,
+        hasMeat: false, meatChunk,
       });
     }
   }
@@ -125,6 +142,23 @@ export class Fauna {
     }
 
     this.stepWolves(dt, time, threats, herdState, cx, cz, alive);
+    this.stepScavengers(dt, time, threats, herdState);
+  }
+
+  /** Ravens wheel over carcasses (player's + the pack's kills) or the densest herd.
+   *  threats[0] is the local player (main.ts pushes self first) — the listener. */
+  private stepScavengers(
+    dt: number, time: number, threats: FaunaThreat[], herdState?: AnimalWire[],
+  ): void {
+    const p = threats[0];
+    if (!p) return;
+    this.playerEye.set(p.x, this.terrain.height(p.x, p.z) + 1.6, p.z);
+    const carcasses: THREE.Vector3[] = [];
+    for (const w of herdState ?? []) { // dead mammoths
+      if (w[1] === 0 && w[6] <= 0) carcasses.push(new THREE.Vector3(w[2], 0, w[3]));
+    }
+    for (const m of this.deerM) if (m.mode === 'DEAD') carcasses.push(new THREE.Vector3(m.x, 0, m.z));
+    this.scavengers.update(dt, time, this.playerEye, herdState ?? [], carcasses);
   }
 
   private stepWolves(
@@ -141,20 +175,27 @@ export class Fauna {
       if (d < chargeD) { chargeD = d; charge = { x: w[2], z: w[3] }; }
     }
     const k = deerAlive > 0 ? Math.min(0.85, this.hungerT / 180) : 0; // hunger drive
+    const home = { x: DEN.x + (deerCx - DEN.x) * k, z: DEN.z + (deerCz - DEN.z) * k };
     const ctx: PackCtx = {
       wolves: this.wolfM,
-      home: { x: DEN.x + (deerCx - DEN.x) * k, z: DEN.z + (deerCz - DEN.z) * k },
+      home,
       deer: this.deerM.map((m) => ({ x: m.x, z: m.z, hp: m.hp, alive: m.mode !== 'DEAD' })),
       players: threats,
       charge,
+      carcass: this.nearestCarcass(wc.x, wc.z, threats, herdState),
       onBiteDeer: (wi, di) => this.wolfBitesDeer(wi, di),
       onBitePlayer: (wi, t) => this.emit({
         type: 'bite', wolfId: WOLF_ID + wi, targetId: t.id, dmg: BITE_DMG,
         x: this.wolfM[wi].x, z: this.wolfM[wi].z,
       }),
+      onStealMeat: (wi, carc) => this.emit({
+        type: 'meatSteal', wolfId: WOLF_ID + wi, carcass: Number(carc.id),
+        x: this.wolfM[wi].x, z: this.wolfM[wi].z,
+      }),
     };
     stepWolfPack(ctx, dt, time);
     for (const m of this.wolfM) {
+      m.meatChunk.visible = m.hasMeat; // jaw-gripped chunk while dragging a steal home
       if (m.mode === 'DEAD') { carcassStep(m, m.wolf.group, dt); continue; }
       separate(m, this.wolfM, 2.5, 1.5);
       pushBounds(m);
@@ -162,6 +203,40 @@ export class Fauna {
       moveCritter(m, m.wolf.group, dt, this.terrain, WOLF_MS, 3.5);
       m.wolf.update(dt, time, m.speed01, m.creep01);
     }
+  }
+
+  /**
+   * Nearest scavengeable carcass for the pack (player's downed mammoth/deer or
+   * the pack's own past kill), with a 'defended' flag set when a player stands
+   * within DEFEND_RADIUS and is roughly facing it. id = the orchestrator butcher
+   * key so the meatSteal event can decrement that carcass's remaining yield.
+   */
+  private nearestCarcass(
+    wx: number, wz: number, threats: FaunaThreat[], herdState?: AnimalWire[],
+  ): CarcassInfo | null {
+    let best: { id: string; x: number; z: number } | null = null;
+    let bestD = STEAL_RANGE;
+    for (const w of herdState ?? []) { // [id, kind, x, z, yaw, speed01, hp] — dead mammoth = carcass
+      if (w[1] !== 0 || w[6] > 0) continue;
+      const d = Math.hypot(w[2] - wx, w[3] - wz);
+      if (d < bestD) { bestD = d; best = { id: String(w[0]), x: w[2], z: w[3] }; }
+    }
+    for (const m of this.deerM) { // a downed deer (player's or the pack's prior kill)
+      if (m.mode !== 'DEAD') continue;
+      const d = Math.hypot(m.x - wx, m.z - wz);
+      if (d < bestD) { bestD = d; best = { id: String(FAUNA_ID_OFFSET + this.deerM.indexOf(m)), x: m.x, z: m.z }; }
+    }
+    if (!best) return null;
+    let defended = false;
+    for (const t of threats) {
+      const dx = best.x - t.x, dz = best.z - t.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > DEFEND_RADIUS) continue;
+      if (t.yaw === undefined) { defended = true; break; } // no facing info: presence guards
+      const fdot = (Math.sin(t.yaw) * dx + Math.cos(t.yaw) * dz) / Math.max(dist, 1e-3);
+      if (fdot > 0.26) { defended = true; break; } // within ~75° of the look direction
+    }
+    return { id: best.id, x: best.x, z: best.z, defended };
   }
 
   private wolfBitesDeer(wolfIdx: number, deerIdx: number): void {
