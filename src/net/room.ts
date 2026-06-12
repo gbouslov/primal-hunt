@@ -7,7 +7,7 @@ import { joinRoom, selfId } from 'trystero';
 import type { MessageAction, Room } from 'trystero';
 import {
   decodeInput, encodeInput,
-  type HitMsg, type InputCmd, type InputWire, type LobbyMsg, type PingMsg,
+  type ActMsg, type HitMsg, type InputCmd, type InputWire, type LobbyMsg, type PingMsg,
   type PlayerState, type Snapshot,
 } from './protocol';
 
@@ -32,6 +32,7 @@ export class NetRoom {
   private readonly lobbyAct: MessageAction<LobbyMsg>;
   private readonly pingAct: MessageAction<PingMsg>;
   private readonly hitAct: MessageAction<HitMsg>;
+  private readonly actAct: MessageAction<ActMsg>;
 
   constructor(code: string) {
     this.code = code.toUpperCase();
@@ -41,6 +42,7 @@ export class NetRoom {
     this.lobbyAct = this.room.makeAction<LobbyMsg>('lobby');
     this.pingAct = this.room.makeAction<PingMsg>('ping');
     this.hitAct = this.room.makeAction<HitMsg>('hit');
+    this.actAct = this.room.makeAction<ActMsg>('act');
 
     this.room.onPeerJoin = (peerId) => {
       this.peerSet.add(peerId);
@@ -92,6 +94,15 @@ export class NetRoom {
 
   onHit(cb: (hit: HitMsg, from: string) => void): void {
     this.hitAct.onMessage = (data, { peerId }) => cb(data, peerId);
+  }
+
+  /** Guest → host gameplay request (feed / butcher). No-op while host (apply locally). */
+  sendAct(act: ActMsg): void {
+    if (!this.isHost) void this.actAct.send(act, { target: this.hostId });
+  }
+
+  onAct(cb: (act: ActMsg, from: string) => void): void {
+    this.actAct.onMessage = (data, { peerId }) => cb(data, peerId);
   }
 
   sendPing(ping: PingMsg): void { void this.pingAct.send(ping); }

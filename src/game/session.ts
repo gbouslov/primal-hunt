@@ -1,10 +1,15 @@
 // Hunt session — round rules, vitals, hunger, scoring. Pure logic: no three.js,
 // no DOM. Drive with update(dt); consume via on('update'|'death'|'respawn'|'roundEnd').
-// Runs identically solo or as host; guests mirror remote meat via addTribeMeat().
+// Net roles (host-authoritative shared state, net-gaps 2026-06-11):
+//   'local' (solo/host) — full authority; butcherHold self-grants + emits 'harvest',
+//     feed emits 'fed' (HostSync.attachSession broadcasts both as GameEvents).
+//   'guest' — butcherHold/feed are requests; hunger/scores/butcher-counts mirror
+//     the host via applyRemote(). hp/stamina/spears/timer stay per-peer.
 
-import type { Species } from '../net/protocol';
+import type { AnimalKind, GameEvent, Species } from '../net/protocol';
 
 export type SessionMode = 'coop' | 'versus';
+export type NetRole = 'local' | 'guest';
 export type TribeScores = { sapiens: number; neanderthal: number };
 
 export const CAMP = { x: 0, z: 8 };
@@ -21,6 +26,14 @@ export const MEAT_PER_BUTCHER = 6;
 export const MAX_BUTCHERS_PER_CARCASS = 3;
 const SPRINT_DRAIN = 12; // stamina per second
 const STAMINA_REGEN = 14;
+
+/** Authoritative butcher yields per carcass kind — single source of truth for
+ *  host-side grant validation (net/sync.ts) and the wiring butcher loop. */
+export const CARCASS_YIELD: Record<AnimalKind, { meat: number; max: number }> = {
+  mammoth: { meat: MEAT_PER_BUTCHER, max: MAX_BUTCHERS_PER_CARCASS },
+  deer: { meat: 3, max: 2 },
+  wolf: { meat: 1, max: 1 },
+};
 
 export type RoundResult = {
   mode: SessionMode;
@@ -52,6 +65,10 @@ type SessionEvents = {
   death: void;
   respawn: { x: number; z: number };
   roundEnd: RoundResult;
+  /** Local-role butcher completed (self-granted). Host bridge → 'meat' GameEvent. */
+  harvest: { carcass: number; count: number; amount: number };
+  /** Local-role feed applied. Host bridge → 'feed' + 'hunger' GameEvents. */
+  fed: void;
 };
 
 export type SessionOpts = { mode?: SessionMode; tribe: Species; roundSeconds?: number };
@@ -73,9 +90,10 @@ export class HuntSession {
   private ended = false;
   private holdIdx = -1;
   private holdS = 0;
+  private role: NetRole = 'local';
   private readonly butchered = new Map<number, number>(); // carcassIdx → harvest count
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
-    { update: [], death: [], respawn: [], roundEnd: [] };
+    { update: [], death: [], respawn: [], roundEnd: [], harvest: [], fed: [] };
 
   constructor(opts: SessionOpts) {
     this.mode = opts.mode ?? 'coop';
@@ -102,6 +120,39 @@ export class HuntSession {
   /** Remote 'meat' GameEvents — score only, no personal meat. */
   addTribeMeat(tribe: Species, amount: number): void {
     if (!this.ended) this.scores[tribe] += amount;
+  }
+
+  // ---- host-authoritative shared state (net-gaps 2026-06-11) ----
+
+  /** 'guest' = mirror mode: butcher/feed become requests, applyRemote() applies grants. */
+  setNetRole(role: NetRole): void { this.role = role; }
+  getHunger(): number { return this.hunger; }
+  /** HOST: apply a guest's feed request (the guest consumed its own meat). */
+  addHunger(v: number): void {
+    if (!this.ended) this.hunger = Math.min(100, this.hunger + v);
+  }
+
+  /** HOST: grant a validated guest butcher request against the authoritative
+   *  per-carcass count. Returns the new count, or null when the cap is reached. */
+  grantRemoteButcher(carcass: number, amount: number, max: number, tribe: Species): number | null {
+    if (this.ended || !this.canButcher(carcass, max)) return null;
+    const count = (this.butchered.get(carcass) ?? 0) + 1;
+    this.butchered.set(carcass, count);
+    this.scores[tribe] += amount;
+    return count;
+  }
+
+  /** GUEST: mirror host-authoritative shared state from GameEvents. No-op for
+   *  'local' role, so wiring may route every event here unconditionally. */
+  applyRemote(e: GameEvent, selfId: string): void {
+    if (this.role !== 'guest' || this.ended) return;
+    if (e.type === 'hunger') {
+      this.setHunger(e.v);
+    } else if (e.type === 'meat') {
+      this.butchered.set(e.carcass, Math.max(this.butchered.get(e.carcass) ?? 0, e.count));
+      this.scores[e.tribe] += e.amount;
+      if (e.byPlayer === selfId) this.meat += e.amount; // our granted harvest
+    }
   }
 
   get canSprint(): boolean { return this.stamina > 0 && !this.dead; }
@@ -139,11 +190,14 @@ export class HuntSession {
     this.emit('update', this.snapshot());
   }
 
-  /** Eat one meat → tribe hunger. Anywhere for now (camp-only is a later tune). */
+  /** Eat one meat → tribe hunger. Anywhere for now (camp-only is a later tune).
+   *  Guest role: the hunger bump is optimistic — the caller sends {act:'feed'}
+   *  and the host's next 'hunger' event snaps to the authoritative value. */
   feed(): boolean {
     if (this.ended || this.dead || this.meat <= 0) return false;
     this.meat -= 1;
     this.hunger = Math.min(100, this.hunger + FEED_HUNGER);
+    if (this.role === 'local') this.emit('fed', undefined);
     return true;
   }
 
@@ -182,9 +236,14 @@ export class HuntSession {
     this.holdS += dt;
     if (this.holdS < BUTCHER_HOLD_S) return this.holdS / BUTCHER_HOLD_S;
     this.holdS = 0;
-    this.butchered.set(idx, (this.butchered.get(idx) ?? 0) + 1);
+    // Guest role: request-only — caller sends {act:'butcher'}; the host's 'meat'
+    // GameEvent grants count/score/personal meat via applyRemote().
+    if (this.role === 'guest') return 1;
+    const count = (this.butchered.get(idx) ?? 0) + 1;
+    this.butchered.set(idx, count);
     this.meat += meatYield;
     this.scores[this.tribe] += meatYield;
+    this.emit('harvest', { carcass: idx, count, amount: meatYield });
     return 1;
   }
 

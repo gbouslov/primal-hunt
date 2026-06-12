@@ -42,10 +42,16 @@ export type PlayerState = {
   anim: Anim;
   species: Species;
   name: string;
+  /** Optional at the type level (older callers); decodePlayer always fills it (100 default). */
+  hp?: number;
 };
 
-/** [id, x, y, z, yaw, pitch, animIndex] — species/name are lobby-static. */
-export type PlayerWire = [string, number, number, number, number, number, number];
+/** [id, x, y, z, yaw, pitch, animIndex, hp] — species/name are lobby-static.
+ *  hp appended 2026-06-11 (net-gaps): wolf-pack courage + PvP read real remote hp.
+ *  Typed as a required 8-tuple (Trystero's JSON payload constraint forbids
+ *  optional/undefined slots) but decodePlayer runtime-tolerates 7-element wires
+ *  from older peers — hp defaults to 100. */
+export type PlayerWire = [string, number, number, number, number, number, number, number];
 
 /** Client → host. */
 export type InputCmd = {
@@ -72,25 +78,51 @@ export type AnimalWire = [number, number, number, number, number, number, number
 export type GameEvent =
   | { type: 'hit'; animalId: number; byPlayer: string; damage: number }
   | { type: 'kill'; animalId: number; byPlayer: string }
-  | { type: 'meat'; byPlayer: string; amount: number }
+  /** Host-granted harvest: tribe score + butcher-count mirror; byPlayer===selfId → +personal meat.
+   *  carcass = session butcher key (mammoth member index | FAUNA_ID_OFFSET + fauna global id). */
+  | { type: 'meat'; byPlayer: string; tribe: Species; amount: number; carcass: number; count: number }
+  | { type: 'feed'; byPlayer: string }
+  /** Host-authoritative tribe hunger, 1Hz + immediately after every feed. */
+  | { type: 'hunger'; v: number }
   | { type: 'trample'; memberIndex: number; x: number; z: number }
   | { type: 'alert'; memberIndex: number; x: number; z: number }
   // ---- fauna (deer/wolf) events; animalId is the fauna GLOBAL id (deer 0-8, wolf 100-103) ----
   | { type: 'bite'; targetId: string; dmg: number; x: number; z: number }
   | { type: 'faunakill'; animalId: number; kind: AnimalKind; byPlayer: string; x: number; z: number }
-  | { type: 'deerkill'; x: number; z: number };
+  | { type: 'deerkill'; x: number; z: number }
+  // ---- evolution mode (host mirrors EvolutionMode events; guests do NOT run EvolutionMode) ----
+  | { type: 'evolve'; id: string; rung: number }
+  | { type: 'devolve'; id: string; rung: number }
+  | { type: 'evowin'; id: string }
+  | { type: 'pvpkill'; killerId: string; victimId: string; melee: boolean }
+  /** Host-resolved PvP damage; the target mirrors `hp` as authoritative. */
+  | { type: 'phit'; targetId: string; byPlayer: string; dmg: number; hp: number };
 
-/** Guest → host spear-hit claim (cold path, readable on purpose).
- *  dirX/dirZ = attack travel direction (attacker → animal), drives flee vector. */
+/** Guest → host hit claim (cold path, readable on purpose). Exactly ONE of
+ *  animalId | targetPlayerId is set — animal hit vs PvP hit. Both optional keeps
+ *  the wire backward-compatible with animal-only peers.
+ *  dirX/dirZ = attack travel direction (attacker → target), drives flee/knockback. */
 export type HitMsg = {
-  animalId: number;
+  /** Animal claim: mammoth member index, or fauna GLOBAL id (un-offset). */
+  animalId?: number;
+  /** PvP claim: peer id or 'bot-N'. Host validates + clamps via pvpDamage(). */
+  targetPlayerId?: string;
   zone: 'head' | 'body';
-  kind: AnimalKind;
+  /** Required with animalId; absent for PvP claims. */
+  kind?: AnimalKind;
   dirX: number;
   dirZ: number;
   /** Weapon-aware damage claimed by the guest; host clamps to a sane cap. */
   dmg?: number;
 };
+
+/** Guest → host gameplay request ('act' channel). Host applies to its
+ *  authoritative session and answers via 'feed'/'hunger'/'meat' GameEvents.
+ *  carcass = session butcher key; tribe = sender's tribe (loose validation,
+ *  same trust model as HitMsg.dmg — host clamps yields itself). */
+export type ActMsg =
+  | { act: 'feed' }
+  | { act: 'butcher'; carcass: number; tribe: Species };
 
 /** Host → clients, 15Hz. `t` is the host's sim clock in seconds. */
 export type Snapshot = {
@@ -102,14 +134,23 @@ export type Snapshot = {
 
 // ---- lobby ----
 
+export type GameMode = 'hunt' | 'evolution';
+
 export type LobbyMember = PlayerProfile & { ready: boolean };
+
+/** [id, name, rung, kills, alive] — evolution ladder row, cold path (1Hz). */
+export type StandingsWire = [id: string, name: string, rung: number, kills: number, alive: 0 | 1];
 
 export type LobbyMsg =
   | { kind: 'hello'; member: LobbyMember }
   | { kind: 'update'; member: LobbyMember }
-  | { kind: 'start'; seed: number }
+  // mode is the host's authoritative pick; `mode ?? 'hunt'` keeps old peers compatible.
+  | { kind: 'start'; seed: number; mode?: GameMode }
   // Interim 10Hz peer-state broadcast until P3 host-authoritative snapshots take over.
-  | { kind: 'pstate'; t: number; w: PlayerWire };
+  | { kind: 'pstate'; t: number; w: PlayerWire }
+  // Evolution full-ladder resync, host → all at 1Hz. Late joiners + droppy peers
+  // rebuild the whole scoreboard (incl. bot names) from any single message.
+  | { kind: 'standings'; t: number; s: StandingsWire[] };
 
 export type LobbyState = { members: LobbyMember[]; hostId: string; started: boolean };
 
@@ -132,6 +173,7 @@ const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 
 export const encodePlayer = (s: PlayerState): PlayerWire => [
   s.id, r2(s.x), r2(s.y), r2(s.z), r3(s.yaw), r3(s.pitch), Math.max(0, ANIMS.indexOf(s.anim)),
+  Math.round(s.hp ?? 100),
 ];
 
 export const decodePlayer = (
@@ -144,8 +186,19 @@ export const decodePlayer = (
     anim: ANIMS[w[6]] ?? 'idle',
     species: p?.species ?? 'sapiens',
     name: p?.name ?? 'Hunter',
+    hp: w[7] ?? 100, // 7-element wires from older peers decode as healthy
   };
 };
+
+/** StandingsWire → EvoHUD Standing shape. `rung` is a plain number on the wire;
+ *  the caller casts to Rung (host only ever sends clamped 1-11 values). */
+export const decodeStanding = (s: StandingsWire): {
+  id: string; name: string; isBot: boolean;
+  rung: number; kills: number; deaths: number; alive: boolean;
+} => ({
+  id: s[0], name: s[1], isBot: s[0].startsWith('bot-'),
+  rung: s[2], kills: s[3], deaths: 0, alive: s[4] === 1,
+});
 
 export const encodeInput = (c: InputCmd): InputWire => [
   c.seq, r3(c.moveX), r3(c.moveZ), r3(c.yaw), r3(c.pitch),

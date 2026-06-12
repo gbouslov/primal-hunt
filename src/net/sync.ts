@@ -1,84 +1,51 @@
 // Animal state sync (P3, host-authoritative). HostSync streams herd + fauna
-// AnimalWire snapshots at 10Hz over the existing snapshot channel; GuestSync
-// buffers + interpolates them into the local herd/fauna via applyWire.
-// Guests report weapon hits over the 'hit' channel; the host applies damage
-// and the result flows back via snapshot hp + kill events.
-// players[] stays empty for now — the interim 10Hz pstate mesh owns players.
+// AnimalWire snapshots at 10Hz; GuestSync interpolates them into the local
+// herd/fauna via applyWire. Guests claim hits on the 'hit' channel; the host
+// applies damage and the result returns via snapshot hp + kill events.
+// Net-gaps pass (2026-06-11): attachSession() shares hunger/scores/butcher
+// counts ('act' channel requests); PvP HitMsgs route to onPvpHit; snapshot
+// players[] can carry bot wires via setPlayersSource.
 
-import { lerpYaw, type NetRoom } from './room';
+import type { NetRoom } from './room';
+import { WireBuffer } from './wire-buffer';
 import type { MammothHerd } from '../entities/herd';
 import type { Fauna } from '../entities/fauna';
-import type { AnimalKind, AnimalWire, GameEvent } from './protocol';
+import {
+  ANIMAL_KINDS,
+  type ActMsg, type AnimalKind, type AnimalWire, type GameEvent, type HitMsg, type PlayerWire,
+} from './protocol';
+import { CARCASS_YIELD, FEED_HUNGER, type HuntSession } from '../game/session';
+
+export { WireBuffer, type SampledWire } from './wire-buffer';
 
 const SNAP_INTERVAL = 0.1; // 10Hz animal snapshots
-const INTERP_DELAY = 0.12; // render this far behind the newest snapshot
-const KEEP_SECONDS = 2;
-const MAX_HIT_DMG = 30; // host cap on guest-claimed damage (deer head spear = 30)
+const MAX_HIT_DMG = 30; // host cap on guest-claimed animal damage (deer head spear = 30)
+const HUNGER_SYNC_S = 1; // authoritative hunger broadcast period
 
 /** Fauna ids ride snapshots offset by +1000 so they never collide with herd indices. */
 export const FAUNA_ID_OFFSET = 1000;
-
 export const damageFor = (zone: 'head' | 'body'): number => (zone === 'head' ? 20 : 10);
-
-/** Decoded interpolation sample of one AnimalWire. */
-export type SampledWire = {
-  id: number; kindIdx: number;
-  x: number; z: number; yaw: number; speed01: number; hp: number;
-};
-
-/**
- * Generic per-animal interpolation buffer (RemotePlayerBuffer pattern for
- * AnimalWire tuples). push() with the snapshot's host time; sample() with your
- * estimate of current host time. Lerps x/z/speed01, shortest-arc yaw; hp and
- * kind snap to the newer wire (no fractional health).
- */
-export class WireBuffer {
-  private readonly buf: { t: number; w: AnimalWire }[] = [];
-
-  push(w: AnimalWire, t: number): void {
-    const last = this.buf[this.buf.length - 1];
-    if (last && t <= last.t) return; // drop stale / duplicate
-    this.buf.push({ t, w });
-    while (this.buf.length > 2 && this.buf[0].t < t - KEEP_SECONDS) this.buf.shift();
-  }
-
-  sample(renderT: number): SampledWire | null {
-    const n = this.buf.length;
-    if (n === 0) return null;
-    const t = renderT - INTERP_DELAY;
-    if (t <= this.buf[0].t) return toSample(this.buf[0].w);
-    if (t >= this.buf[n - 1].t) return toSample(this.buf[n - 1].w);
-    let i = n - 2;
-    while (i > 0 && this.buf[i].t > t) i--;
-    const a = this.buf[i].w, b = this.buf[i + 1].w;
-    const k = (t - this.buf[i].t) / (this.buf[i + 1].t - this.buf[i].t || 1e-6);
-    return {
-      id: b[0], kindIdx: b[1], hp: b[6],
-      x: a[2] + (b[2] - a[2]) * k,
-      z: a[3] + (b[3] - a[3]) * k,
-      yaw: lerpYaw(a[4], b[4], k),
-      speed01: a[5] + (b[5] - a[5]) * k,
-    };
-  }
-}
-
-const toSample = (w: AnimalWire): SampledWire => ({
-  id: w[0], kindIdx: w[1], x: w[2], z: w[3], yaw: w[4], speed01: w[5], hp: w[6],
-});
 
 /**
  * Host side: collects AnimalWire streams (herd + fauna, fauna ids offset by
  * FAUNA_ID_OFFSET), drains herd/fauna events, validates guest hit claims,
- * broadcasts snapshots.
+ * broadcasts snapshots. attachSession() adds shared hunt-state authority.
  */
 export class HostSync {
   /** Mirrored locally too, so the host HUD sees the same events guests do. */
   onEvent: ((e: GameEvent) => void) | null = null;
+  /** PvP hit claims (HitMsg.targetPlayerId set). The evolution wiring owns
+   *  validation (alive / range / invuln / pvpDamage clamp) — HostSync only
+   *  routes, because it has no player positions or EvolutionMode reference. */
+  onPvpHit: ((hit: HitMsg, from: string) => void) | null = null;
 
   private readonly sources: Array<() => AnimalWire[]>;
   private pending: GameEvent[] = [];
   /** Keys: mammoth = member index; fauna = FAUNA_ID_OFFSET + global id. */
   private readonly lastAttacker = new Map<number, string>();
+  private playersSource: (() => PlayerWire[]) | null = null;
+  private session: HuntSession | null = null;
+  private hungerAccum = 0;
   private simT = 0;
   private accum = 0;
 
@@ -106,16 +73,19 @@ export class HostSync {
       ));
     }
     net.onHit((hit, from) => {
+      if (hit.targetPlayerId !== undefined) { this.onPvpHit?.(hit, from); return; }
+      if (hit.animalId === undefined) return; // malformed claim
+      const id = hit.animalId;
       const dmg = Math.min(Math.max(hit.dmg ?? damageFor(hit.zone), 0), MAX_HIT_DMG);
       const dir = { x: hit.dirX, z: hit.dirZ };
-      if (hit.kind === 'mammoth') {
-        if (this.herd.isDead(hit.animalId)) return; // loose validation: alive only (party play)
-        this.lastAttacker.set(hit.animalId, from);
-        this.herd.takeDamage(hit.animalId, dmg, dir);
+      if ((hit.kind ?? 'mammoth') === 'mammoth') {
+        if (this.herd.isDead(id)) return; // loose validation: alive only (party play)
+        this.lastAttacker.set(id, from);
+        this.herd.takeDamage(id, dmg, dir);
       } else { // deer / wolf — fauna global id rides HitMsg un-offset
-        if (!this.fauna || this.fauna.isDead(hit.animalId)) return;
-        this.lastAttacker.set(FAUNA_ID_OFFSET + hit.animalId, from);
-        this.fauna.takeDamage(hit.animalId, dmg, dir, hit.kind);
+        if (!this.fauna || this.fauna.isDead(id)) return;
+        this.lastAttacker.set(FAUNA_ID_OFFSET + id, from);
+        this.fauna.takeDamage(id, dmg, dir, hit.kind);
       }
     });
   }
@@ -123,21 +93,86 @@ export class HostSync {
   /** Extra AnimalWire stream, concatenated into snapshots (ids must not collide). */
   addSource(fn: () => AnimalWire[]): void { this.sources.push(fn); }
 
+  /** Snapshot players[] provider (evolution bots ride as PlayerWire entries). */
+  setPlayersSource(fn: () => PlayerWire[]): void { this.playersSource = fn; }
+
+  /** Queue + broadcast a GameEvent with the next snapshot (mirrored locally). */
+  broadcastEvent(e: GameEvent): void { this.push(e); }
+
   /** Call before takeDamage on the host's own hits so kills attribute correctly. */
   noteLocalHit(animalId: number, kind: AnimalKind = 'mammoth'): void {
     const key = kind === 'mammoth' ? animalId : FAUNA_ID_OFFSET + animalId;
     this.lastAttacker.set(key, this.net.selfId);
   }
 
+  /**
+   * HOST: make this session the shared-state authority (hunger / tribe scores /
+   * per-carcass butcher counts). Local harvests + feeds broadcast as GameEvents;
+   * guest 'act' requests validate against the session. Attach once per HostSync
+   * (re-attaching the same session after host migration is fine — the promoted
+   * guest's session never had a 'harvest'/'fed' listener while it was a guest).
+   */
+  attachSession(session: HuntSession): void {
+    this.session = session;
+    session.setNetRole('local');
+    session.on('harvest', (h) => this.push({
+      type: 'meat', byPlayer: this.net.selfId, tribe: session.tribe,
+      amount: h.amount, carcass: h.carcass, count: h.count,
+    }));
+    session.on('fed', () => {
+      this.push({ type: 'feed', byPlayer: this.net.selfId });
+      this.push({ type: 'hunger', v: session.getHunger() });
+    });
+    this.net.onAct((act, from) => this.applyAct(act, from));
+  }
+
   update(dt: number): void {
     this.simT += dt;
+    if (this.session) {
+      this.hungerAccum += dt;
+      if (this.hungerAccum >= HUNGER_SYNC_S) {
+        this.hungerAccum %= HUNGER_SYNC_S;
+        this.push({ type: 'hunger', v: this.session.getHunger() });
+      }
+    }
     this.accum += dt;
     if (this.accum < SNAP_INTERVAL) return;
     this.accum %= SNAP_INTERVAL;
     const animals: AnimalWire[] = [];
     for (const s of this.sources) animals.push(...s());
-    this.net.sendSnapshot({ t: this.simT, players: [], animals, events: this.pending });
+    this.net.sendSnapshot({
+      t: this.simT, players: this.playersSource?.() ?? [], animals, events: this.pending,
+    });
     this.pending = [];
+  }
+
+  private applyAct(act: ActMsg, from: string): void {
+    const s = this.session;
+    if (!s) return;
+    if (act.act === 'feed') {
+      s.addHunger(FEED_HUNGER); // guest consumed its own meat client-side
+      this.push({ type: 'feed', byPlayer: from });
+      this.push({ type: 'hunger', v: s.getHunger() });
+    } else {
+      const y = this.yieldFor(act.carcass);
+      if (!y) return; // not dead / unknown carcass — drop the claim
+      const count = s.grantRemoteButcher(act.carcass, y.meat, y.max, act.tribe);
+      if (count !== null) this.push({
+        type: 'meat', byPlayer: from, tribe: act.tribe,
+        amount: y.meat, carcass: act.carcass, count,
+      });
+    }
+  }
+
+  /** Authoritative yield for a session butcher key; null = not harvestable. */
+  private yieldFor(carcass: number): { meat: number; max: number } | null {
+    if (carcass < FAUNA_ID_OFFSET) {
+      return this.herd.isDead(carcass) ? CARCASS_YIELD.mammoth : null;
+    }
+    const id = carcass - FAUNA_ID_OFFSET;
+    if (!this.fauna || !this.fauna.isDead(id)) return null;
+    const w = this.fauna.state().find((a) => a[0] === id);
+    return w ? CARCASS_YIELD[ANIMAL_KINDS[w[1]] ?? 'deer'] : null;
   }
 
   private push(ge: GameEvent): void {
@@ -153,6 +188,8 @@ export class HostSync {
  */
 export class GuestSync {
   onEvent: ((e: GameEvent) => void) | null = null;
+  /** Snapshot players[] (evolution bot wires). Fired only when non-empty. */
+  onPlayers: ((players: PlayerWire[], t: number) => void) | null = null;
 
   private readonly buffers = new Map<number, WireBuffer>();
   private readonly latest = new Map<number, AnimalWire>();
@@ -183,6 +220,7 @@ export class GuestSync {
         b.push(w, snap.t);
         this.latest.set(w[0], w);
       }
+      if (snap.players.length > 0) this.onPlayers?.(snap.players, snap.t);
       for (const e of snap.events) this.onEvent?.(e);
     });
   }
@@ -193,6 +231,13 @@ export class GuestSync {
     dmg?: number, kind: AnimalKind = 'mammoth',
   ): void {
     this.net.sendHit({ animalId, zone, kind, dirX: dir.x, dirZ: dir.z, dmg });
+  }
+
+  /** Local PvP hit claim → host (evolution mode). Host validates + clamps. */
+  reportPvpHit(
+    targetPlayerId: string, zone: 'head' | 'body', dir: { x: number; z: number }, dmg?: number,
+  ): void {
+    this.net.sendHit({ targetPlayerId, zone, dirX: dir.x, dirZ: dir.z, dmg });
   }
 
   update(dt: number, time: number): void {
@@ -232,13 +277,23 @@ export const createSync = (net: NetRoom, herd: MammothHerd, fauna: Fauna | null 
 
 /**
  * Mid-game host migration: the elected guest stamps the last snapshot state
- * into its herd/fauna, then starts simulating + broadcasting. Limitation (by
- * design): behavior modes reset to GRAZE/ROAM — only DEAD survives, via hp<=0.
- * Positions/yaw/hp carry over, so the handoff is a brief calm, not a reset.
+ * into its herd/fauna, then starts simulating + broadcasting. Pass the local
+ * HuntSession to also inherit shared-state authority: the new host's session
+ * already mirrors the old host's hunger / scores / butcher counts (applyRemote),
+ * so seeding = flipping its role to 'local' + attachSession.
+ * Limitations (by design):
+ * - Animal behavior modes reset to GRAZE/ROAM — only DEAD survives, via hp<=0.
+ * - Shared state is as-of the last received events: hunger ≤1s stale, harvests
+ *   granted but not yet broadcast are lost, and a late joiner promoted to host
+ *   starts from the scores/counts it saw since joining (no full-state backfill).
+ * - Other peers' personal meat is per-peer anyway and survives untouched.
  */
 export const promoteToHost = (
-  net: NetRoom, herd: MammothHerd, guest: GuestSync, fauna: Fauna | null = null,
+  net: NetRoom, herd: MammothHerd, guest: GuestSync,
+  fauna: Fauna | null = null, session: HuntSession | null = null,
 ): HostSync => {
   guest.applyFinal();
-  return new HostSync(net, herd, fauna); // re-binds herd/fauna events + net.onHit to the new host
+  const host = new HostSync(net, herd, fauna); // re-binds herd/fauna events + net.onHit
+  if (session) host.attachSession(session); // flips role guest → local, re-binds net.onAct
+  return host;
 };
