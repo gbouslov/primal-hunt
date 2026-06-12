@@ -71,3 +71,8 @@ pixel-peeping. Believable silhouette + PBR materials + skin SSS + real hair + go
 - 2026-06-12: Wave-2 launched: garment-silhouette overhaul (bury the modern t-shirt/pants/
   sneakers under Paleolithic cloak+loincloth+hide-boots — the #1 "doesn't look archaic" fix)
   + independent in-game verifier for TP + glasses (isolated worktree on committed HEAD).
+- 2026-06-12: Wave-2 silhouette SHIPPED + committed (7872afe) — pelt mantle + hide skirt +
+  hideBoot bury the modern outfit; reads ~80% archaic. Verifier PASSED TP POV + glasses in-game
+  (120fps, 0 errors). Overall human fidelity now ~55-60% (from ~30%).
+- 2026-06-12: Wave-3a launched: hair+beard overhaul (lumpy dome → matted clumped locks, no
+  glasses regression) + skin weathering/warpaint (grime/scars/sun-weathering, per-species).
