@@ -204,6 +204,12 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     herd.onEvent((e) => wiring.animalEvent(e.type, e.memberIndex, e.x, e.z));
     fauna.onEvent((e) => wiring.faunaEvent(e));
   }
+  // Footfall presence (INTEGRATION-presence §1): pre-culled to ~60m by setCamera.
+  herd.onFootfall((e) => {
+    audio.play('stomp', { x: e.x, z: e.z });
+    const dx = e.x - player.position.x, dz = e.z - player.position.z;
+    if (e.heavy && dx * dx + dz * dz < 625) feel.recoilKick(0.7); // ground-shake <25m
+  });
   guide.notify('weaponReady'); // queued until first pointer lock; chains the aim tip
   // FP arms match the customized hunter (INTEGRATION-lobby2 ripple).
   const skin = new THREE.Color(
@@ -221,6 +227,7 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     dt = feel.scale(dt);      // dilated sim dt (hitstop + kill slow-mo) — feeds everything below
     player.sensMul = settings.sensMul;
     player.invertY = settings.invertY;
+    herd.setCamera(engine.camera.position); // distance-silhouette + footfall/VFX culling
     player.update(dt);
     // Host (or solo) simulates; guests interpolate host snapshots instead.
     if (!net || net.isHost) {
