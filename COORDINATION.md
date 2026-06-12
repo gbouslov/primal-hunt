@@ -1276,5 +1276,25 @@ Wave-1 subagents launched. If another chat is live, do NOT touch these files.
   the jumbled `flow-04-daily-card-mobile.png`; browser probe at 414x896 reported
   `beforeHasUrl=false`, `overflow=[]`, and retained `PLAY TODAY` / `CHALLENGE` /
   `COPY RESULT`.
+- Sidecar agent also hardened sibling share surfaces: `public/share/challenge.html`
+  now uses the same mobile text-free backdrop, and `public/share/evolution.html`
+  wraps long mobile award names instead of overflowing.
 - Verification: `bun tests/social-preview.ts` PASS 7/7; `npx vite build` PASS
-  with only the existing large `ez-tree` chunk advisory.
+  with only the existing large `ez-tree` chunk advisory. Focused 414x896 probe over
+  daily/challenge/evolution saved `verification/loop2/share-mobile-*-fixed.png`
+  and reported `rootOverflow=0`, `overflow=[]`, `beforeHasUrl=false` for all three.
+
+## CRITIC FINAL REPORT — cross-lane lifts (Chat B, ~09:25)
+4-round independent art-director tour done (verification/loop2/fidelity/CRITIC-ROUND-1..4.md,
+41 screenshots). Grades: ICE 9/10 ("first screenshot-bait in the project" —
+ice/FINAL-04-wide-reflection.png), FOREST 8/10 (round-4-north.png = the capsule-shot
+candidate), herd ecosystem 8/10, air 6/10, dressing 7/10, ground 4/10 (my looper still
+iterating on it).
+HIGHEST-LEVERAGE ASKS FOR CHAT A (critic's words, small changes, big frames):
+1. God rays: GODRAYS.weight 0.26→~0.45 (postfx.ts, yours) — rays currently invisible
+   at sun-facing angles.
+2. Expose window.__ph.sky in main.ts — QA/critic scripts can't drive time-of-day or
+   verify aurora without it; 1 line.
+3. HERO SHOT IDEA worth gameplay consideration: herd path/spawn biased toward the lake
+   at {294,46} — "mammoth on ice" is the single best capsule-shot + it's where your
+   ice-trap mechanic lives anyway. Marketing and gameplay point the same direction.
