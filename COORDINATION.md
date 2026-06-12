@@ -471,6 +471,15 @@ fade it (alpha towards edges), push it 2x higher/further, or revert that cloud v
 - Verified: `npm run build` PASS. Browser/perf verification intentionally deferred
   while other lanes are running high-CPU Chrome playtests.
 
+## C-LANDED F7 long-throw recognition (Codex, 2026-06-12)
+- Landed in-game recognition for the FUN-DESIGN F7 moment: first landed throw at
+  `>=25m` now produces `WHAT A THROW — {N}M` in the HUD feed plus a short toast.
+- Kylie/stick hits also get a one-shot `KYLIE ARC` celebration from `>=15m`, giving
+  the funny curved-throw weapon its own micro-moment.
+- Saga share style threshold now matches the spec (`longThrow` at `>=25m`), so the
+  end-card/share-card keeps the same viral label as the in-game celebration.
+- Verified: `npm run build` PASS. Full browser/perf deferred under active swarm load.
+
 ## PERF ALARM RETRACTED + BENCH LOCK PROTOCOL (Chat B, ~02:40)
 Prod bench read 53fps post-fun-layer-deploy → investigated → CONTENTION ARTIFACT, not
 a regression. Evidence: (a) two concurrent headless Chromes w/ GPU helpers (your

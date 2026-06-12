@@ -182,6 +182,22 @@ function bootGame(
     arrow: { mammoth: { head: 18, body: 9 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 } },
     stick: { mammoth: { head: 5, body: 4 }, deer: { head: 10, body: 8 }, wolf: { head: 8, body: 6 } },
   };
+  let longThrowCelebrated = false;
+  let kylieCelebrated = false;
+  const noteLandedThrow = (point: THREE.Vector3, kind: ProjectileKind | NewProjKind): void => {
+    const distM = Math.hypot(point.x - player.position.x, point.z - player.position.z);
+    session.noteHit(distM);
+    const rounded = Math.round(distM);
+    if (!longThrowCelebrated && distM >= 25) {
+      longThrowCelebrated = true;
+      hud.addKill(`WHAT A THROW — ${rounded}M`);
+      hud.toast(`${rounded}M THROW`, 1800);
+    } else if (!kylieCelebrated && kind === 'stick' && distM >= 15) {
+      kylieCelebrated = true;
+      hud.addKill(`KYLIE ARC — ${rounded}M`);
+      hud.toast('KYLIE ARC', 1800);
+    }
+  };
   // Shared animal-hit application (blood + host damage / guest report). Used by both
   // onHit (legacy kinds) and onHitAny (new kinds) so the kill/attribution path is one.
   const applyAnimalHit = (
@@ -220,7 +236,7 @@ function bootGame(
         if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });
         feel.hit(zone, false); // animal connect — hitstop + crosshair flare (false = animal timing)
         // Saga: throw distance (player → impact). bestThrowM auto-tracks inside the session.
-        session.noteHit(Math.hypot(point.x - player.position.x, point.z - player.position.z));
+        noteLandedThrow(point, kind);
         // targetId scheme: 'mammoth-N' (member index) | 'deer-G' | 'wolf-G' (fauna global id).
         const [animal, idxStr] = targetId.split('-');
         // HEIDELBERGENSIS perk: +20% thrown damage (others ×1.0). INTEGRATION-species5 ASK 1d.
@@ -235,7 +251,7 @@ function bootGame(
         audio.play('fleshHit', { x: point.x, z: point.z });
         if (zone === 'head') audio.play('boneCrunch', { x: point.x, z: point.z });
         feel.hit(zone, false);
-        session.noteHit(Math.hypot(point.x - player.position.x, point.z - player.position.z));
+        noteLandedThrow(point, kind);
         const [animal, idxStr] = targetId.split('-');
         const base = NEW_DAMAGE[kind][animal as AnimalKind][zone];
         const dmg = kind === 'arrow' ? base * (0.5 + 0.5 * power) : base; // draw-scaled bow

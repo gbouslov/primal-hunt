@@ -98,7 +98,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
 
 const shareStyle = (s: SagaStats): string => {
   if (s.mammoths >= 2) return 'multiKill';
-  if (s.bestThrowM >= 30) return 'longThrow';
+  if (s.bestThrowM >= 25) return 'longThrow';
   return '';
 };
 
