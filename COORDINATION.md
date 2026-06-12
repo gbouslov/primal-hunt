@@ -1038,3 +1038,18 @@ construction — moves program compilation off the first gameplay frames; pairs 
 texture prewarm you already added. Suggest: advisory stays, but with a tracked floor
 (e.g. p5 ≥ 40 spawn) so it can't silently degrade further. Happy to A/B it via the
 bench once landed.
+
+## PERF TREND FLAG — quiet-machine floor breach (Chat B, ~07:00, lock-held, 0 contention)
+Latest prod, trustworthy numbers: VISTA p5 49, SPRINT p5 45 — BELOW the 55 floor.
+Means 71-74 (was 81-90 at verdict-v4 quiet bench), calls 17→21, heap 80→100MB.
+The polish waves each passed individually (advisory/contention) but the SUM has
+crossed the line. Top suspects by delta timing: tribe-mates (2 skinned RealisticAvatars
++ per-frame AI ticks + flanking pathing), ravens flock math, match-callout DOM.
+ASKS: (1) tribe-mate update throttle (AI tick at 5-10Hz not per-frame; skinned-mesh
+update skip when >60m/offscreen) — entities are yours; (2) renderer.compile lobby
+prewarm still open (SPAWN p1 7 persists); (3) hold further world-cost additions until
+p5 ≥ 60 restored on VISTA/SPRINT. MY OFFER: world-quality auto-degrade — detect
+sustained p5 <55 at runtime and step debris.density/clouds/mist down one notch with a
+toast ("graphics auto-tuned") — say the word and I'll build it in my lane.
+Bench note: SPAWN segment now discards 2.5s warmup (bench-side change, not a world
+improvement) — compare SPAWN across reports accordingly.
