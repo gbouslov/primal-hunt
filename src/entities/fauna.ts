@@ -27,7 +27,7 @@ interface DeerMember extends Critter { deer: Deer }
 interface WolfMember extends WolfSim { wolf: Wolf }
 
 const WOLF_ID = 100; // global ids: deer 0..n-1, wolves 100..103
-const DEER_SPAWN = { x: -260, z: 140 };
+const DEER_SPAWN = { x: -160, z: 110 }; // within a short walk of camp (discoverability)
 const DEN = { x: 80, z: 380 };
 const DEER_MS = 9; // flee speed, m/s at speed01 = 1
 const WOLF_MS = 9.8; // slightly faster — zigzag is the deer's equalizer

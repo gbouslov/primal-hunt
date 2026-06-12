@@ -34,7 +34,9 @@ function bootGame(net: NetRoom | null, self: PlayerProfile): void {
   const sky = new SkySystem(engine.scene);
   buildVegetation(engine.scene, terrain);
   const grass = new GrassSystem(engine.scene, terrain);
-  const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED });
+  // Herd grazes within sight of camp — players must FIND animals without a map,
+  // so the first herd is visible from the spawn rise (user feedback 2026-06-11).
+  const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED, spawnCenter: { x: 130, z: -100 } });
   const fauna = new Fauna(engine.scene, terrain);
   const player = new PlayerControls(engine.camera, input, terrain);
   const sync: SyncPair = net ? createSync(net, herd, fauna) : { host: null, guest: null };
