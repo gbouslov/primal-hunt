@@ -1,7 +1,62 @@
 # PROGRESS — read me first every iteration
 
 **Current phase:** quality quadruple-down + evolution mode fan-out + GAME FEEL pass
-**Last update:** 2026-06-11 ~22:30
+**Last update:** 2026-06-12
+
+## FAUNA VISUAL-FIDELITY pass (2026-06-12, fauna-fidelity agent) — DONE (uncommitted)
+Killed the "primitive-shape toys" read on all 5 procedural quadrupeds (geometry +
+materials only; gait/death pivot structure FROZEN — only stations/child-meshes under
+the existing body/neck/head/leg groups changed, so the motion agent's poses still drive).
+- MEGALOCEROS antlers (the hero icon) rebuilt: were 2 horizontal ping-pong paddles
+  facing up/out → beam sweeps OUT+BACK (−z), broad raked-back palmate shovels with
+  curved finger-tines fanning off the trailing edge. Majestic from side AND front.
+  Body: shoulder HUMP + sloped back + swollen haunch added to torso loft (was an egg),
+  soft dark dorsal mantle, two-tone belly/rump, throat ruff.
+- WOLF: rewrote shared addRuff (was a speckly cauliflower ball → dense hanging vertical
+  strands, tighter shells, gentle alphaTest ramp, per-shell sag) = thick mane + shoulder
+  cape; bushier brush tail. deer/bison ruffs benefit from the same fix.
+- SNOW HARE: was DARK BROWN (missing vertex-color attr → near-black under the coat's
+  vertexColors material). Baked white+grey-undertone, black ear tips, pink nose, bigger
+  dark eyes, compact crouch → cute white winter hare.
+- SHARED: makeCoat onBeforeCompile value-bands by world-up (under-volumes darker, top
+  lifted) + warm fresnel rim + cool snow-dust on up-faces. Per-vertex, no new uniforms,
+  shared compiled program (faunaCoat key) → instancing-safe.
+- TRIS cut 41-42%: deer 10154→5920, wolf 7702→4558, bison 8226→4810, hare 2484
+  (loft/ruff/leg resolutions trimmed; smooth lofted bodies are the floor above 4k).
+- VERIFY: tsc clean (owned files), bun tests/e2e.ts 24/24 (animals deer-kind 26/bison 5/
+  hares 5/wolves 4, MP m0-divergence 0.1m = WIRE INTACT, 82/83 fps MP, 120 solo). Death
+  gallery (fauna-aaa-verify.ts) confirms all 4 still buckle+roll onto flank, deer antler
+  palm/fingers fold to rest on ground. Evidence: verification/fauna-look/ (CONTACT-SHEET.md
+  + before/ + after/ hero·side·front·lineup per species). New harness: tests/fauna-look-shot.ts
+  (:5407) + __fauna.cam()/.tris() hooks in fauna-demo.ts.
+
+## RAVEN VISUAL FIDELITY pass (2026-06-12, raven-polish agent) — DONE (uncommitted)
+Killed the "minimal quads/Vs" raven read. `src/entities/scavengers.ts` (582 lines,
+only file touched — no new files). New `buildRavenGeo()` (~165 tris):
+- Body: flattened hex-prism fuselage (4 rings, nose + tail caps)
+- Bill: 4-sided stub extending forward-down (stout heavy-bill silhouette)
+- Wings (×2): 3-panel cambered strip + 5 cascading primary-feather triangles at tip
+  → fingered wingtip read characteristic of corvids
+- Tail: 3-layer fan spread to blunt wedge point (raven diamond tail vs crow)
+New `buildRavenMaterial()`: MeshStandardMaterial + `onBeforeCompile` shader patch:
+- Base: near-black warm #111318 (never pure black per ART-DIRECTION)
+- Dorsal sheen: top-surface N·Up dot → +#2f3f52 cool steel-blue (iridescent)
+- Rim: pow(1-|viewNorm·N|, 3.2) × #384060 at grazing angles (not pure-environment)
+Glide-flap-flap-glide rhythm: GLIDE_DUR=1.9s (wings ease to +5° dihedral) →
+BURST (FLAP_BEATS=2 flaps × 0.22s each, asymmetric down/up-stroke 55/45%)
+→ repeat. Bird-to-bird stagger via seed-based `cycleT` offset.
+Banking: roll = atan(rate²×ring / g) (centripetal bank formula) clamped ±35°.
+Altitude wander: per-bird low-freq sine (freq 0.31 Hz, amp 1.2-3.0m).
+Dive-and-rise: when over a carcass, 1.8% chance/s to stoop DIVE_DOWN=4.2m then
+rise back (smooth easeInOut transitions, DIVE_SPEED=0.4, RISE_SPEED=0.12).
+Ground-hop: birds[0..1] land near carcass when player >20m away; flush off <8m.
+VERIFY: tsc clean (scavengers.ts, no project errors introduced), vite build clean
+(335ms). e2e 18/18 core + evolution + MP pass (6 one-click-party-url tests fail —
+pre-existing, confirmed in previous runs, not from scavengers). Evidence:
+verification/raven-look/circling-flock-wide.png + single-raven-close.png +
+bank-turn-close.png. Silhouettes read as ravens at distance; banking + stagger
+clearly visible; no pure black (material sheen confirmed).
+
 
 ## STAGED MAMMOTH DEATH pass (2026-06-12, creature-death animator) — DONE (uncommitted)
 Killed the "barely tips 0.45rad" carcass. New src/entities/mammoth-death.ts (106 lines):

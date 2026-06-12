@@ -28,7 +28,8 @@ const TAIL = [
   new THREE.Vector3(0, -0.26, -0.48),
   new THREE.Vector3(0, -0.40, -0.62),
 ];
-const tailRadius = (t: number): number => 0.035 + 0.03 * Math.sin(Math.PI * Math.min(t * 1.3, 1));
+// Bushy brush tail: swells thick through the middle, tapers to a dark tip.
+const tailRadius = (t: number): number => 0.05 + 0.055 * Math.sin(Math.PI * Math.min(t * 1.1, 1));
 
 interface LegCfg { x: number; z: number; up: number; lo: number; tph: number; rph: number }
 const LEGS: LegCfg[] = [ // tph = trot (diagonal pairs), rph = bound-ish run
@@ -64,7 +65,10 @@ export class Wolf implements DeathPosable {
       c.multiplyScalar(1 - 0.38 * saddle * (1 - under));
     });
     this.torso = this.add(torsoGeo, coat, this.body);
-    addRuff(this.body, 0, 0.62, 0.40, 0.19, 0.24, 0.21, ['#55514b', '#6e6a64', '#8d8779']);
+    // Neck ruff + shoulder mantle: WIDE across the shoulders, shallow front-back, so
+    // it reads as a thick predator cape — not a pom-pom ball stuck on the neck.
+    addRuff(this.body, 0, 0.60, 0.34, 0.26, 0.20, 0.17, ['#4a463f', '#5e5a52', '#787268']);
+    addRuff(this.body, 0, 0.66, 0.10, 0.20, 0.15, 0.18, ['#48443d', '#5b574f']); // shoulder cape
     this.head.position.copy(HEAD_PIVOT);
     this.body.add(this.head);
     const headGeo = loft(HEAD, 18, 14, 2, 1, 0.01);

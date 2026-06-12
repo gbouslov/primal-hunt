@@ -119,15 +119,15 @@ export function slimLeg(
   rTop: number, rBot: number, len: number, joint: boolean,
 ): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  const shaft = new THREE.CylinderGeometry(rTop, rBot, len, 10, 2);
+  const shaft = new THREE.CylinderGeometry(rTop, rBot, len, 8, 1);
   shaft.translate(0, -len / 2, 0);
   parts.push(shaft);
   if (joint) {
-    const ball = new THREE.SphereGeometry(rBot * 1.15, 8, 6);
+    const ball = new THREE.SphereGeometry(rBot * 1.15, 7, 5);
     ball.translate(0, -len, 0);
     parts.push(ball);
   } else {
-    const hoof = new THREE.CylinderGeometry(rBot + 0.005, rBot + 0.02, 0.07, 8, 1);
+    const hoof = new THREE.CylinderGeometry(rBot + 0.005, rBot + 0.02, 0.07, 7, 1);
     hoof.translate(0, -(len - 0.035), 0);
     parts.push(hoof);
   }
@@ -185,6 +185,38 @@ export function makeCoat(seed: number, base: string, palette: string[]): THREE.M
     sheen: 0.35, sheenRoughness: 0.72,
     sheenColor: new THREE.Color(base).multiplyScalar(0.6),
   });
+  // Kill the flat single-color read: value-band by world-up (under-volumes darker,
+  // top/back lighter), add a warm fresnel rim, and dust snow on up-facing surfaces.
+  // Per-vertex, no extra uniforms (uses built-in cameraPosition) → instancing-safe.
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying vec3 vCoatN;\nvarying vec3 vCoatV;\n' +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec4 coatWp = modelMatrix * vec4(transformed, 1.0);
+        vCoatN = normalize(mat3(modelMatrix) * normal);
+        vCoatV = cameraPosition - coatWp.xyz;`,
+      );
+    shader.fragmentShader =
+      'varying vec3 vCoatN;\nvarying vec3 vCoatV;\n' +
+      shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `#include <dithering_fragment>
+        vec3 cN = normalize(vCoatN);
+        vec3 cV = normalize(vCoatV);
+        // 1. value band: belly/underside in shadow-volume darker, back/top lifted.
+        float upN = cN.y * 0.5 + 0.5;            // 0 under → 1 up
+        gl_FragColor.rgb *= mix(0.80, 1.12, upN);
+        // 2. warm fresnel rim so living things pop from the background (ART rim light).
+        float cf = pow(1.0 - max(0.0, dot(cN, cV)), 3.0);
+        gl_FragColor.rgb += vec3(0.34, 0.24, 0.12) * cf;
+        // 3. snow dusting on up-facing surfaces (world-up mask, cool white).
+        float dust = smoothstep(0.62, 1.0, cN.y) * 0.16;
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.84, 0.89, 0.97), dust);`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'faunaCoat';
   coatCache.set(seed, mat);
   return mat;
 }
@@ -207,48 +239,69 @@ const ruffCache = new Map<string, THREE.MeshStandardMaterial>();
 
 function ruffStrands(): THREE.CanvasTexture {
   if (ruffAlpha) return ruffAlpha;
-  const S = 128;
+  const S = 256;
   const rng = mulberry32(4407);
   const cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const ctx = cv.getContext('2d')!;
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, S, S);
-  ctx.lineWidth = 1;
-  for (let i = 0; i < 2600; i++) {
-    const g = Math.floor((0.35 + 0.65 * rng()) * 255);
+  ctx.lineCap = 'round';
+  // Dense, long, near-vertical hanging strands (v = down) with clumps + gaps — a
+  // hanging mane, not a speckle ball. Long tapered guard hairs reach the outer
+  // shells so the fringe breaks the silhouette into hair rather than a hard sphere.
+  for (let i = 0; i < 7000; i++) {
+    const v = 0.30 + 0.70 * Math.pow(rng(), 0.7); // a few survive to the tallest shells
+    const g = Math.floor(v * 255);
     ctx.strokeStyle = `rgb(${g},${g},${g})`;
+    ctx.lineWidth = 0.8 + rng() * 0.9;
     const x = rng() * S, y = rng() * S;
+    const len = 10 + rng() * 26;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + (rng() - 0.5) * 4, y + 4 + rng() * 8);
+    ctx.lineTo(x + (rng() - 0.5) * 4, y + len); // hangs downward (+v)
     ctx.stroke();
+  }
+  for (let i = 0; i < 4000; i++) { // fine under-fuzz keeps inner shells solid
+    const g = Math.floor((0.2 + 0.3 * rng()) * 255);
+    ctx.fillStyle = `rgb(${g},${g},${g})`;
+    ctx.fillRect(Math.floor(rng() * S), Math.floor(rng() * S), 1, 1 + (rng() < 0.4 ? 1 : 0));
   }
   ruffAlpha = new THREE.CanvasTexture(cv);
   ruffAlpha.wrapS = ruffAlpha.wrapT = THREE.RepeatWrapping;
   return ruffAlpha;
 }
 
-/** Concentric alpha-strand shells = cheap shaggy ruff/fringe (no per-frame cost). */
+/**
+ * Shaggy ruff/mane built from concentric alpha-strand shells that DROOP downward
+ * per layer — so it hangs like winter fur instead of reading as a speckly ball.
+ * More shells + a gentle alphaTest ramp give a soft fringe; the outer shells sag
+ * (gravity) and thin out. Cheap (no per-frame cost), shared materials per key.
+ */
 export function addRuff(
   parent: THREE.Object3D, x: number, y: number, z: number,
   rx: number, ry: number, rz: number, colors: string[],
 ): void {
-  const geo = new THREE.SphereGeometry(1, 14, 10);
+  const geo = new THREE.SphereGeometry(1, 13, 9); // low-poly shell; alpha strands carry detail
   geo.scale(rx, ry, rz);
-  for (let i = 0; i < colors.length; i++) {
-    const key = `${colors[i]}:${i}`;
+  const layers = colors.length + 2; // a few extra shells for a soft, dense fringe
+  for (let i = 0; i < layers; i++) {
+    const t = i / (layers - 1);
+    const col = colors[Math.min(colors.length - 1, Math.floor(t * colors.length))];
+    const key = `${col}:${i}/${layers}`;
     let m = ruffCache.get(key);
     if (!m) {
       m = new THREE.MeshStandardMaterial({
-        color: colors[i], alphaMap: ruffStrands(), alphaTest: 0.24 + 0.2 * i,
-        roughness: 0.94, metalness: 0, side: THREE.DoubleSide,
+        color: col, alphaMap: ruffStrands(),
+        alphaTest: 0.12 + 0.62 * t, // gentle ramp: dense roots → wispy tips
+        roughness: 0.95, metalness: 0, side: THREE.DoubleSide,
       });
       ruffCache.set(key, m);
     }
     const shell = new THREE.Mesh(geo, m);
-    shell.scale.setScalar(1 + i * 0.11);
-    shell.position.set(x, y, z);
+    const s = 1 + i * 0.055; // tighter spacing → reads as one volume, not stacked rings
+    shell.scale.set(s, s, s);
+    shell.position.set(x, y - i * 0.018 * ry, z); // each shell sags a hair (mane hang)
     shell.castShadow = false;
     parent.add(shell);
   }

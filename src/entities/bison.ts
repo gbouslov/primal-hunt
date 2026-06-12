@@ -123,7 +123,7 @@ export class SteppeBison implements DeathPosable {
     const coat = makeCoat(seed, '#5c4533', ['#6e543d', '#453326', '#84684d', '#2f241c']);
     this.group.add(this.body);
 
-    const torsoGeo = loft(TORSO, 24, 24, 3, 2);
+    const torsoGeo = loft(TORSO, 22, 20, 3, 2);
     bakeTint(torsoGeo, (x, y, z, c) => {
       const beard = sstep(z, 0.50, 1.14) * sstep(y, 1.08, 1.55);
       const hump = sstep(y, 1.25, 1.74) * sstep(z, 0.05, 0.78);

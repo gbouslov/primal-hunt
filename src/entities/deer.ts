@@ -1,20 +1,24 @@
 import * as THREE from 'three';
 import { loft, makeTube, updateTube, scaleUV, bakeTint, type Station } from './mammoth-geo';
-import { addEyeCatch, makeCoat, slimLeg, type Critter } from './quadruped';
+import { addEyeCatch, addRuff, makeCoat, slimLeg, type Critter } from './quadruped';
 import type { DeathPosable } from './quadruped-gait';
 import { mulberry32 } from '../core/rng';
 
 // Megaloceros giganteus (giant elk) — ~2.1 m at the withers; males carry huge
 // palmate antlers. Same conventions as Mammoth: origin at ground level between
 // the feet, +Z forward, pure Group-hierarchy articulation, no skeleton.
+// Deep-chested giant deer: a pronounced withers hump over the shoulders, a back
+// that slopes DOWN toward a powerful haunch, then tucks to the tail. The hump +
+// slope is the silhouette read (currently a smooth egg).
 const TORSO: Station[] = [
-  { z: 1.00, y: 1.55, rx: 0.14, ry: 0.18 },
-  { z: 0.82, y: 1.56, rx: 0.27, ry: 0.36 },
-  { z: 0.45, y: 1.58, rx: 0.32, ry: 0.46 }, // withers ~2.04 m
-  { z: 0.00, y: 1.50, rx: 0.30, ry: 0.40 },
-  { z: -0.50, y: 1.46, rx: 0.29, ry: 0.38 },
-  { z: -0.90, y: 1.45, rx: 0.23, ry: 0.31 },
-  { z: -1.12, y: 1.44, rx: 0.10, ry: 0.16 },
+  { z: 1.02, y: 1.52, rx: 0.15, ry: 0.20 },
+  { z: 0.84, y: 1.58, rx: 0.29, ry: 0.40 },
+  { z: 0.52, y: 1.70, rx: 0.34, ry: 0.50 }, // SHOULDER HUMP — peak of the withers
+  { z: 0.18, y: 1.58, rx: 0.34, ry: 0.46 }, // back dips behind the hump
+  { z: -0.28, y: 1.50, rx: 0.33, ry: 0.42 },
+  { z: -0.66, y: 1.52, rx: 0.34, ry: 0.42 }, // HAUNCH swells out over the hind legs
+  { z: -0.98, y: 1.47, rx: 0.24, ry: 0.32 },
+  { z: -1.16, y: 1.44, rx: 0.10, ry: 0.16 },
 ];
 // Neck + head as one loft, pivot at the chest so the whole neck raises/stretches.
 const NECK: Station[] = [
@@ -27,13 +31,18 @@ const NECK: Station[] = [
 ];
 const NECK_PIVOT = new THREE.Vector3(0, 1.62, 0.92);
 
-const BEAM = [ // antler main beam, right side (neck-local), mirrored for left
-  new THREE.Vector3(0.07, 0.74, 0.42),
-  new THREE.Vector3(0.27, 0.92, 0.30),
-  new THREE.Vector3(0.62, 1.10, 0.18),
-  new THREE.Vector3(1.02, 1.40, 0.20),
+// Real Megaloceros: a short pedicle off the crown, then the beam sweeps strongly
+// OUT and BACK (−z) while rising, flaring into a broad palm raked backward. The
+// ~3.5 m span makes it majestic in silhouette from front AND side. Beam = right
+// side (neck-local), mirrored for left. z runs +forward; tips pull well behind.
+const BEAM = [
+  new THREE.Vector3(0.06, 0.70, 0.30),
+  new THREE.Vector3(0.30, 0.86, 0.14),
+  new THREE.Vector3(0.66, 1.00, -0.06),
+  new THREE.Vector3(1.02, 1.18, -0.30),
+  new THREE.Vector3(1.34, 1.40, -0.46), // into the palm root, swept back
 ];
-const beamRadius = (t: number): number => 0.05 * (1 - 0.66 * t);
+const beamRadius = (t: number): number => 0.058 * (1 - 0.62 * t);
 
 interface LegCfg { x: number; z: number; up: number; lo: number; wph: number; rph: number; hind: boolean }
 const LEGS: LegCfg[] = [ // wph = 4-beat walk phase, rph = bounding-gallop phase
@@ -96,24 +105,28 @@ export class Deer implements DeathPosable {
     const coat = makeCoat(8011, '#776351', ['#867260', '#695745', '#94826e', '#564838']);
     const sex = male ? 1 : 0.95; // hinds read slightly greyer/flatter
     this.group.add(this.body);
-    const torsoGeo = loft(TORSO, 36, 34, 4, 2);
-    bakeTint(torsoGeo, (_x, y, z, c) => { // grey-brown back -> cream belly + rump patch
-      const belly = sstep(1.45 - y, 0, 0.35);
-      const rump = sstep(-z, 0.55, 1.0) * sstep(y, 1.25, 1.55);
-      const cream = Math.max(belly, rump);
-      c.setRGB(1 + 0.42 * cream, 1 + 0.4 * cream, 1 + 0.26 * cream);
-      c.multiplyScalar((1 - 0.1 * sstep(y, 1.6, 1.9) * (1 - cream)) * sex); // darker dorsal
+    const torsoGeo = loft(TORSO, 28, 26, 4, 2);
+    bakeTint(torsoGeo, (_x, y, z, c) => { // two-tone winter pelage
+      const belly = sstep(1.40 - y, 0, 0.34);
+      const rump = sstep(-z, 0.55, 1.05) * sstep(y, 1.30, 1.62); // paler rump patch
+      const cream = Math.max(belly * 0.8, rump);
+      c.setRGB(1 + 0.46 * cream, 1 + 0.44 * cream, 1 + 0.30 * cream);
+      // DARK MANTLE over the shoulders/withers: a soft dorsal cape, not a patch.
+      const mantle = sstep(z, -0.3, 0.7) * sstep(y, 1.40, 1.78) * (1 - cream);
+      c.multiplyScalar((1 - 0.16 * mantle) * sex);
     });
     this.torso = this.shadowMesh(torsoGeo, coat, this.body);
     this.neck.position.copy(NECK_PIVOT);
     this.body.add(this.neck);
-    const neckGeo = loft(NECK, 26, 22, 3, 2);
+    const neckGeo = loft(NECK, 20, 18, 3, 2);
     bakeTint(neckGeo, (_x, y, z, c) => { // dark muzzle, cream throat
       const muzzle = sstep(z, 0.62, 0.86) * sstep(y, 0.4, 0.56);
       const throat = sstep(-y, 0.0, 0.14) * (1 - sstep(z, 0.2, 0.5));
       c.setScalar((1 - 0.3 * muzzle + 0.22 * throat) * sex);
     });
     this.shadowMesh(neckGeo, coat, this.neck);
+    // Throat ruff: shaggy winter mane hanging under the neck (alpha-strand shells).
+    addRuff(this.neck, 0, -0.06, 0.06, 0.17, 0.20, 0.20, ['#4a3a2c', '#5b4636', '#6f5743']);
     this.buildFace(coat);
     if (male) this.buildAntlers();
     else this.group.scale.setScalar(0.9); // hinds: no antlers, slighter build
@@ -176,33 +189,54 @@ export class Deer implements DeathPosable {
 
   private buildAntlers(): void {
     const bone = makeAntlerMaterial();
-    const palmGeo = new THREE.SphereGeometry(1, 14, 10);
-    palmGeo.scale(0.32, 0.58, 0.055); // broad flat palm
-    const tineGeo = new THREE.ConeGeometry(0.034, 0.34, 6);
-    tineGeo.translate(0, 0.17, 0);
-    const browGeo = new THREE.ConeGeometry(0.03, 0.26, 6);
-    browGeo.translate(0, 0.13, 0);
+    // Broad palmate blade: a thin shovel, longer than tall, leading edge thicker.
+    const palmGeo = new THREE.SphereGeometry(1, 14, 9);
+    palmGeo.scale(0.50, 0.40, 0.05); // wide shovel, flattened in local z
+    bakeTint(palmGeo, (_x, y, _z, c) => // darker grain wash low, pale toward the rim
+      c.setScalar(0.82 + 0.22 * sstep(y, -0.1, 0.4)));
+    // Curved finger tines — a short tube each so they hook up-and-back like fingers.
+    // Built along +Y (up) so they rise off the blade's trailing edge and curl rearward.
+    const fingerCurve = (len: number): THREE.BufferGeometry => {
+      const g = makeTube(6, 5, 1, 1);
+      updateTube(g, new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0, 0.16 * len, -0.04 * len),
+        new THREE.Vector3(0, 0.30 * len, -0.14 * len),
+        new THREE.Vector3(0, 0.40 * len, -0.26 * len), // curls back at the tip
+      ]), (t) => 0.032 * (1 - 0.74 * t));
+      return g;
+    };
+    const browGeo = new THREE.ConeGeometry(0.032, 0.30, 6);
+    browGeo.translate(0, 0.15, 0);
     for (const side of [1, -1] as const) {
-      const beamGeo = makeTube(14, 7, 1, 1); // v 0..1 = root->tip for the base-brown wash
+      const beamGeo = makeTube(16, 7, 1, 1); // v 0..1 = root->tip for the base-brown wash
       updateTube(beamGeo, new THREE.CatmullRomCurve3(
         BEAM.map((p) => new THREE.Vector3(p.x * side, p.y, p.z)),
       ), beamRadius);
       this.shadowMesh(beamGeo, bone, this.neck);
-      const palm = new THREE.Group(); // palm + tine fan in its own tilted frame
-      palm.position.set(0.80 * side, 1.10, 0.20);
-      palm.rotation.set(-0.22, 0.30 * side, 1.18 * side); // raked out, near-horizontal
+      // Palm frame at the swept-back beam tip. The shovel is built wide along local
+      // X and is tilted so its broad face cups UP-and-FORWARD — head-on you see the
+      // full breadth (the iconic Megaloceros read), and the blade still sweeps out
+      // and back. Local: x = blade width (outward), y = depth toward the tines.
+      const palm = new THREE.Group();
+      palm.position.set(1.30 * side, 1.40, -0.42);
+      // Splay outward (z) + only a moderate back-cup (x) so the broad face presents
+      // toward a front-high viewer AND sweeps back in profile — readable from both.
+      palm.rotation.set(-0.50, -0.34 * side, 1.05 * side);
       this.neck.add(palm);
-      this.shadowMesh(palmGeo, bone, palm);
-      for (let k = 0; k < 6; k++) {
-        const a = (-0.95 + k * 0.38) * side; // fingers fan off the outer rim
-        const tine = new THREE.Mesh(tineGeo, bone);
-        tine.position.set(Math.sin(a) * 0.30, Math.cos(a) * 0.56, 0);
-        tine.rotation.z = -a;
-        palm.add(tine);
+      const blade = this.shadowMesh(palmGeo, bone, palm);
+      blade.scale.set(1.18, 1.08, 1); // a touch larger for span
+      // 5 finger tines off the trailing rim of the shovel (local +y), fanning out.
+      for (let k = 0; k < 5; k++) {
+        const u = k / 4; // 0 inner → 1 outer along the blade width
+        const finger = this.shadowMesh(fingerCurve(0.95 + u * 0.8), bone, palm);
+        finger.position.set((-0.36 + u * 0.84) * side, 0.36, -0.02); // along the far (y) rim
+        finger.rotation.z = (-0.5 + u * 0.5) * side; // splay inner→outer like fingers
+        finger.rotation.x = -0.10;
       }
-      const brow = new THREE.Mesh(browGeo, bone); // brow tine over the eyes
-      brow.position.set(0.13 * side, 0.78, 0.50);
-      brow.rotation.set(1.25, 0, 0.35 * side);
+      const brow = new THREE.Mesh(browGeo, bone); // brow tine forward over the eyes
+      brow.position.set(0.12 * side, 0.74, 0.44);
+      brow.rotation.set(1.15, 0, 0.28 * side);
       this.neck.add(brow);
     }
   }

@@ -98,16 +98,49 @@ function revive(s: Spec): void {
   s.obj.group.position.set(s.x, 0, 0);
 }
 
+const SPEC_X: Record<string, number> = { deer: -4.5, wolf: -0.5, hare: 2.5, bison: 6.5 };
+const SPEC_CY: Record<string, number> = { deer: 1.5, wolf: 0.6, hare: 0.45, bison: 1.2 };
+const SPEC_R: Record<string, number> = { deer: 6.0, wolf: 3.0, hare: 2.0, bison: 5.5 };
+
+/** Verifier camera presets — frame one species hero/side/front or the whole lineup. */
+function setCam(spec: string): void {
+  auto = false;
+  const [mode, kind] = spec.split(':');
+  if (mode === 'lineup' || !kind) {
+    camera.position.set(1, 5.2, 16); controls.target.set(1, 1.0, 0); controls.update(); return;
+  }
+  const x = SPEC_X[kind] ?? 0, cy = SPEC_CY[kind] ?? 1, r = SPEC_R[kind] ?? 4;
+  controls.target.set(x, cy, 0);
+  if (mode === 'hero') camera.position.set(x + r * 0.72, cy + r * 0.42, r * 1.05);
+  else if (mode === 'side') camera.position.set(x + r * 1.25, cy + r * 0.12, 0.01);
+  else camera.position.set(x, cy + r * 0.18, r * 1.35); // front
+  controls.update();
+}
+
 // Verifier control surface — deterministic, frame-stepped.
 (window as unknown as { __fauna: unknown }).__fauna = {
   setSpeed(v: number) { auto = false; speed = THREE.MathUtils.clamp(v, 0, 1); },
   setCreep(v: number) { creep = v; },
   setAlert(v: number) { alert = v; },
+  cam(spec: string) { setCam(spec); },
   killAll(killSpeed = 1) { for (const s of specs) kill(s, killSpeed); },
   kill(kind: Kind, killSpeed = 1) { const s = specs.find((q) => q.kind === kind); if (s) kill(s, killSpeed); },
   flinchAll() { for (const s of specs) startFlinch(s.c); },
   reviveAll() { for (const s of specs) revive(s); },
   deadT(kind: Kind) { return specs.find((q) => q.kind === kind)?.c.deadT ?? -1; },
+  tris() {
+    const out: Record<string, number> = {};
+    for (const s of specs) {
+      let n = 0;
+      s.obj.group.traverse((o) => {
+        const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+        if (!g || !g.attributes?.position) return;
+        n += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+      });
+      out[s.kind] = Math.round(n);
+    }
+    return out;
+  },
   dbg() {
     return specs.map((s) => ({
       kind: s.kind, dead: s.dead,
