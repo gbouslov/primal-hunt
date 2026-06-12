@@ -23,7 +23,7 @@
 
 import type { AnimalKind, GameEvent, Species } from '../net/protocol';
 
-export type SessionMode = 'coop' | 'versus';
+export type SessionMode = 'coop' | 'versus' | 'daily';
 export type NetRole = 'local' | 'guest';
 // N-way tribes: any of the five species may field a tribe, so scores are a
 // sparse per-species map. Missing key = 0 meat. Use scoreOf()/addScore().
@@ -31,6 +31,7 @@ export type TribeScores = Partial<Record<Species, number>>;
 
 export const CAMP = { x: 0, z: 8 };
 export const ROUND_SECONDS = 720; // 12 min — "sundown"
+export const DAILY_ROUND_SECONDS = 600; // 10 min — one daily attempt
 // FEAST FLIP: feeding one meat adds this to the feast meter (0..100). ~6 timely feeds
 // reach a LEGENDARY FEAST; one butchered mammoth (3×6 meat) carries a tribe most of
 // the way. No drain — the meter only climbs.
@@ -85,6 +86,7 @@ export type SagaStats = {
   wolves: number;
   throws: number;
   hits: number;
+  deaths: number;
   spearsLost: number; // thrown spears never recovered (set < grant tally)
   bestThrowM: number; // best landed-throw distance, metres
   longestChaseS: number; // longest continuous sprint, seconds
@@ -148,6 +150,7 @@ export class HuntSession {
   private feastCrossed = 0; // highest threshold count already celebrated
   private wellFedT = 0; // WELL-FED seconds remaining
   private timeLeft: number;
+  private readonly roundSeconds: number;
   private readonly scores: TribeScores = {};
   private sinceDamage = 1e9;
   private sprinting = false;
@@ -161,7 +164,7 @@ export class HuntSession {
   private readonly butchered = new Map<number, number>(); // carcassIdx → harvest count
   private readonly saga: SagaStats = {
     mammoths: 0, deer: 0, wolves: 0, throws: 0, hits: 0,
-    spearsLost: 0, bestThrowM: 0, longestChaseS: 0, feast: 0,
+    deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0, feast: 0,
   };
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
     { update: [], death: [], respawn: [], roundEnd: [], feastTier: [], harvest: [], fed: [] };
@@ -169,7 +172,8 @@ export class HuntSession {
   constructor(opts: SessionOpts) {
     this.mode = opts.mode ?? 'coop';
     this.tribe = opts.tribe;
-    this.timeLeft = opts.roundSeconds ?? ROUND_SECONDS;
+    this.roundSeconds = opts.roundSeconds ?? ROUND_SECONDS;
+    this.timeLeft = this.roundSeconds;
   }
 
   on<K extends keyof SessionEvents>(ev: K, cb: (p: SessionEvents[K]) => void): this {
@@ -336,6 +340,7 @@ export class HuntSession {
     this.hp = Math.max(0, this.hp - dmg);
     if (this.hp <= 0) {
       this.dead = true;
+      this.saga.deaths++;
       this.respawnIn = RESPAWN_S;
       this.butcherStop();
       this.emit('death', undefined);
@@ -387,11 +392,11 @@ export class HuntSession {
     this.saga.feast = this.feast;
     const tier = feastTierFor(this.feast);
     let result: RoundResult;
-    if (this.mode === 'coop') {
+    if (this.mode === 'coop' || this.mode === 'daily') {
       // FEAST FLIP: co-op always "wins" — the round is a harvest, win = any feast at all.
       result = {
-        mode: 'coop', win: tier.tier >= 1, winner: null, starved: false, feastTier: tier,
-        scores: { ...this.scores }, survivedS: ROUND_SECONDS - Math.max(0, this.timeLeft),
+        mode: this.mode, win: tier.tier >= 1, winner: null, starved: false, feastTier: tier,
+        scores: { ...this.scores }, survivedS: this.roundSeconds - Math.max(0, this.timeLeft),
         saga: this.sagaStats(),
       };
     } else {
@@ -403,7 +408,7 @@ export class HuntSession {
       const winner: Species | 'tie' = leaders.length === 1 ? leaders[0] : 'tie';
       result = {
         mode: 'versus', win: winner === this.tribe, winner, starved: false, feastTier: tier,
-        scores: { ...this.scores }, survivedS: ROUND_SECONDS - Math.max(0, this.timeLeft),
+        scores: { ...this.scores }, survivedS: this.roundSeconds - Math.max(0, this.timeLeft),
         saga: this.sagaStats(),
       };
     }

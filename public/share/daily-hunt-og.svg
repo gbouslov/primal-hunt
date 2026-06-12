@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+  <title id="title">Primal Hunt Daily</title>
+  <desc id="desc">Cave-painting style hunters facing a mammoth under an aurora.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+      <stop offset="0" stop-color="#0a1117"/>
+      <stop offset=".55" stop-color="#14181d"/>
+      <stop offset="1" stop-color="#251a12"/>
+    </linearGradient>
+    <radialGradient id="fire" cx="50%" cy="84%" r="52%">
+      <stop offset="0" stop-color="#b8742f" stop-opacity=".48"/>
+      <stop offset=".42" stop-color="#8a4f22" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#sky)"/>
+  <path d="M0 125 C190 70 270 160 430 104 C580 52 690 112 815 86 C990 48 1080 96 1200 72 L1200 0 L0 0 Z" fill="#1b2c33" opacity=".7"/>
+  <path d="M0 225 C160 168 310 215 480 165 C650 114 760 182 915 148 C1040 120 1110 144 1200 132 L1200 0 L0 0 Z" fill="#263840" opacity=".42"/>
+  <path d="M145 95 C300 55 435 66 575 108 C698 145 842 122 1030 62" fill="none" stroke="#5bbd91" stroke-width="12" stroke-linecap="round" opacity=".35" filter="url(#soft)"/>
+  <path d="M166 122 C338 76 474 88 624 124 C768 158 887 142 1050 92" fill="none" stroke="#7ad4c8" stroke-width="5" stroke-linecap="round" opacity=".36"/>
+  <circle cx="985" cy="104" r="48" fill="#e8dfc8" opacity=".08"/>
+  <rect y="418" width="1200" height="212" fill="#191410"/>
+  <path d="M0 420 C185 385 280 446 410 412 C560 372 700 434 830 402 C978 366 1076 392 1200 370 L1200 630 L0 630 Z" fill="#2a231a"/>
+  <ellipse cx="610" cy="548" rx="510" ry="104" fill="url(#fire)"/>
+
+  <g transform="translate(678 276)" fill="#2f251c" stroke="#e8dfc8" stroke-opacity=".5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M75 58 C126 7 235 12 286 64 C336 116 326 195 257 212 C182 231 73 203 32 151 C-8 101 16 78 75 58 Z" fill="#2f251c"/>
+    <path d="M55 84 C25 51 0 47 -20 73 C3 80 27 90 47 111" fill="none"/>
+    <path d="M272 78 C315 58 365 74 394 109 C356 103 325 116 300 145" fill="none"/>
+    <path d="M67 189 L32 274 M128 209 L116 292 M223 211 L246 292 M279 189 L328 270" fill="none"/>
+    <circle cx="41" cy="80" r="7" fill="#e8dfc8" stroke="none" opacity=".75"/>
+    <path d="M4 120 C45 105 81 110 109 137" fill="none" stroke="#b8742f" stroke-width="6" opacity=".85"/>
+  </g>
+
+  <g stroke="#b8742f" stroke-width="8" stroke-linecap="round" fill="none">
+    <g transform="translate(126 366)">
+      <circle cx="28" cy="18" r="10" fill="#b8742f" stroke="none"/>
+      <path d="M28 31 L28 92 M28 47 L3 71 M28 48 L74 25 M75 24 L112 12 M28 92 L2 151 M28 92 L62 148"/>
+    </g>
+    <g transform="translate(240 389) scale(.88)">
+      <circle cx="28" cy="18" r="10" fill="#b8742f" stroke="none"/>
+      <path d="M28 31 L28 92 M28 48 L3 68 M28 48 L74 54 M74 54 C102 22 126 34 138 52 M28 92 L6 151 M28 92 L66 145"/>
+    </g>
+    <g transform="translate(348 356) scale(1.04)">
+      <circle cx="28" cy="18" r="10" fill="#b8742f" stroke="none"/>
+      <path d="M28 31 L28 92 M28 46 L0 52 M28 47 L82 9 M82 9 L128 -8 M28 92 L0 153 M28 92 L70 148"/>
+    </g>
+  </g>
+
+  <path d="M78 560 C226 522 374 542 520 562 C710 588 862 540 1115 552" fill="none" stroke="#e8dfc8" stroke-opacity=".18" stroke-width="3"/>
+  <path d="M100 590 C276 560 392 587 548 594 C736 604 902 580 1088 596" fill="none" stroke="#b8742f" stroke-opacity=".26" stroke-width="2"/>
+
+  <g font-family="Avenir Next Condensed, Arial Narrow, Helvetica, sans-serif" text-anchor="middle">
+    <text x="600" y="122" fill="#b8742f" font-size="28" letter-spacing="13">PRIMAL HUNT</text>
+    <text x="600" y="206" fill="#e8dfc8" font-size="82" font-weight="800" letter-spacing="7">DAILY HUNT</text>
+    <text x="600" y="258" fill="#d7c7aa" font-size="30" letter-spacing="5">SAME STEPPE. ONE HUNT. EVERY DAY.</text>
+    <text x="600" y="574" fill="#e8dfc8" font-size="30" letter-spacing="4">FEED THE FIRE. SHARE THE SAGA.</text>
+  </g>
+</svg>

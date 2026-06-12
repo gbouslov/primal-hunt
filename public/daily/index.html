@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primal Hunt Daily</title>
+  <meta name="description" content="Same steppe. One hunt. Every day. Play today's Daily Hunt, feed the fire, and share your saga." />
+  <meta name="theme-color" content="#0a0e12" />
+  <meta property="og:title" content="Primal Hunt Daily" />
+  <meta property="og:description" content="Same steppe. One hunt. Every day. Feed the fire and share your saga." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/share/daily-hunt-og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Primal Hunt Daily" />
+  <meta name="twitter:description" content="Same steppe. One hunt. Every day." />
+  <meta name="twitter:image" content="/share/daily-hunt-og.png" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #0a0e12; color: #e8dfc8; }
+    body {
+      display: grid; place-items: center; padding: 24px;
+      font-family: "Avenir Next Condensed", "Arial Narrow", Helvetica, sans-serif;
+      background:
+        radial-gradient(circle at 50% 78%, rgba(184, 116, 47, .22), transparent 42%),
+        linear-gradient(180deg, #0a1117, #14181d 48%, #251a12);
+      letter-spacing: .04em;
+    }
+    main { width: min(1020px, 100%); }
+    img {
+      display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover;
+      border: 1px solid rgba(232, 223, 200, .22);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, .58);
+      background: #14181d;
+    }
+    .copy { margin-top: 22px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 26px; align-items: start; }
+    h1 { margin: 0; font-size: clamp(36px, 8vw, 72px); line-height: .9; letter-spacing: .08em; }
+    p { margin: 10px 0 0; max-width: 560px; color: #cfc4ab; font-size: 19px; letter-spacing: .08em; }
+    .date { margin-top: 14px; color: #b8742f; font-size: 16px; font-weight: 800; letter-spacing: .22em; }
+    .share {
+      border: 1px solid rgba(232, 223, 200, .2);
+      background: rgba(10, 12, 15, .55);
+      box-shadow: inset 0 0 38px rgba(184, 116, 47, .07);
+      padding: 18px;
+    }
+    .share-label { color: #8d9aa6; font-size: 11px; letter-spacing: .32em; }
+    pre {
+      margin: 11px 0 14px; white-space: pre-wrap; color: #e8dfc8;
+      font: 700 18px/1.38 "Avenir Next Condensed", "Arial Narrow", Helvetica, sans-serif;
+      letter-spacing: .08em;
+    }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    a, button {
+      display: inline-block; padding: 14px 18px; color: #1a1208; text-decoration: none;
+      background: linear-gradient(180deg, #d18a3e, #8f5520);
+      border: 1px solid #e0a35c; font: inherit; font-size: 14px; font-weight: 800;
+      letter-spacing: .18em; text-align: center; cursor: pointer;
+    }
+    button.secondary { color: #e8dfc8; background: rgba(20, 24, 29, .72); border-color: rgba(232, 223, 200, .24); }
+    a:hover, button:hover { filter: brightness(1.08); }
+    .copied { margin-top: 9px; min-height: 16px; color: #e0a35c; font-size: 12px; letter-spacing: .16em; }
+    @media (max-width: 720px) {
+      body { padding: 16px; align-items: start; }
+      .copy { display: block; }
+      .share { margin-top: 20px; }
+      .actions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/share/daily-hunt-og.svg" alt="Primal Hunt Daily cave painting preview" />
+    <div class="copy">
+      <div>
+        <h1>DAILY HUNT</h1>
+        <p>Same world seed for everyone. Ten minutes to feed the fire, earn the saga card, and beat your friends.</p>
+        <div class="date" id="daily-date">TODAY'S HUNT</div>
+      </div>
+      <section class="share" aria-label="Daily Hunt share text">
+        <div class="share-label">COPY THE CHALLENGE</div>
+        <pre id="share-text">PRIMAL HUNT DAILY
+Same steppe. One hunt. Every day.
+Feed the fire, then send me your saga card.
+primal-hunt.app/daily</pre>
+        <div class="actions">
+          <a href="/">ENTER STEPPE</a>
+          <button class="secondary" id="copy-share" type="button">COPY</button>
+        </div>
+        <div class="copied" id="copy-state" role="status" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const monthDay = new Intl.DateTimeFormat(undefined, {
+      month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+    }).format(new Date());
+    const dateKey = new Date().toISOString().slice(0, 10);
+    let h = 0x811c9dc5;
+    for (const ch of `primal-hunt-${dateKey}`) {
+      h ^= ch.charCodeAt(0);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    const code = h.toString(36).toUpperCase().padStart(6, '0').slice(-6);
+    const shareText = `PRIMAL HUNT DAILY - ${monthDay}
+Same steppe. One hunt. Every day.
+Daily code: ${code}
+Feed the fire, then send me your saga card.
+primal-hunt.app/daily`;
+    document.getElementById('daily-date').textContent = `${monthDay.toUpperCase()} / ${code}`;
+    document.getElementById('share-text').textContent = shareText;
+    document.getElementById('copy-share').addEventListener('click', async () => {
+      const state = document.getElementById('copy-state');
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'Primal Hunt Daily', text: shareText, url: `${location.origin}/daily/` });
+          state.textContent = 'SHARE SHEET OPENED';
+          return;
+        }
+        await navigator.clipboard.writeText(shareText);
+        state.textContent = 'COPIED TO CLIPBOARD';
+      } catch {
+        state.textContent = 'SELECT THE TEXT ABOVE TO COPY';
+      }
+    });
+  </script>
+</body>
+</html>

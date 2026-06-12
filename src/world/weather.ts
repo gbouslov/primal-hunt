@@ -93,6 +93,13 @@ void main() {
  *  the grass wind) plus an occasional "gust haze": a 60-120s-period pulse that
  *  thickens the flakes and briefly raises fog density for a faint screen tint. */
 export class WeatherSystem {
+  /**
+   * Singleton ref: lets evo-wiring.ts reach the active instance without threading
+   * it through the worldFrame closure or EvoBootCtx (main.ts is frozen).
+   * Set to null on GC / page unload via the natural reload at round-end.
+   */
+  static instance: WeatherSystem | null = null;
+
   private points: THREE.Points;
   private mat: THREE.ShaderMaterial;
   private fog: THREE.FogExp2 | null;
@@ -102,9 +109,11 @@ export class WeatherSystem {
   private driftOff = new THREE.Vector2();
   private gustClock: number;
   private gust = 0; // 0..1 envelope
-  private rng = mulberry32(WORLD_SEED + 99);
+  private rng: () => number;
 
-  constructor(scene: THREE.Scene, sunDir?: THREE.Vector3) {
+  constructor(scene: THREE.Scene, sunDir?: THREE.Vector3, seed?: number) {
+    const baseSeed = seed ?? WORLD_SEED;
+    this.rng = mulberry32(baseSeed + 99);
     const sun = sunDir
       ? sunDir.clone().normalize()
       : new THREE.Vector3().setFromSphericalCoords(
@@ -114,7 +123,7 @@ export class WeatherSystem {
         );
     const seeds = new Float32Array(SNOW_COUNT * 3);
     const extra = new Float32Array(SNOW_COUNT);
-    const rng = mulberry32(WORLD_SEED + 98);
+    const rng = mulberry32(baseSeed + 98);
     for (let i = 0; i < SNOW_COUNT; i++) {
       seeds[i * 3] = rng();
       seeds[i * 3 + 1] = rng();
@@ -148,6 +157,18 @@ export class WeatherSystem {
     this.fog = scene.fog instanceof THREE.FogExp2 ? scene.fog : null;
     this.baseFogDensity = this.fog?.density ?? 0;
     this.gustClock = THREE.MathUtils.lerp(GUST_MIN_WAIT, GUST_MAX_WAIT, this.rng());
+    WeatherSystem.instance = this;
+  }
+
+  /**
+   * Evo-mode scatter-gain override: forward-scatter flakes toward the sun are
+   * multiplied by (1 + scatterGain * vScatter). At 1.4 (default) they create a
+   * noisy bright band in the sky when facing the sun at reduced evo exposure.
+   * Halving it removes the band while keeping subtle lit-snow halos.
+   * Hunt look is byte-identical when restored to SCATTER_GAIN (1.4).
+   */
+  setScatterGain(value: number): void {
+    this.mat.uniforms.uScatterGain.value = value;
   }
 
   update(dt: number, playerPos: THREE.Vector3): void {

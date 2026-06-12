@@ -146,7 +146,7 @@ export type Snapshot = {
 
 // ---- lobby ----
 
-export type GameMode = 'hunt' | 'evolution';
+export type GameMode = 'hunt' | 'evolution' | 'daily';
 
 export type LobbyMember = PlayerProfile & { ready: boolean };
 

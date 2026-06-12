@@ -36,6 +36,9 @@ const OBJECTIVE: Record<SessionMode, string> = {
   versus: 'FEAST RACE — your tribe against theirs. Hunt animals → BUTCHER '
     + 'carcasses [HOLD E] for MEAT → feed your fire [Q]. Biggest feast when the '
     + 'horn sounds at sundown wins.',
+  daily: 'DAILY HUNT — same variable seed for everyone today. You get ten minutes: '
+    + 'hunt animals → BUTCHER carcasses [HOLD E] for MEAT → feed the fire [Q]. '
+    + 'First run saves; replays are practice.',
 };
 
 const KEYS_MOVE: Array<[string, string]> = [

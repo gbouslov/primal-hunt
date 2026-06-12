@@ -20,8 +20,12 @@ import { encodePlayer, decodePlayer } from './net/protocol';
 import type { AnimalKind, GameEvent, GameMode, PlayerProfile, PlayerState } from './net/protocol';
 import { startEvolution } from './game/evo-wiring';
 import { previewTeams } from './net/protocol';
+import { buildHuntProfile, huntPerk } from './player/species-profile';
+import { SpeciesMorph } from './entities/species-morph';
+import { rungOfSpecies } from './game/species-ladder';
 import { createSync, GuestSync, HostSync, promoteToHost, type SyncPair } from './net/sync';
-import { HuntSession } from './game/session';
+import { DAILY_ROUND_SECONDS, HuntSession } from './game/session';
+import { isPractice, saveDailyRecord, todayUTC } from './game/daily-state';
 import { HUD } from './ui/hud';
 import { Guide } from './ui/guide';
 import { showLoading, hideLoading } from './ui/loading';
@@ -36,7 +40,7 @@ import { FPRig } from './player/fp-rig';
 import { WeaponSystem, type ProjectileKind } from './player/weapons';
 import { FeelManager, BreathFog } from './core/feel';
 import { Settings } from './ui/settings';
-import { WORLD_SEED } from './core/rng';
+import { dailySeed, WORLD_SEED } from './core/rng';
 
 setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
 new Lobby(({ net, self, mode, startWeapon }) =>
@@ -45,6 +49,10 @@ new Lobby(({ net, self, mode, startWeapon }) =>
 function bootGame(
   net: NetRoom | null, self: Session['self'], mode: GameMode, startWeapon: Session['startWeapon'],
 ): void {
+  const isDaily = mode === 'daily';
+  const roundDateStr = todayUTC();
+  const activeSeed = isDaily ? dailySeed(roundDateStr) : WORLD_SEED;
+  const practiceRun = isDaily ? isPractice(roundDateStr) : false;
   const engine = new Engine(document.getElementById('app')!);
   const input = new Input(engine.renderer.domElement);
   const terrain = new Terrain();
@@ -54,7 +62,7 @@ function bootGame(
   void buildVegetation(engine.scene, terrain); // async: trees pop in once the lazy ez-tree chunk lands
   const grass = new GrassSystem(engine.scene, terrain);
   const clouds = new CloudSystem(engine.scene, sky.sunDirection);
-  const weather = new WeatherSystem(engine.scene); // reads scene.fog — construct AFTER sky
+  const weather = new WeatherSystem(engine.scene, undefined, isDaily ? activeSeed : undefined); // after sky/fog
   new IceWater(engine.scene, terrain, engine.renderer); // static, no update()
   new Debris(engine.scene, terrain); // static, no update()
   const camp = new Camp(engine.scene, terrain);
@@ -95,22 +103,33 @@ function bootGame(
   // Herd grazes within sight of camp — players must FIND animals without a map,
   // so the first herd is visible from the spawn rise (user feedback 2026-06-11).
   const herd = new MammothHerd(engine.scene, terrain, {
-    seed: WORLD_SEED, spawnCenter: { x: 130, z: -100 }, iceZones: ICE_ZONES,
+    seed: isDaily ? activeSeed + 4242 : WORLD_SEED, spawnCenter: { x: 130, z: -100 }, iceZones: ICE_ZONES,
   });
   // First-10-seconds hook: spawn facing the herd; one distant trumpet places it (loop below).
   player.setFacing(Math.atan2(-(130 - player.position.x), -(-100 - player.position.z)));
   let introTrumpet = -1; // <0 waits for first pointer lock, then counts down on wall-clock dt
-  const fauna = new Fauna(engine.scene, terrain);
+  const fauna = new Fauna(engine.scene, terrain, isDaily ? activeSeed + 6100 : undefined);
   const sync: SyncPair = net ? createSync(net, herd, fauna) : { host: null, guest: null };
 
-  const session = new HuntSession({ mode: 'coop', tribe: self.species });
+  const session = new HuntSession({
+    mode: isDaily ? 'daily' : 'coop',
+    tribe: self.species,
+    roundSeconds: isDaily ? DAILY_ROUND_SECONDS : undefined,
+  });
+  // Per-species hunt perk (afarensis stalker … sapiens marksman). Declared here so
+  // the throw-damage scale (heidelbergensis) is in scope inside the weapon onHit
+  // callbacks below; the feel profile + remaining perks are applied once weapons
+  // exists (INTEGRATION-species5 ASK 1).
+  const perk = huntPerk(self.species);
   // Shared hunt state: host session is authoritative; guests mirror via applyRemote.
   if (sync.host) sync.host.attachSession(session);
   if (sync.guest) session.setNetRole('guest');
   const hud = new HUD();
   hud.bind(session); // vitals/hunger/timer/pips/meat/death overlay auto-update
-  hud.toast(net ? `PARTY CODE: ${net.code}` : 'FEED THE FIRE — Q BUILDS THE FEAST', 4000);
-  const guide = new Guide({ mode: 'coop' }); // objective card + one-shot tips
+  hud.toast(net ? `PARTY CODE: ${net.code}` : isDaily
+    ? 'DAILY HUNT — FIRST RUN COUNTS'
+    : 'FEED THE FIRE — Q BUILDS THE FEAST', 4000);
+  const guide = new Guide({ mode: isDaily ? 'daily' : 'coop' }); // objective card + one-shot tips
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
   const feel = new FeelManager();
@@ -194,7 +213,9 @@ function bootGame(
         session.noteHit(Math.hypot(point.x - player.position.x, point.z - player.position.z));
         // targetId scheme: 'mammoth-N' (member index) | 'deer-G' | 'wolf-G' (fauna global id).
         const [animal, idxStr] = targetId.split('-');
-        applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point, DAMAGE[kind][animal as AnimalKind][zone]);
+        // HEIDELBERGENSIS perk: +20% thrown damage (others ×1.0). INTEGRATION-species5 ASK 1d.
+        applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point,
+          DAMAGE[kind][animal as AnimalKind][zone] * perk.throwDamageMul);
       },
       // New-arsenal kinds (kylie 'stick' / 'woodenSpear' / bow 'arrow') only fire
       // onHitAny, never onHit — wire their hunt damage here (legacy kinds are skipped
@@ -208,7 +229,8 @@ function bootGame(
         const [animal, idxStr] = targetId.split('-');
         const base = NEW_DAMAGE[kind][animal as AnimalKind][zone];
         const dmg = kind === 'arrow' ? base * (0.5 + 0.5 * power) : base; // draw-scaled bow
-        applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point, dmg);
+        // HEIDELBERGENSIS perk: +20% thrown damage (others ×1.0). INTEGRATION-species5 ASK 1d.
+        applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point, dmg * perk.throwDamageMul);
       },
       onPickup: (kind, carried) => {
         if (kind === 'spear' || kind === 'dart') session.setSpears(carried);
@@ -226,9 +248,36 @@ function bootGame(
     },
   );
   weapons.setIntersect((from, to) => hitTest.intersect(from, to));
-  weapons.configure({ current: startWeapon }); // true hunt start (full arsenal incl. club/bow)
+  // true hunt start (full arsenal incl. club/bow) + SAPIENS marksman perk folded in:
+  // faster (throwSpeedMul) + perfectly accurate (accuracyErrorRad 0) throws; other
+  // species ride their neutral 1.0 / 0.02 (afarensis 0.92 / 0.05). ASK 1c.
+  weapons.configure({
+    current: startWeapon,
+    throwSpeedMul: perk.throwSpeedMul,
+    accuracyErrorRad: perk.accuracyErrorRad,
+  });
   weapons.setFeel(feel); // melee connect hitstop fires from inside WeaponSystem (onStrike)
   weapons.onLunge = (dir, speed, dur) => player.lunge(dir, speed, dur);
+
+  // ---- Per-species hunt FEEL + perks (INTEGRATION-species5 ASK 1) -------------
+  // (a) FEEL — stature/speed/stoop/fov compressed to 60% of the Evolution spread.
+  //     applySpeciesProfile eases from the current (fresh) body; sapiens (default)
+  //     resolves to the identity profile so the e2e movement boot stays ~10m/2s.
+  player.applySpeciesProfile(buildHuntProfile(self.species));
+  // (b) ERECTUS perk — persistence hunter: stamina regen ×1.35 (others ×1.0).
+  player.setStaminaRegenMul(perk.staminaRegenMul);
+  // (e) NEANDERTHAL perk — +25% effective HP via 0.8× incoming damage (others ×1.0).
+  //     session.hp is a hard 0..100 cap, so scaling damage-taken keeps HUD vitals
+  //     math untouched. Wrap once before wiring/wolves can deal damage; every hunt
+  //     damage path (hard landing, trample, bite) funnels through playerHit.
+  //     Knockback-resist half lives in wiring.ts (the feel agent's file) — HP-only
+  //     here still reads "tanky"; knockback is a wiring follow-up per the doc.
+  const dmgTakenMul = 1 / perk.maxHpMul; // neanderthal 0.8, others 1.0
+  if (dmgTakenMul !== 1) {
+    const rawPlayerHit = session.playerHit.bind(session);
+    session.playerHit = (dmg: number) => rawPlayerHit(dmg * dmgTakenMul);
+  }
+
   // Wiring needs the fully-built weapons (aim FOV pinch) + feel (damage tilt) + settings (FOV).
   const wiring = new GameWiring({
     camera: engine.camera, audio, input, terrain, player, herd, fauna, session, hud, guide, blood,
@@ -275,18 +324,42 @@ function bootGame(
   // Cave-painting SAGA CARD crowns the round (INTEGRATION-feast ASK 3). Self-injecting
   // overlay (z 950, above HUD) with the PLAY AGAIN hook; supersedes hud.showRoundEnd.
   session.on('roundEnd', (r) => {
+    if (isDaily && !practiceRun) saveDailyRecord(Math.round(r.saga.feast), r.saga, roundDateStr);
     audio.play(r.feastTier.tier >= 2 ? 'win' : 'lose');
-    new SagaCard({ result: r, onPlayAgain: () => location.reload() });
+    new SagaCard({ result: r, practice: practiceRun, onPlayAgain: () => location.reload() });
   });
 
   (window as unknown as Record<string, unknown>).__ph =
-    { engine, terrain, player, grass, herd, fauna, net, session };
+    { engine, terrain, player, grass, herd, fauna, net, session,
+      daily: isDaily ? { date: roundDateStr, seed: activeSeed, practice: practiceRun } : null,
+      // Verification signals: the applied per-species hunt feel + perk (species5).
+      species: self.species, perk, huntProfile: buildHuntProfile(self.species),
+      stealth01: 1 - perk.detectionMul, dmgTakenMul };
+
+  // AFARENSIS perk (INTEGRATION-species5 ASK 1f): stealth — animals notice you
+  // later. stealth01 = 1 - detectionMul (afarensis 0.2, others 0.0). The herd /
+  // fauna update signatures take no per-player stealth arg and stepMode/sense read
+  // none, so the main.ts-owned lever is the local threat's fear01: a stealthy
+  // hunter projects an attenuated presence, so the fear-steered flee response (and
+  // the contagion that follows it) kicks in later and softer. The deeper
+  // detection-RADIUS cut (animal-state.ts stepMode's stealth01 param) lives in
+  // another integrator's file — that's the documented MP/host follow-up half.
+  const stealth01 = 1 - perk.detectionMul; // afarensis 0.2, others 0.0
+  const stealthFear = 1 - stealth01; // afarensis ×0.8 presence, others ×1.0
 
   // STEERABLE FEAR scariness (GAME-DESIGN §2): posture → 0..1 fear weight the herd
   // steers away from. Crouched creep barely registers; a sprinting hunter shoves.
   // Torch-bearer (1.0) lands when the arsenal agent ships torches — wire it here.
+  // Afarensis stealth attenuates the projected fear (animals notice it later).
   const scariness = (): number =>
-    player.isCrouched ? 0.1 : player.groundSpeed > 7 ? 0.6 : player.groundSpeed > 0.5 ? 0.3 : 0.2;
+    (player.isCrouched ? 0.1 : player.groundSpeed > 7 ? 0.6 : player.groundSpeed > 0.5 ? 0.3 : 0.2)
+    * stealthFear;
+  // DETECTION stealth (PLAYTEST-VERDICT #1/#9 — the crouch-creep that closes to throw
+  // range): stance drives stepMode's alert-radius cut; afarensis adds its species bonus.
+  // Crouched-slow ≈ 10.5m detection; walking ~23m; sprinting = full 30m.
+  const stanceStealth = (): number => Math.min(1,
+    (player.isCrouched && player.groundSpeed < 2.6 ? 0.85
+      : player.groundSpeed > 7 ? 0 : player.groundSpeed > 0.5 ? 0.35 : 0.5) + stealth01);
 
   const world = (dt: number, time: number) => {
     const realDt = dt;        // wall-clock dt for impulses/breath/heartbeat/HUD
@@ -302,6 +375,7 @@ function bootGame(
         x: player.position.x, z: player.position.z, id: selfThreatId,
         yaw: player.viewYaw, hp: selfHp, // wolves lunge from behind / vs the wounded
         fear01: scariness(), // STEERABLE FEAR — drives the herd's flee lane (§2)
+        stealth01: stanceStealth(), // DETECTION cut — crouch-creep closes to spear range
       });
       for (const t of remoteThreats.values()) threats.push(t);
       herd.update(dt, time, threats);
@@ -390,15 +464,19 @@ function bootGame(
       let r = remotes.get(from);
       if (!r) {
         const p = profiles.get(from);
-        r = {
-          buf: new RemotePlayerBuffer(),
-          avatar: new RemoteAvatar(
-            engine.scene,
-            p?.appearance ?? { species: p?.species ?? 'sapiens' },
-            p?.name ?? 'Hunter'),
-          lastT: 0,
-          since: 0,
-        };
+        const species = p?.species ?? 'sapiens';
+        const avatar = new RemoteAvatar(
+          engine.scene,
+          p?.appearance ?? { species },
+          p?.name ?? 'Hunter');
+        // INTEGRATION-species5 ASK 2: morph the remote body per species once its
+        // rigged avatar resolves (tiny afarensis → tall barrel-chested neanderthal),
+        // mirroring the lobby dais preview. No-op when .realistic is null (the GLB
+        // fell back to the procedural Caveman, whose geometry already encodes species).
+        void avatar.ready.then(() => {
+          if (avatar.realistic) SpeciesMorph.apply(avatar.realistic, rungOfSpecies(species));
+        });
+        r = { buf: new RemotePlayerBuffer(), avatar, lastT: 0, since: 0 };
         remotes.set(from, r);
       }
       if (msg.t > r.lastT) {

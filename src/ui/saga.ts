@@ -23,6 +23,7 @@ const CSS = `
 .ph-saga-tier{margin:8px 0 2px;font-size:34px;font-weight:800;letter-spacing:.14em;text-align:center;color:${BONE};text-shadow:0 2px 18px rgba(184,116,47,.45)}
 .ph-saga-tier.t0{color:#b9b1a0}
 .ph-saga-sub{font-size:11px;letter-spacing:.34em;text-align:center;color:#c79a63}
+.ph-saga-practice{margin-top:7px;font-size:10px;letter-spacing:.28em;text-align:center;color:#b9b1a0}
 .ph-saga-fig{display:flex;justify-content:center;gap:14px;margin:16px 0 6px;min-height:64px;align-items:flex-end}
 .ph-saga-rule{height:2px;margin:14px auto 16px;width:78%;background:linear-gradient(90deg,transparent,${OCHRE_DK} 16%,${OCHRE} 50%,${OCHRE_DK} 84%,transparent)}
 .ph-saga-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 30px}
@@ -32,9 +33,13 @@ const CSS = `
 .ph-saga-line{margin:18px 4px 6px;text-align:center;font-size:14px;font-style:italic;letter-spacing:.06em;line-height:1.6;color:${BONE}}
 .ph-saga-line em{color:#e0a35c;font-style:italic}
 .ph-saga-line .lbl{display:block;font-style:normal;font-size:9px;letter-spacing:.42em;color:#8d7c60;margin-bottom:6px}
-.ph-saga-btn{display:block;margin:22px auto 2px;padding:11px 30px;background:linear-gradient(180deg,${OCHRE},${OCHRE_DK});border:1px solid rgba(232,223,200,.3);color:#fff4e2;font-size:13px;font-weight:700;letter-spacing:.28em;cursor:pointer;transition:filter .15s,transform .1s}
+.ph-saga-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:9px;margin:22px auto 2px}
+.ph-saga-btn{display:block;width:100%;padding:11px 14px;background:linear-gradient(180deg,${OCHRE},${OCHRE_DK});border:1px solid rgba(232,223,200,.3);color:#fff4e2;font:inherit;font-size:12px;font-weight:700;letter-spacing:.2em;text-align:center;text-decoration:none;cursor:pointer;transition:filter .15s,transform .1s}
+.ph-saga-btn.is-secondary{background:rgba(20,16,12,.62);color:#e0a35c;border-color:rgba(184,116,47,.45)}
 .ph-saga-btn:hover{filter:brightness(1.12)}
 .ph-saga-btn:active{transform:translateY(1px)}
+.ph-saga-status{min-height:15px;margin-top:8px;text-align:center;font-size:10px;letter-spacing:.28em;color:#c79a63}
+@media (max-width:560px){.ph-saga-card{padding:24px 22px 22px}.ph-saga-grid{grid-template-columns:1fr}.ph-saga-actions{grid-template-columns:1fr}.ph-saga-btn{font-size:12px}}
 `;
 
 const el = <K extends keyof HTMLElementTagNameMap>(
@@ -91,8 +96,56 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   return { lbl: 'THE ELDERS SIGH', html: 'a <em>lean night</em> — the fire burned low, and waited' };
 };
 
+const shareStyle = (s: SagaStats): string => {
+  if (s.mammoths >= 2) return 'multiKill';
+  if (s.bestThrowM >= 30) return 'longThrow';
+  return '';
+};
+
+const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: URL; text: string } => {
+  const s = r.saga;
+  const date = new Date().toISOString().slice(0, 10);
+  const style = shareStyle(s);
+  const params = new URLSearchParams({
+    meat: String(Math.round(s.feast)),
+    mammoths: String(s.mammoths),
+    deaths: String(s.deaths),
+    best: String(Math.round(s.bestThrowM)),
+    date,
+  });
+  if (style) params.set('style', style);
+  const recap = new URL(`/share/daily-card.html?${params}`, location.origin);
+  const challenge = new URL(`/share/challenge.html?${params}`, location.origin);
+  const line = sagaLine(s, r.feastTier.tier).html.replace(/<[^>]+>/g, '');
+  const text = [
+    `PRIMAL HUNT SAGA - ${r.feastTier.label}`,
+    `${Math.round(s.feast)} meat / ${s.mammoths} mammoths / ${s.deaths} deaths`,
+    s.bestThrowM > 0 ? `Best throw: ${Math.round(s.bestThrowM)}m` : '',
+    line,
+    practice ? 'Practice replay - first run counts' : '',
+    recap.href,
+  ].filter(Boolean).join('\n');
+  return { recap, challenge, text };
+};
+
+const copyText = async (text: string): Promise<void> => {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.left = '-9999px';
+  document.body.append(ta);
+  ta.select();
+  document.execCommand('copy');
+  ta.remove();
+};
+
 export type SagaOpts = {
   result: RoundResult;
+  practice?: boolean;
   /** PLAY AGAIN — orchestrator-wired (e.g. () => location.reload()). */
   onPlayAgain: () => void;
 };
@@ -112,7 +165,7 @@ export class SagaCard {
     requestAnimationFrame(() => this.root.classList.add('is-in'));
   }
 
-  private build({ result, onPlayAgain }: SagaOpts): HTMLDivElement {
+  private build({ result, practice = false, onPlayAgain }: SagaOpts): HTMLDivElement {
     const r = result;
     const s = r.saga;
     const tier = r.feastTier;
@@ -126,6 +179,7 @@ export class SagaCard {
         : `${r.winner === 'sapiens' ? 'HOMO SAPIENS' : 'NEANDERTHAL'} FEAST GREATER`)
       : `FEAST METER ${Math.round(s.feast)} / 100`;
     card.append(el('div', 'ph-saga-sub', sub));
+    if (practice) card.append(el('div', 'ph-saga-practice', 'PRACTICE RUN — FIRST RUN COUNTS'));
 
     // A small band of stick-figures — one per mammoth (min 1, cap 5).
     const figs = el('div', 'ph-saga-fig');
@@ -139,6 +193,7 @@ export class SagaCard {
       ['MAMMOTHS TAKEN', String(s.mammoths)],
       ['DEER TAKEN', String(s.deer)],
       ['WOLVES TAKEN', String(s.wolves)],
+      ['DEATHS', String(s.deaths)],
       ['BEST THROW', s.bestThrowM > 0 ? `${Math.round(s.bestThrowM)} M` : '—'],
       ['SPEARS LOST', String(s.spearsLost)],
       ['LONGEST CHASE', s.longestChaseS > 0 ? `${Math.round(s.longestChaseS)} S` : '—'],
@@ -158,9 +213,28 @@ export class SagaCard {
     lineEl.append(body);
     card.append(lineEl);
 
+    const share = shareUrls(r, practice);
+    const actions = el('div', 'ph-saga-actions');
+    const copy = el('button', 'ph-saga-btn is-secondary', 'COPY SAGA');
+    const challenge = el('a', 'ph-saga-btn is-secondary', 'CHALLENGE');
+    challenge.href = share.challenge.href;
+    challenge.target = '_blank';
+    challenge.rel = 'noopener';
     const btn = el('button', 'ph-saga-btn', 'PLAY AGAIN');
+    const status = el('div', 'ph-saga-status');
+    copy.onclick = async () => {
+      try {
+        if (navigator.share) await navigator.share({ title: 'Primal Hunt Saga', text: share.text, url: share.recap.href });
+        else await copyText(share.text);
+        status.textContent = 'SAGA COPIED';
+      } catch {
+        await copyText(share.text);
+        status.textContent = 'SAGA COPIED';
+      }
+    };
     btn.onclick = onPlayAgain;
-    card.append(btn);
+    actions.append(copy, challenge, btn);
+    card.append(actions, status);
     return card;
   }
 

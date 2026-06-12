@@ -14,6 +14,7 @@ import type { PreviewMember } from './char-preview';
 import { GameAudio } from '../core/audio';
 import { SPECIES_LADDER } from '../game/species-ladder';
 import { huntPerk } from '../player/species-profile';
+import { loadDailyRecord } from '../game/daily-state';
 import type { WeaponKind as HuntWeapon } from '../player/weapons';
 
 /** Starting weapons offered as lobby cards (the iconic five). The rest of the hunt
@@ -35,13 +36,17 @@ export type Session = {
 };
 
 const MODES: Record<GameMode, { title: string; tag: string; blurb: string }> = {
-  hunt: {
-    title: 'THE HUNT', tag: 'CO-OP · SURVIVAL',
-    blurb: 'Feed the tribe. Mammoths, wolves and the cold all want you dead.',
-  },
   evolution: {
     title: 'EVOLUTION', tag: 'FFA · BOTS FILL TO 12',
     blurb: 'Gun-game ladder: climb five species, two kills a rung. A bow ends it.',
+  },
+  daily: {
+    title: 'DAILY HUNT', tag: 'SOLO · ONE RUN COUNTS',
+    blurb: 'Same steppe for everyone today. Ten minutes to post the biggest saga.',
+  },
+  hunt: {
+    title: 'THE HUNT', tag: 'CO-OP · SURVIVAL',
+    blurb: 'Feed the tribe. Mammoths, wolves and the cold all want you dead.',
   },
 };
 
@@ -190,7 +195,7 @@ export class Lobby {
       if (typeof s.paintIdx === 'number') this.paintIdx = Math.min(2, Math.max(0, s.paintIdx | 0));
       if (typeof s.startWeapon === 'string' && s.startWeapon in WEAPONS) this.startWeapon = s.startWeapon as StartWeapon;
       else if (s.loadout === 'spear' || s.loadout === 'atlatl' || s.loadout === 'sling') this.startWeapon = s.loadout; // legacy key
-      if (s.mode === 'hunt' || s.mode === 'evolution') this.gameMode = s.mode;
+      if (s.mode === 'hunt' || s.mode === 'evolution' || s.mode === 'daily') this.gameMode = s.mode;
       if (typeof s.name === 'string') this.hunterName = s.name.slice(0, 14);
     } catch { /* fresh defaults */ }
   }
@@ -245,13 +250,17 @@ export class Lobby {
       c.append(el('div', 'ph-card-title', MODES[gm].title));
       c.append(el('div', 'ph-card-tag', MODES[gm].tag));
       c.append(el('div', 'ph-card-blurb', MODES[gm].blurb));
+      if (gm === 'daily') {
+        const rec = loadDailyRecord();
+        c.append(el('div', 'ph-card-perk', rec ? `TODAY: ${rec.score} MEAT · PRACTICE OPEN` : 'FIRST RUN COUNTS'));
+      }
       c.onclick = () => this.pick(() => { this.gameMode = gm; });
       parallax(c);
       modeCards.append(c);
     });
     panel.append(modeCards);
 
-    if (this.gameMode === 'hunt') {
+    if (this.gameMode !== 'evolution') {
       // Species pick is hunt-only (all FIVE hominins): Evolution starts everyone as
       // afarensis and climbs the ladder. Compact 5-card row, ladder fiction reused.
       const cards = el('div', 'ph-cards ph-cards-species');
@@ -275,7 +284,9 @@ export class Lobby {
     panel.append(this.buildCustomize());
 
     const evoPicked = this.gameMode === 'evolution';
-    const solo = el('button', 'ph-btn ph-btn-primary', evoPicked ? 'BEGIN EVOLUTION' : 'HUNT ALONE');
+    const dailyPicked = this.gameMode === 'daily';
+    const solo = el('button', 'ph-btn ph-btn-primary',
+      evoPicked ? 'BEGIN EVOLUTION' : dailyPicked ? "HUNT TODAY'S STEPPE" : 'HUNT ALONE');
     solo.onclick = () => { click(); this.begin(null); };
     const create = el('button', 'ph-btn', 'CREATE PARTY');
     create.onclick = () => {
@@ -297,11 +308,14 @@ export class Lobby {
     joinRow.append(code, join);
 
     const actions = el('div', 'ph-actions');
-    actions.append(solo, create, joinRow);
+    actions.append(solo);
+    if (!dailyPicked) actions.append(create, joinRow);
     panel.append(actions);
     panel.append(el('div', 'ph-flash'));
     panel.append(el('div', 'ph-foot', this.gameMode === 'evolution'
       ? 'FFA · UP TO 8 HUNTERS · BOTS FILL TO 12 · FIRST SAPIENS KILL WINS'
+      : this.gameMode === 'daily'
+        ? 'DAILY HUNT · SAME VARIABLE SEED WORLDWIDE · FIRST RUN SAVES, REPLAYS ARE PRACTICE'
       : '2–8 HUNTERS · SAME SPECIES = ONE TRIBE · MIXED = RIVAL TRIBES'));
     this.main.append(panel);
   }
@@ -349,7 +363,7 @@ export class Lobby {
 
     // Starting weapon is hunt-only (Evolution's ladder dictates the weapon). Only the
     // iconic five are cards; the rest of the arsenal is on number keys / wheel in-game.
-    if (this.gameMode === 'hunt') {
+    if (this.gameMode !== 'evolution') {
       box.append(row('START WEAPON', (Object.keys(WEAPONS) as StartWeapon[]).map((wk) => {
         const b = el('button', `ph-wcard${this.startWeapon === wk ? ' is-picked' : ''}`);
         b.append(icon(WEAPONS[wk].svg), el('span', 'ph-wcard-title', WEAPONS[wk].title),
@@ -510,7 +524,12 @@ export class Lobby {
     this.started = true;
     this.preview.dispose();
     this.root.remove();
-    this.onStart({ net, self: this.profile(), startWeapon: this.startWeapon, mode: this.gameMode });
+    this.onStart({
+      net: this.gameMode === 'daily' ? null : net,
+      self: this.profile(),
+      startWeapon: this.startWeapon,
+      mode: this.gameMode,
+    });
   }
 }
 

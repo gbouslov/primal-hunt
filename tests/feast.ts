@@ -158,7 +158,7 @@ async function main(): Promise<number> {
         feastTier: { tier: 4, label: 'LEGENDARY FEAST' },
         scores: { sapiens: 36, neanderthal: 0 }, survivedS: 720,
         saga: { mammoths: 3, deer: 2, wolves: 1, throws: 14, hits: 9,
-          spearsLost: 5, bestThrowM: 47, longestChaseS: 18, feast: 100 },
+          deaths: 1, spearsLost: 5, bestThrowM: 47, longestChaseS: 18, feast: 100 },
       };
       new SagaCard({ result: result as any, onPlayAgain: () => {} });
     }, URL_ROOT);
@@ -167,6 +167,20 @@ async function main(): Promise<number> {
     const legendaryShown = await page.evaluate(
       () => document.querySelector('.ph-saga-tier')?.textContent ?? '');
     check('saga card renders LEGENDARY FEAST', legendaryShown === 'LEGENDARY FEAST', `"${legendaryShown}"`);
+    const shareActions = await page.evaluate(() => {
+      const labels = [...document.querySelectorAll('.ph-saga-btn')]
+        .map((b) => b.textContent?.trim() ?? '');
+      const href = document.querySelector<HTMLAnchorElement>('.ph-saga-btn[href*="challenge"]')?.href ?? '';
+      return { labels, href };
+    });
+    check('saga card exposes viral actions',
+      shareActions.labels.includes('COPY SAGA')
+      && shareActions.labels.includes('CHALLENGE')
+      && shareActions.href.includes('/share/challenge.html')
+      && shareActions.href.includes('meat=100')
+      && shareActions.href.includes('mammoths=3')
+      && shareActions.href.includes('deaths=1'),
+      `${shareActions.labels.join('|')} href=${shareActions.href}`);
 
     // Second screenshot: a lean night (sad path, on-palette)
     await page.evaluate(() => document.querySelector('.ph-saga')?.remove());
@@ -177,7 +191,7 @@ async function main(): Promise<number> {
         feastTier: { tier: 0, label: 'LEAN NIGHT' },
         scores: { sapiens: 6, neanderthal: 0 }, survivedS: 720,
         saga: { mammoths: 0, deer: 1, wolves: 0, throws: 8, hits: 1,
-          spearsLost: 4, bestThrowM: 12, longestChaseS: 6, feast: 14 },
+          deaths: 2, spearsLost: 4, bestThrowM: 12, longestChaseS: 6, feast: 14 },
       };
       new SagaCard({ result: result as any, onPlayAgain: () => {} });
     }, URL_ROOT);

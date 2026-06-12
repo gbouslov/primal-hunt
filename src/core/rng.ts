@@ -10,4 +10,19 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
+/** FNV-1a 32-bit hash of a string, returned as an unsigned integer. */
+export function fnv1a32(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** Deterministic Daily Hunt seed for a captured UTC date string, YYYY-MM-DD. */
+export function dailySeed(utcDateStr: string): number {
+  return fnv1a32(`primal-hunt-${utcDateStr}`);
+}
+
 export const WORLD_SEED = 19711;

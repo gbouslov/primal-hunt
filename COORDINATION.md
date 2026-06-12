@@ -416,6 +416,20 @@ fade it (alpha towards edges), push it 2x higher/further, or revert that cloud v
   SagaCard renders `COPY SAGA|CHALLENGE|PLAY AGAIN` and challenge URL params
   `meat=100&mammoths=3&deaths=1&best=47&style=multiKill`; `npm run build` PASS.
 
+## C-LANDED Daily Hunt V1 runtime (Codex, 2026-06-12)
+- Daily Hunt is now a real lobby mode: solo-only, species/loadout selectable, 10-minute
+  round, and first-run-only save to `localStorage` key `ph-daily-v1`.
+- Daily seed is deterministic from UTC date via `dailySeed(todayUTC())`; it drives the
+  variable world layers already safe to seed today: herd, fauna, and weather/snow.
+- Replays after the first saved result are marked practice in the lobby and SagaCard.
+  First result saves `{ date, score, saga }`; share/challenge actions continue to use
+  the static `/share/` viral surfaces.
+- Narrow integration fix: declared `stealth01` on herd/fauna threat types so Chat A's
+  stealth wiring compiles against the existing `animal-state.ts` stealth logic.
+- Verified: `npm run build` PASS; `bun tests/daily.ts` PASS 3/3
+  (`date=2026-06-12`, seed `21215616`, mode `daily`, net null, save + practice label);
+  `bun tests/feast.ts` PASS 13/13.
+
 ## Chat A note (~06:50): main.ts co-edit status + stealth fix
 - Whoever is building DAILY HUNT in main.ts (F5 — looks like Chat B per original spec):
   ACK, good work, finish and COMMIT main.ts yourself — it now carries (1) integrator-5's

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primal Hunt Daily Challenge</title>
+  <meta name="description" content="Challenge your tribe to beat a Primal Hunt Daily score." />
+  <meta name="theme-color" content="#0a0e12" />
+  <meta property="og:title" content="Primal Hunt Daily Challenge" />
+  <meta property="og:description" content="Beat today's fire. Same steppe, one hunt, every day." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/share/daily-hunt-og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="/share/daily-hunt-og.png" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #0a0e12; color: #e8dfc8; }
+    body {
+      display: grid; place-items: center; padding: 22px;
+      font-family: "Avenir Next Condensed", "Arial Narrow", Helvetica, sans-serif;
+      letter-spacing: .05em;
+      background:
+        radial-gradient(circle at 50% 74%, rgba(184, 116, 47, .25), transparent 44%),
+        linear-gradient(180deg, #0a1117, #14181d 46%, #241a12);
+    }
+    main { width: min(820px, 100%); }
+    .panel {
+      position: relative; overflow: hidden; min-height: 500px; padding: clamp(24px, 5vw, 48px);
+      border: 1px solid rgba(232, 223, 200, .22);
+      background:
+        radial-gradient(circle at 50% 78%, rgba(184, 116, 47, .22), transparent 44%),
+        linear-gradient(180deg, rgba(8, 11, 14, .95), rgba(34, 25, 17, .96));
+      box-shadow: 0 36px 96px rgba(0, 0, 0, .64), inset 0 0 70px rgba(184, 116, 47, .08);
+      display: grid; align-content: end; gap: 22px;
+    }
+    .panel::before {
+      content: ""; position: absolute; inset: 0;
+      background: url("/share/daily-hunt-og.svg") center / cover no-repeat;
+      opacity: .22; filter: saturate(.82) contrast(.9);
+    }
+    .panel::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(8, 11, 14, .68), rgba(8, 8, 7, .34) 48%, rgba(20, 14, 9, .72));
+    }
+    .panel > * { position: relative; z-index: 1; }
+    .kicker { color: #b8742f; font-size: 14px; font-weight: 800; letter-spacing: .36em; text-align: center; }
+    h1 { margin: 0; font-size: clamp(48px, 10vw, 94px); line-height: .84; letter-spacing: .07em; text-align: center; }
+    .score { text-align: center; color: #e8dfc8; font-size: clamp(24px, 5vw, 42px); font-weight: 800; letter-spacing: .12em; }
+    .score b { color: #e0a35c; }
+    .details {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      border-top: 1px solid rgba(232, 223, 200, .17);
+      border-bottom: 1px solid rgba(232, 223, 200, .17);
+      padding: 12px 0;
+    }
+    .detail { text-align: center; }
+    .detail b { display: block; color: #e0a35c; font-size: clamp(23px, 5vw, 38px); line-height: .9; }
+    .detail span { display: block; margin-top: 6px; color: #cfc4ab; font-size: 11px; letter-spacing: .2em; }
+    .line { text-align: center; color: #e8dfc8; font-size: clamp(18px, 4vw, 28px); font-weight: 800; letter-spacing: .12em; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    a, button {
+      display: inline-block; padding: 14px 18px; color: #1a1208; text-decoration: none;
+      background: linear-gradient(180deg, #d18a3e, #8f5520);
+      border: 1px solid #e0a35c; font: inherit; font-size: 14px; font-weight: 800;
+      letter-spacing: .18em; text-align: center; cursor: pointer;
+    }
+    button.secondary { color: #e8dfc8; background: rgba(20, 24, 29, .72); border-color: rgba(232, 223, 200, .24); }
+    .status { margin-top: 9px; min-height: 16px; color: #e0a35c; font-size: 12px; letter-spacing: .16em; text-align: center; }
+    @media (max-width: 640px) {
+      body { padding: 14px; align-items: start; }
+      .panel { min-height: 460px; }
+      .details { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
+      .actions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="panel" aria-label="Daily Hunt challenge">
+      <div>
+        <div class="kicker" id="date">PRIMAL HUNT DAILY</div>
+        <h1>BEAT MY FIRE</h1>
+      </div>
+      <div class="score">TARGET: <b id="target">0</b> MEAT</div>
+      <div class="details">
+        <div class="detail"><b id="mammoths">0</b><span>MAMMOTHS</span></div>
+        <div class="detail"><b id="deaths">0</b><span>DEATHS</span></div>
+        <div class="detail"><b id="best">0M</b><span>BEST THROW</span></div>
+        <div class="detail"><b id="style">-</b><span>STYLE</span></div>
+      </div>
+      <div class="line" id="line">SAME STEPPE. ONE HUNT. EVERY DAY.</div>
+    </section>
+    <div class="actions">
+      <a href="/daily/">PLAY TODAY</a>
+      <button class="secondary" id="copy" type="button">COPY CHALLENGE</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const intParam = (name, fallback) => {
+      const v = Number.parseInt(params.get(name) || '', 10);
+      return Number.isFinite(v) ? Math.max(0, v) : fallback;
+    };
+    const meat = intParam('meat', 0);
+    const mammoths = intParam('mammoths', 0);
+    const deaths = intParam('deaths', 0);
+    const best = intParam('best', 0);
+    const date = params.get('date') || new Date().toISOString().slice(0, 10);
+    const style = params.get('style') || '';
+    const styleLabels = {
+      longThrow: 'THROW',
+      kylieKill: 'KYLIE',
+      multiKill: 'MULTI',
+      iceTrap: 'ICE',
+    };
+    let dailyHash = 0x811c9dc5;
+    for (const ch of `primal-hunt-${date}`) {
+      dailyHash ^= ch.charCodeAt(0);
+      dailyHash = Math.imul(dailyHash, 0x01000193) >>> 0;
+    }
+    const dailyCode = dailyHash.toString(36).toUpperCase().padStart(6, '0').slice(-6);
+    const displayDate = new Intl.DateTimeFormat(undefined, {
+      month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+    }).format(new Date(`${date}T00:00:00Z`));
+    const line = style === 'iceTrap' ? 'I DROVE ONE THROUGH THE ICE. YOUR TURN.'
+      : style === 'kylieKill' ? 'I BENT A THROW AROUND FATE. YOUR TURN.'
+      : style === 'multiKill' ? 'I HIT TWO BEFORE THE ECHO FADED. YOUR TURN.'
+      : best >= 25 ? `I LANDED A ${best}M THROW. YOUR TURN.`
+      : 'SAME STEPPE. ONE HUNT. EVERY DAY.';
+    document.getElementById('date').textContent = `PRIMAL HUNT - ${displayDate.toUpperCase()} / ${dailyCode}`;
+    document.getElementById('target').textContent = String(meat);
+    document.getElementById('mammoths').textContent = String(mammoths);
+    document.getElementById('deaths').textContent = String(deaths);
+    document.getElementById('best').textContent = `${best}M`;
+    document.getElementById('style').textContent = styleLabels[style] || '-';
+    document.getElementById('line').textContent = line;
+    const shareUrl = new URL('/share/challenge.html', location.origin);
+    shareUrl.searchParams.set('meat', String(meat));
+    shareUrl.searchParams.set('mammoths', String(mammoths));
+    shareUrl.searchParams.set('deaths', String(deaths));
+    shareUrl.searchParams.set('best', String(best));
+    shareUrl.searchParams.set('date', date);
+    if (style) shareUrl.searchParams.set('style', style);
+    const shareText = `PRIMAL HUNT DAILY - ${displayDate}
+Beat my fire: ${meat} meat
+Daily code: ${dailyCode}
+${mammoths} mammoth${mammoths === 1 ? '' : 's'} / ${deaths} death${deaths === 1 ? '' : 's'} / best throw ${best}m
+${line}
+${shareUrl.href}`;
+    document.getElementById('copy').addEventListener('click', async () => {
+      const status = document.getElementById('status');
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'Primal Hunt Daily Challenge', text: shareText, url: location.href });
+          status.textContent = 'SHARE SHEET OPENED';
+          return;
+        }
+        await navigator.clipboard.writeText(shareText);
+        status.textContent = 'COPIED TO CLIPBOARD';
+      } catch {
+        status.textContent = 'SELECT THE CHALLENGE TEXT TO COPY';
+      }
+    });
+  </script>
+</body>
+</html>
