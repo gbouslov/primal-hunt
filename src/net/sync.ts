@@ -73,6 +73,8 @@ export class HostSync {
             : e.type === 'kill'
               ? { type: 'faunakill', animalId: e.id, kind: e.kind, x: e.x, z: e.z,
                   byPlayer: this.lastAttacker.get(FAUNA_ID_OFFSET + e.id) ?? '' }
+              : e.type === 'stampede'
+                ? { type: 'stampede', x: e.x, z: e.z, n: e.n }
               : { type: 'deerkill', x: e.x, z: e.z },
       ));
     }

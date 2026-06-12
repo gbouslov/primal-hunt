@@ -99,6 +99,7 @@ export type GameEvent =
   | { type: 'bite'; targetId: string; dmg: number; x: number; z: number }
   | { type: 'faunakill'; animalId: number; kind: AnimalKind; byPlayer: string; x: number; z: number }
   | { type: 'deerkill'; x: number; z: number }
+  | { type: 'stampede'; x: number; z: number; n: number }
   /** A wolf pack tore a chunk off an undefended carcass — decrements its butcher
    *  yield. carcass = session butcher key (mammoth member idx | FAUNA_ID_OFFSET + id). */
   | { type: 'meatSteal'; carcass: number; x: number; z: number }

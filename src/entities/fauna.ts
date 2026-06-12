@@ -18,6 +18,7 @@ export type FaunaEvent =
   | { type: 'bite'; wolfId: number; targetId: string; dmg: number; x: number; z: number }
   | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number; small?: 'hare' }
   | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number }
+  | { type: 'stampede'; x: number; z: number; n: number }
   /** A wolf tore a chunk off an undefended carcass. carcass = session butcher key
    *  (mammoth member index | FAUNA_ID_OFFSET + fauna id); the orchestrator decrements
    *  that carcass's remaining butcher yield and toasts "WOLVES TOOK MEAT". */
@@ -32,7 +33,10 @@ export interface FaunaSphere {
   zone: 'head' | 'body';
 }
 
-interface DeerMember extends Critter { deer: Deer | SnowHare; snare: THREE.Group; isHare?: boolean }
+interface DeerMember extends Critter {
+  deer: Deer | SnowHare; snare: THREE.Group; isHare?: boolean;
+  isStampede?: boolean; stampedeLane?: number;
+}
 interface WolfMember extends WolfSim { wolf: Wolf; meatChunk: THREE.Mesh; snare: THREE.Group }
 
 const WOLF_ID = 100; // global ids: deer 0..n-1, wolves 100..103
@@ -44,6 +48,11 @@ const DEN = { x: 80, z: 380 };
 const DEER_MS = 9; // flee speed, m/s at speed01 = 1
 const HARE_MS = 7.4; // fast enough to be funny, slow enough to hit
 const WOLF_MS = 9.8; // slightly faster — zigzag is the deer's equalizer
+const STAMPEDE_COUNT = 7;
+const STAMPEDE_MS = 12.5;
+const STAMPEDE_X0 = -330;
+const STAMPEDE_X1 = 330;
+const STAMPEDE_Z = -52; // between camp and the mammoth vista, so it crosses the opening shot
 const BITE_DMG = 12;
 const STEAL_RANGE = 120; // a carcass within this draws the pack to scavenge
 const DEFEND_RADIUS = 10; // player this close (and facing) makes wolves hesitate
@@ -64,6 +73,9 @@ export class Fauna {
   /** Ravens self-register here — no main.ts wiring needed (see INTEGRATION-stories.md). */
   readonly scavengers: Scavengers;
   private playerEye = new THREE.Vector3();
+  private stampedeAt = 55;
+  private stampedeStarted = false;
+  private stampedeDone = false;
 
   constructor(scene: THREE.Object3D, terrain: Terrain, seed = WORLD_SEED + 6100) {
     this.terrain = terrain;
@@ -90,6 +102,23 @@ export class Fauna {
       const snare = makeSnareVfx('hare');
       deer.group.add(snare);
       this.deerM.push({ ...makeCritter(x, z, yaw, 1, rng() * Math.PI * 2, 'GRAZE'), deer, snare, isHare: true });
+    }
+    // Rare red-deer crossing (GAME-DESIGN §3): preallocated so multiplayer guests
+    // have matching animal ids; hidden until the host starts the once-per-run beat.
+    this.stampedeAt = 48 + rng() * 24;
+    for (let i = 0; i < STAMPEDE_COUNT; i++) {
+      const lane = (i - (STAMPEDE_COUNT - 1) / 2) * 4.5 + (rng() - 0.5) * 2.5;
+      const x = STAMPEDE_X0 - i * 8 - rng() * 18;
+      const z = STAMPEDE_Z + lane;
+      const deer = new Deer(i === 0); // one antlered lead stag, the rest slimmer hinds
+      deer.group.visible = false;
+      this.place(deer.group, x, z, Math.PI / 2, scene);
+      const snare = makeSnareVfx('deer');
+      deer.group.add(snare);
+      this.deerM.push({
+        ...makeCritter(x, z, Math.PI / 2, 30, rng() * Math.PI * 2, 'STAMPEDE_WAIT'),
+        deer, snare, isStampede: true, stampedeLane: lane,
+      });
     }
     for (let i = 0; i < 4; i++) {
       const a = rng() * Math.PI * 2;
@@ -124,6 +153,7 @@ export class Fauna {
   /** @param herdState mammoth herd wire state — a charging mammoth routs the pack. */
   update(dt: number, time: number, threats: FaunaThreat[] = [], herdState?: AnimalWire[]): void {
     dt = Math.min(dt, 0.1);
+    this.maybeStartStampede(time);
     // Deer fear players AND actively hunting wolves.
     const deerThreats = [...threats];
     for (let i = 0; i < this.wolfM.length; i++) {
@@ -134,20 +164,25 @@ export class Fauna {
     }
     let cx = 0, cz = 0, alive = 0;
     for (const m of this.deerM) {
-      if (m.mode === 'DEAD') continue;
+      if (m.mode === 'DEAD' || m.isStampede) continue;
       cx += m.x; cz += m.z; alive++;
     }
     if (alive > 0) { cx /= alive; cz /= alive; }
 
     for (const m of this.deerM) {
       if (m.mode === 'DEAD') { carcassStep(m, m.deer.group, dt); continue; }
+      if (m.isStampede) {
+        this.stepStampede(m, dt, time);
+        continue;
+      }
       sense(m, deerThreats);
       if (m.isHare) stepHare(m, dt, time);
       else stepDeer(m, dt, time, cx, cz, () => {});
     }
     for (const m of this.deerM) { // panic contagion: a runner spooks calm neighbours
-      if (m.mode !== 'FLEE') continue;
+      if (m.isStampede || m.mode !== 'FLEE') continue;
       for (const o of this.deerM) {
+        if (o.isStampede) continue;
         if ((o.mode === 'GRAZE' || o.mode === 'ALERT') && Math.hypot(o.x - m.x, o.z - m.z) < 60) {
           enterDeerFlee(o);
           o.fleeX = m.fleeX; o.fleeZ = m.fleeZ; // follow the same escape line
@@ -155,6 +190,7 @@ export class Fauna {
       }
     }
     for (const m of this.deerM) {
+      if (m.isStampede) continue; // moved by stepStampede(), not herd separation
       if (m.mode === 'DEAD') continue;
       separate(m, this.deerM, m.isHare ? 2.2 : 5, m.isHare ? 1.2 : 1.8);
       pushBounds(m);
@@ -344,6 +380,9 @@ export class Fauna {
     const isDeer = id < WOLF_ID;
     const g = isDeer ? this.deerM[id].deer.group : this.wolfM[id - WOLF_ID].wolf.group;
     m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
+    if ((m as DeerMember).isStampede) {
+      g.visible = hp > 0 && (speed01 > 0.2 || x > STAMPEDE_X0 + 30);
+    }
     if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
     m.entangleT = Math.max(0, m.entangleT - dt);
     g.position.set(x, this.terrain.height(x, z), z);
@@ -408,6 +447,69 @@ export class Fauna {
 
   private byId(id: number): Critter | undefined {
     return id < WOLF_ID ? this.deerM[id] : this.wolfM[id - WOLF_ID];
+  }
+
+  private maybeStartStampede(time: number): void {
+    if (this.stampedeStarted || this.stampedeDone || time < this.stampedeAt) return;
+    this.startStampede();
+  }
+
+  private startStampede(): void {
+    if (this.stampedeStarted || this.stampedeDone) return;
+    this.stampedeStarted = true;
+    let n = 0;
+    for (const m of this.deerM) {
+      if (!m.isStampede || m.mode === 'DEAD') continue;
+      m.mode = 'STAMPEDE';
+      m.modeT = 0;
+      m.speed01 = 0.35;
+      m.yaw = Math.PI / 2;
+      m.deer.group.visible = true;
+      n++;
+    }
+    if (n > 0) this.emit({ type: 'stampede', x: 0, z: STAMPEDE_Z, n });
+  }
+
+  private stepStampede(m: DeerMember, dt: number, time: number): void {
+    if (m.mode === 'DEAD') { carcassStep(m, m.deer.group, dt); return; }
+    if (!this.stampedeStarted || this.stampedeDone) {
+      m.target01 = 0;
+      m.speed01 = 0;
+      m.deer.group.visible = false;
+      return;
+    }
+    m.modeT += dt;
+    m.dirX = 1;
+    m.dirZ = 0.08 * Math.sin(time * 3.2 + m.phase * 5);
+    m.target01 = 1;
+    m.turn = 5;
+    applySteer(m, dt);
+    moveCritter(m, m.deer.group, dt, this.terrain, STAMPEDE_MS, 5);
+    // Keep the crossing band coherent and readable even over uneven terrain.
+    m.z += ((STAMPEDE_Z + (m.stampedeLane ?? 0)) - m.z) * Math.min(1, dt * 3);
+    m.deer.group.position.z = m.z;
+    m.deer.update(dt, time, 1, 1);
+    this.updateSnare(m, time);
+    if (m.x > STAMPEDE_X1) {
+      m.deer.group.visible = false;
+      if (this.deerM.every((o) => !o.isStampede || o.mode === 'DEAD' || o.x > STAMPEDE_X1)) {
+        this.stampedeDone = true;
+        this.stampedeStarted = false;
+      }
+    }
+  }
+
+  // Debug/test hook; intentionally no-op after the one crossing has finished.
+  devStartStampede(): void { this.startStampede(); }
+
+  devStampedeState(): { started: boolean; done: boolean; count: number; moving: number; minX: number; maxX: number } {
+    const s = this.deerM.filter((m) => m.isStampede);
+    return {
+      started: this.stampedeStarted, done: this.stampedeDone, count: s.length,
+      moving: s.filter((m) => m.speed01 > 0.55 && m.deer.group.visible).length,
+      minX: Math.min(...s.map((m) => m.x)),
+      maxX: Math.max(...s.map((m) => m.x)),
+    };
   }
 
   private updateSnare(m: DeerMember | WolfMember | Critter, time: number): void {

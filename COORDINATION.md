@@ -715,6 +715,17 @@ feedback into prioritized fixes within one iteration of receiving it.
   tests/feast.ts` PASS 15/15; `bun tests/daily.ts` PASS 3/3; visually checked
   `verification/feast-loop/saga-legendary.png`.
 
+## C-LANDED Red deer stampede beat (Codex, 2026-06-12)
+- Added GAME-DESIGN §3's rare red-deer crossing as a preallocated fauna beat:
+  seven deer now burst across the camp-to-herd corridor once per hunt without
+  changing network animal ids for guests.
+- The event fires a named HUD/audio spectacle (`RED DEER STAMPEDE`), records
+  `stampedes` in the saga, adds a `STAMPEDE` row to SagaCard, and propagates
+  `style=stampede&stampedes=N` through the static daily/challenge share pages.
+- Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/feast.ts` PASS 15/15; `bun tests/e2e.ts` PASS 15/15
+  (`red-deer-stampede` count=7/moving=7); `bun tests/daily.ts` PASS 3/3.
+
 ## Deploy log (Chat A, watch leg 2) — 4996520 LIVE: the full drive toolkit
 - PROD = 4996520 via gauntlet (advisory rule now ENCODED in ship.ts: p5 breach blocks
   only when SPAWN mean also <75). Live adds Codex's Tier-2 sweep: TORCH herd-drive,

@@ -19,19 +19,20 @@ async function main(): Promise<number> {
     const solo = await testBootAndSolo(browser); // tests 1–2 (returns world page or null)
     if (solo) {
       await testAnimals(solo); // 3
-      await testGuideTorch(solo); // 4
-      await testNoiseDrive(solo); // 5
-      await testBolasEntangle(solo); // 6
-      await testSnowHares(solo); // 7
-      await testMovement(solo); // 8
-      await testThrow(solo); // 9
+      await testRedDeerStampede(solo); // 4
+      await testGuideTorch(solo); // 5
+      await testNoiseDrive(solo); // 6
+      await testBolasEntangle(solo); // 7
+      await testSnowHares(solo); // 8
+      await testMovement(solo); // 9
+      await testThrow(solo); // 10
       await solo.close();
     } else {
-      for (const n of ['animals', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'red-deer-stampede', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
-    await testEvolutionMode(browser); // 10 (cheap, before MP relay traffic)
-    await testMultiplayer(browser); // 11 — FLAKY-tolerant, 2 retries
-    await testEvolutionParty(browser); // 12 — FLAKY-tolerant (trystero relays)
+    await testEvolutionMode(browser); // 11 (cheap, before MP relay traffic)
+    await testMultiplayer(browser); // 12 — FLAKY-tolerant, 2 retries
+    await testEvolutionParty(browser); // 13 — FLAKY-tolerant (trystero relays)
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
@@ -121,6 +122,28 @@ async function testAnimals(page: Page): Promise<void> {
   const ok = aliveM.length >= 6 && deer.length >= 8 && wolves.length >= 4 && campDist <= 400;
   record('animals', ok ? 'PASS' : 'FAIL',
     `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥8 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+}
+
+async function testRedDeerStampede(page: Page): Promise<void> {
+  const before = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    return ph.fauna.devStampedeState();
+  });
+  await page.evaluate(() => (window as any).__ph.fauna.devStartStampede());
+  await sleep(1_200);
+  const after = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    return {
+      stampede: ph.fauna.devStampedeState(),
+      hud: document.body.textContent ?? '',
+      fast: ph.fauna.state().filter((w: number[]) => w[1] === 1 && w[5] > 0.55 && w[6] > 0).length,
+    };
+  });
+  const advanced = after.stampede.maxX > before.maxX + 5;
+  const ok = after.stampede.count >= 7 && after.stampede.moving >= 5 && after.fast >= 5
+    && advanced && /STAMPEDE|RED DEER/i.test(after.hud);
+  record('red-deer-stampede', ok ? 'PASS' : 'FAIL',
+    `count=${after.stampede.count} moving=${after.stampede.moving} fast=${after.fast} dx=${(after.stampede.maxX - before.maxX).toFixed(1)}`);
 }
 
 async function testGuideTorch(page: Page): Promise<void> {

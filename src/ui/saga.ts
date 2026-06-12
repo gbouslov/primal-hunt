@@ -87,8 +87,10 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   const best = Math.round(s.bestThrowM);
   const ice = s.iceTraps ?? 0;
   const bolas = s.bolasSnared ?? 0;
+  const stampedes = s.stampedes ?? 0;
   // Priority: the rarest/funniest beat first.
   if (ice > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the mammoth driven <em>through the frozen lake</em>' };
+  if (stampedes > 0) return { lbl: 'THE ELDERS LAUGH', html: 'the red-deer stampede that <em>split the hunt in two</em>' };
   if (bolas > 0 && s.mammoths > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the bolas snare, the panic, and <em>the spear that followed</em>' };
   if (bolas > 0) return { lbl: 'THE ELDERS LAUGH', html: `<em>${bolas} bolas snare${bolas === 1 ? '' : 's'}</em> turned the chase sideways` };
   if (tier >= 4) return { lbl: 'THE TRIBE REMEMBERS', html: 'the night the fire <em>roared to the stars</em>' };
@@ -103,6 +105,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
 
 const shareStyle = (s: SagaStats): string => {
   if ((s.iceTraps ?? 0) > 0) return 'iceTrap';
+  if ((s.stampedes ?? 0) > 0) return 'stampede';
   if ((s.bolasSnared ?? 0) > 0) return 'bolas';
   if (s.mammoths >= 2) return 'multiKill';
   if (s.bestThrowM >= 25) return 'longThrow';
@@ -120,6 +123,7 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
     best: String(Math.round(s.bestThrowM)),
     ice: String(s.iceTraps ?? 0),
     bolas: String(s.bolasSnared ?? 0),
+    stampedes: String(s.stampedes ?? 0),
     date,
   });
   if (style) params.set('style', style);
@@ -205,6 +209,7 @@ export class SagaCard {
       ['DEATHS', String(s.deaths)],
       ['BEST THROW', s.bestThrowM > 0 ? `${Math.round(s.bestThrowM)} M` : '—'],
       ['ICE DRIVES', String(s.iceTraps ?? 0)],
+      ['STAMPEDE', String(s.stampedes ?? 0)],
       ['BOLAS SNARES', String(s.bolasSnared ?? 0)],
       ['SPEARS LOST', String(s.spearsLost)],
       ['LONGEST CHASE', s.longestChaseS > 0 ? `${Math.round(s.longestChaseS)} S` : '—'],

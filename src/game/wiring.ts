@@ -181,6 +181,12 @@ export class GameWiring {
       session.grantRemoteButcher(e.carcass, 0, this.carcassMax(e.carcass), session.tribe);
       hud.toast('WOLVES TOOK MEAT', 2200);
       audio.play('wolfBark', { x: e.x, z: e.z });
+    } else if (e.type === 'stampede') {
+      session.noteStampede();
+      hud.addKill('RED DEER STAMPEDE');
+      hud.killBurst('STAMPEDE', `${e.n} DEER CROSS THE STEPPE`);
+      hud.toast('RED DEER STAMPEDE — MOVE OR RIDE THE CHAOS', 3200);
+      audio.play('deerSnort', { x: e.x, z: e.z });
     }
   }
 
@@ -204,6 +210,8 @@ export class GameWiring {
           ? { type: 'meatSteal', carcass: e.carcass, x: e.x, z: e.z }
           : e.type === 'kill'
             ? { type: 'faunakill', animalId: e.id, kind: e.kind, byPlayer: '', x: e.x, z: e.z }
+            : e.type === 'stampede'
+              ? { type: 'stampede', x: e.x, z: e.z, n: e.n }
             : { type: 'deerkill', x: e.x, z: e.z },
     );
   }
