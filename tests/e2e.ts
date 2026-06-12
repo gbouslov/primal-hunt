@@ -19,6 +19,7 @@ async function main(): Promise<number> {
     const solo = await testBootAndSolo(browser); // tests 1–2 (returns world page or null)
     if (solo) {
       await testAnimals(solo); // 3
+      await testTribeMates(solo); // 4
       await testWolfRespect(solo); // 4
       await testRedDeerStampede(solo); // 5
       await testGuideTorch(solo); // 6
@@ -29,7 +30,7 @@ async function main(): Promise<number> {
       await testThrow(solo); // 11
       await solo.close();
     } else {
-      for (const n of ['animals', 'wolf-respect', 'red-deer-stampede', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'tribe-mates', 'wolf-respect', 'red-deer-stampede', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
     await testEvolutionMode(browser); // 12 (cheap, before MP relay traffic)
     await testMultiplayer(browser); // 13 — FLAKY-tolerant, 2 retries
@@ -123,6 +124,29 @@ async function testAnimals(page: Page): Promise<void> {
   const ok = aliveM.length >= 6 && deer.length >= 8 && wolves.length >= 4 && campDist <= 400;
   record('animals', ok ? 'PASS' : 'FAIL',
     `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥8 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+}
+
+async function testTribeMates(page: Page): Promise<void> {
+  const tribe = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    const states = ph.tribe?.playerStates?.() ?? [];
+    const player = ph.player?.position;
+    return {
+      count: states.length,
+      names: states.map((s: any) => s.name).join(','),
+      maxCampDist: Math.max(...states.map((s: any) => Math.hypot(s.x - 0, s.z - 8)), 0),
+      maxPlayerDist: player ? Math.max(...states.map((s: any) => Math.hypot(s.x - player.x, s.z - player.z)), 0) : Infinity,
+      threats: ph.tribe?.herdThreats?.()?.length ?? -1,
+    };
+  });
+  const ok = tribe.count === 2
+    && /ZUMA/.test(tribe.names)
+    && /KETA/.test(tribe.names)
+    && tribe.maxCampDist < 35
+    && tribe.maxPlayerDist < 35
+    && tribe.threats === 0;
+  record('tribe-mates', ok ? 'PASS' : 'FAIL',
+    `count=${tribe.count}/2 names=${tribe.names} camp≤${tribe.maxCampDist.toFixed(0)}m player≤${tribe.maxPlayerDist.toFixed(0)}m idleThreats=${tribe.threats}`);
 }
 
 async function testWolfRespect(page: Page): Promise<void> {
