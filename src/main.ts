@@ -142,6 +142,7 @@ function bootGame(
   }
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
+  fauna.scavengers.onCaw = (x, z) => audio.play('corvidCaw', { x, z });
   const feel = new FeelManager();
   const breath = new BreathFog(engine.camera, engine.scene);
   const settings = new Settings({

@@ -33,8 +33,7 @@ export class Scavengers {
   private focus = new THREE.Vector3();
   private haveFocus = false;
   private cawT = 0;
-  /** Set by the orchestrator to play a positional caw (no caw synth exists yet —
-   *  see INTEGRATION-stories.md "audio ask"). No-op until wired. */
+  /** Set by the orchestrator to play a positional caw. No-op until wired. */
   onCaw: ((x: number, z: number) => void) | null = null;
 
   constructor(scene: THREE.Object3D, _terrain: Terrain, seed = WORLD_SEED + 9100) {

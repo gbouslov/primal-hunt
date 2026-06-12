@@ -747,3 +747,13 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
   tests/feast.ts` PASS 15/15; mobile-width static probe on `:5411` rendered
   `WOLVES STOLE MEAT`, preserved `wolves=2`, and found no text overflow.
+
+## C-LANDED Raven caw signpost (Codex, 2026-06-12)
+- Wired the existing scavenger flock caw hook into the synthesized `corvidCaw`
+  one-shot, so circling ravens are now audible positional tells for carcasses and
+  dense herd action instead of silent sky silhouettes.
+- Added `corvidCaw` to the typed sound registry and `/audio.html` audition panel,
+  and removed the stale "no caw synth exists yet" note from `Scavengers`.
+- Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/feast.ts` PASS 15/15; `bun tests/daily.ts` PASS 3/3; `bun tests/e2e.ts`
+  PASS 15/15 under `/tmp/ph-bench.lock`.

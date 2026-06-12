@@ -36,6 +36,7 @@ const polish = section('Polish one-shots (wolves / deer / ice / bow / melee)');
 const polishNames: SoundName[] = [
   'wolfGrowl', 'wolfBark', 'biteSnap', 'deerSnort', 'iceCreak', 'iceCrack',
   'bowDraw', 'bowLoose', 'arrowWhoosh', 'meleeWhoosh', 'clubThud', 'punch', 'boneCrunch',
+  'corvidCaw',
 ];
 for (const n of polishNames) btn(polish, n, () => audio.play(n));
 // bow draw → loose, the way the weapon will actually fire them

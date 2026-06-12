@@ -24,7 +24,7 @@ export type SoundName =
   | 'squelch' | 'pickup' | 'uiClick' | 'win' | 'lose'
   | 'wolfGrowl' | 'wolfBark' | 'biteSnap' | 'deerSnort' | 'iceCreak' | 'iceCrack'
   | 'bowDraw' | 'bowLoose' | 'arrowWhoosh' | 'meleeWhoosh' | 'clubThud' | 'punch'
-  | 'boneCrunch' | 'tribeRoar';
+  | 'boneCrunch' | 'tribeRoar' | 'corvidCaw';
 
 interface SoundDef { make: Recipe; maxDist: number; minGap?: number /* s, rate limit */ }
 
@@ -55,6 +55,7 @@ const SOUNDS: Record<SoundName, SoundDef> = {
   punch: { make: punchSmack, maxDist: 50, minGap: 0.1 },
   boneCrunch: { make: boneCrunch, maxDist: 60, minGap: 0.25 },
   tribeRoar: { make: tribeRoar, maxDist: Infinity, minGap: 0.9 },
+  corvidCaw: { make: corvidCaw, maxDist: 95, minGap: 0.8 },
 };
 
 export interface Pos2 { x: number; z: number }
