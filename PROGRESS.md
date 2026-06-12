@@ -77,6 +77,14 @@
    deer+wolf, P7 audio+polish, P8 verifier fleet + Vercel BSLV deploy.
 
 ## Evidence log
+- 2026-06-11 — env-atmosphere DONE (uncommitted) — clouds (src/world/clouds.ts: 8 fbm
+  sprites 600-900m + cirrus veil), snow + gust haze (src/world/weather.ts: 4k GPU
+  points, 60-120s fog-density pulse), god rays (postfx.ts: HDR sun disc +
+  GodRaysEffect in own toggleable pass), sky IBL (sky.ts: PMREM env from Sky dome,
+  hemi→0.25, horizon glare shift, setTimeOfDay stub). Est. +0.9-1.7ms of ≤2.5ms
+  budget. tsc clean (whole project). main.ts/engine.ts wiring NOT applied
+  (integrator-owned) — exact lines + tunables + verifier checklist in
+  INTEGRATION-atmosphere.md. NOT browser-verified.
 - 2026-06-11 — P0 — verification/p0/spawn-view.png, 120fps, build 139kB gz
 - 2026-06-11 — postfx in — verification/p1/postfx-only.png, 120fps
 - 2026-06-11 — full stack untuned — verification/p1/full-stack-spawn.png, 120fps,
@@ -97,3 +105,14 @@
 
 ## Human flags
 (none)
+- 2026-06-11 — realistic avatars DONE — RealisticAvatar (src/entities/realistic-avatar.ts
+  + avatar-loader.ts + garments.ts), API-identical to Caveman (drop-in; extra .ready
+  promise). 3 salvaged authentic RPM bodies + 6 anim-library clips (9.6 MB,
+  public/assets/avatars/). Caveman-ized: outfits hidden, skin/hair tinted per appearance,
+  fur chest band/loin/wraps/necklace, neanderthal breadth+crown, warpaint decal. Throw =
+  procedural bone overlay (no clip exists). Demo /avatar.html (4-up firelit dais,
+  ?nogarments debug). Browser-verified: idle/walk/run clean, throw overlay quaternion-
+  verified, 76 fps @1280x800, zero console errors. tsc clean. Evidence:
+  verification/avatar/lineup-idle.png + lineup-run.png. Swap instructions:
+  INTEGRATION-avatar.md (char-preview auto-probes in dev; prod needs setAvatarCtor;
+  remote-avatar.ts swap is integrator-owned).

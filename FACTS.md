@@ -22,6 +22,12 @@
   chunks must use `vColor.rgb`. A vec3/vec4 mix() mismatch made the terrain shader fail
   VALIDATE_STATUS silently (GL_INVALID_OPERATION per draw, mesh invisible, sky dome
   showed through as "white ground"). Check console WITHOUT type filters for shader errors.
+- 2026-06-11: postprocessing 6.39.1 GodRaysEffect (verified from installed types):
+  ctor (camera, lightSource, {density,decay,weight,exposure,samples,clampMax,
+  resolutionScale,kernelSize,blur}); light source mesh "must not write depth and has
+  to be flagged as transparent". Sky's vertex shader pins depth to the far plane, so
+  PMREMGenerator.fromScene bakes a scale-3800 dome fine despite the cube camera's
+  far=100 (same as three's official sky example).
 - 2026-06-11: USER VERDICT — procedural primitive-built humans are REJECTED ("roblox
   toys"). Human characters must come from real rigged model pipelines (Ready Player Me
   GLBs + readyplayerme/animation-library clips; fallback MakeHuman/Blender-headless).
@@ -30,3 +36,11 @@
 - 2026-06-11: visual tuning pass done (terrain fix + grass/tree/sky/exposure tunables),
   120 fps @1280x800. Screenshots: verification/p1/tuned-spawn.png, tuned-vista.png.
   Details in INTEGRATION-postfx.md "Visual tuning results".
+- 2026-06-11: Ready Player Me is DEAD (Netflix acquisition 2025-12-19, service off
+  2026-01-31; all *.readyplayer.me domains NXDOMAIN). Avatar GLBs must be salvaged from
+  GitHub; ONLY unprocessed CDN exports animate correctly (authenticity tell: Hips rest
+  rotation non-identity). Re-posed GLBs (infosia Tpose, animation-library *_TPose) fold up.
+- 2026-06-11: RPM animation-library clips (github.com/readyplayerme/animation-library)
+  bind to RPM bodies by bone name, no retarget; Hips position track carries root motion —
+  strip .position tracks for in-place play. License: free commercial use WITH RPM avatars
+  only, no library redistribution (full verdict ASSETS.md §6).

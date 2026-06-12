@@ -1,0 +1,152 @@
+import * as THREE from 'three';
+import { mulberry32, WORLD_SEED } from '../core/rng';
+import { GRASS_WIND_DIR } from './grass';
+
+// ---- tunables ---------------------------------------------------------------
+const SNOW_COUNT = 4000; // GPU points recycled around the player
+const BOX_XZ = 60; // recycle box width/depth, m
+const BOX_Y = 30; // recycle box height, m (player sits ~35% up)
+const FALL_SPEED = 1.5; // m/s base (gentle ambient snowfall)
+const FALL_VARIATION = 0.5; // ± fraction per flake
+const WIND_DRIFT = 1.6; // m/s horizontal drift at calm (follows grass wind)
+const SWAY_AMP = 0.45; // m of per-flake sinusoidal wander
+const FLAKE_SIZE = 0.035; // m
+const FLAKE_ALPHA = 0.55;
+const FADE_START = 0.5; // distance fade, fractions of BOX_XZ/2
+const FADE_END = 0.95;
+const FOV_DEG = 72; // engine camera fov (for point-size attenuation)
+const GUST_MIN_WAIT = 60; // s between gust-haze pulses
+const GUST_MAX_WAIT = 120;
+const GUST_RAMP = 2.5; // s envelope: ramp / hold / decay
+const GUST_HOLD = 4;
+const GUST_DECAY = 4;
+const GUST_SNOW_ALPHA = 0.8; // +80% flake alpha at gust peak (density pulse)
+const GUST_DRIFT_MULT = 2.2; // +220% horizontal drift at peak
+const GUST_FOG_MULT = 1.1; // +110% fog density at peak (the faint screen haze)
+// --------------------------------------------------------------------------------
+
+const VERT = /* glsl */ `
+uniform float uTime;
+uniform vec3 uPlayer;
+uniform float uFallOff;  // accumulated fall distance (CPU-integrated)
+uniform vec2 uDriftOff;  // accumulated wind drift (CPU-integrated)
+uniform float uScale;    // px per metre at 1m
+attribute float aSeed;
+varying float vFade;
+
+void main() {
+  const float BOX = ${BOX_XZ.toFixed(1)};
+  const float BOXY = ${BOX_Y.toFixed(1)};
+  float fallMul = 1.0 + ${FALL_VARIATION.toFixed(2)} * (aSeed * 2.0 - 1.0);
+
+  vec2 sway = vec2(sin(uTime * 1.1 + aSeed * 37.0), cos(uTime * 0.9 + aSeed * 61.0))
+            * ${SWAY_AMP.toFixed(2)};
+  vec2 xz = position.xz * BOX + uDriftOff + sway;
+  vec3 p;
+  p.x = uPlayer.x - BOX * 0.5 + mod(xz.x - uPlayer.x + BOX * 0.5, BOX);
+  p.z = uPlayer.z - BOX * 0.5 + mod(xz.y - uPlayer.z + BOX * 0.5, BOX);
+  p.y = uPlayer.y - BOXY * 0.35 + mod(position.y * BOXY - uFallOff * fallMul, BOXY);
+
+  float d = distance(p.xz, uPlayer.xz);
+  vFade = 1.0 - smoothstep(BOX * 0.5 * ${FADE_START.toFixed(2)}, BOX * 0.5 * ${FADE_END.toFixed(2)}, d);
+
+  vec4 mv = viewMatrix * vec4(p, 1.0);
+  vFade *= smoothstep(0.4, 1.5, -mv.z); // don't pop flakes through the camera
+  gl_PointSize = uScale * ${FLAKE_SIZE.toFixed(3)} * (0.7 + 0.6 * aSeed) / -mv.z;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const FRAG = /* glsl */ `
+uniform float uAlpha;
+varying float vFade;
+void main() {
+  float r = length(gl_PointCoord - 0.5) * 2.0;
+  float a = (1.0 - smoothstep(0.35, 1.0, r)) * vFade * uAlpha;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(0.92, 0.94, 0.98, a);
+}
+`;
+
+/** Ambient snowfall (GPU points recycled in a box around the player, drifting with
+ *  the grass wind) plus an occasional "gust haze": a 60-120s-period pulse that
+ *  thickens the flakes and briefly raises fog density for a faint screen tint. */
+export class WeatherSystem {
+  private points: THREE.Points;
+  private mat: THREE.ShaderMaterial;
+  private fog: THREE.FogExp2 | null;
+  private baseFogDensity = 0;
+  private time = 0;
+  private fallOff = 0;
+  private driftOff = new THREE.Vector2();
+  private gustClock: number;
+  private gust = 0; // 0..1 envelope
+  private rng = mulberry32(WORLD_SEED + 99);
+
+  constructor(scene: THREE.Scene) {
+    const seeds = new Float32Array(SNOW_COUNT * 3);
+    const extra = new Float32Array(SNOW_COUNT);
+    const rng = mulberry32(WORLD_SEED + 98);
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      seeds[i * 3] = rng();
+      seeds[i * 3 + 1] = rng();
+      seeds[i * 3 + 2] = rng();
+      extra[i] = rng();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(seeds, 3)); // unit-cube seeds
+    geo.setAttribute('aSeed', new THREE.BufferAttribute(extra, 1));
+
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: VERT,
+      fragmentShader: FRAG,
+      uniforms: {
+        uTime: { value: 0 },
+        uPlayer: { value: new THREE.Vector3() },
+        uFallOff: { value: 0 },
+        uDriftOff: { value: this.driftOff },
+        uScale: { value: 1 },
+        uAlpha: { value: FLAKE_ALPHA },
+      },
+      transparent: true,
+      depthWrite: false,
+    });
+    this.points = new THREE.Points(geo, this.mat);
+    this.points.frustumCulled = false; // positions are shader-generated
+    scene.add(this.points);
+
+    this.fog = scene.fog instanceof THREE.FogExp2 ? scene.fog : null;
+    this.baseFogDensity = this.fog?.density ?? 0;
+    this.gustClock = THREE.MathUtils.lerp(GUST_MIN_WAIT, GUST_MAX_WAIT, this.rng());
+  }
+
+  update(dt: number, playerPos: THREE.Vector3): void {
+    this.time += dt;
+    this.fallOff += FALL_SPEED * dt;
+    const drift = WIND_DRIFT * (1 + GUST_DRIFT_MULT * this.gust);
+    this.driftOff.addScaledVector(GRASS_WIND_DIR, drift * dt);
+
+    // gust envelope: wait -> ramp(2.5s) -> hold(4s) -> decay(4s) -> rearm
+    this.gustClock -= dt;
+    if (this.gustClock <= 0) {
+      const t = -this.gustClock; // seconds into the pulse
+      if (t < GUST_RAMP) this.gust = t / GUST_RAMP;
+      else if (t < GUST_RAMP + GUST_HOLD) this.gust = 1;
+      else if (t < GUST_RAMP + GUST_HOLD + GUST_DECAY) {
+        this.gust = 1 - (t - GUST_RAMP - GUST_HOLD) / GUST_DECAY;
+      } else {
+        this.gust = 0;
+        this.gustClock = THREE.MathUtils.lerp(GUST_MIN_WAIT, GUST_MAX_WAIT, this.rng());
+      }
+    }
+    if (this.fog) this.fog.density = this.baseFogDensity * (1 + GUST_FOG_MULT * this.gust);
+
+    const u = this.mat.uniforms;
+    u.uTime.value = this.time;
+    u.uFallOff.value = this.fallOff;
+    (u.uPlayer.value as THREE.Vector3).copy(playerPos);
+    u.uAlpha.value = FLAKE_ALPHA * (1 + GUST_SNOW_ALPHA * this.gust);
+    // px-per-metre at 1m for the current viewport (cheap; tracks resizes for free)
+    u.uScale.value = window.innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(FOV_DEG / 2)));
+  }
+}

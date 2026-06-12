@@ -99,3 +99,29 @@ public/assets/models/mammoth_skeleton_si_draco.glb 4994264 (glTF binary v2, Drac
 ```
 
 All 20 texture maps confirmed `JPEG image data` via `file`; both GLBs confirmed `glTF binary model, version 2`. Total: 73 MB.
+
+## 6. Realistic human avatars (Ready Player Me salvage) — added 2026-06-11
+
+**Context:** Ready Player Me (Wolf3D/Netflix) shut down 2026-01-31 — every `*.readyplayer.me` domain is DNS-dead (verified 2026-06-11), so the documented `models.readyplayer.me/<id>.glb` CDN path no longer exists. Bodies below are authentic RPM CDN exports salvaged from public GitHub repos; clips are the official RPM animation library (repo still up).
+
+### Bodies (3, full-body glTF, separate Wolf3D_* meshes, no Draco)
+
+| Path | Size | Origin (curl-verified 200, glTF v2) |
+|---|---|---|
+| `public/assets/avatars/bodies/sapiens_m_a.glb` | 3.8 MB | readyplayerme/toon-unity-demo `Assets/Samples/Ready Player Me Core/4.0.1/QuickStart/PreviewAvatar/PreviewMesh.glb` (RPM's own sample) |
+| `public/assets/avatars/bodies/sapiens_m_b.glb` | 1.3 MB | wass08/r3f-lipsync-tutorial `public/models/646d9dcdc8a5f5bddbfac913.glb` |
+| `public/assets/avatars/bodies/sapiens_f_a.glb` | 3.0 MB | wass08/r3f-virtual-girlfriend-frontend `public/models/64f1a714fe61576b46f27ca2.glb` |
+
+**CRITICAL acquisition lesson:** only *unprocessed* RPM CDN exports bind to the animation clips. Re-posed conversions (e.g. infosia/readyplayerme-Tpose, and the merged-mesh `Masculine_TPose.glb` in the animation library) have rebaked joint rests → limbs fold/explode. Authenticity tell: `Hips` node has a small non-identity rest rotation (~0.016–0.03 quat x).
+
+### Animation clips (6, ≤12 budget)
+
+`public/assets/avatars/anims/`: `M_Standing_Idle_001`, `M_Walk_001`, `M_Run_001`, `F_Standing_Idle_001`, `F_Walk_002`, `F_Run_001` (.glb, 50–400 KB each, 0.9 MB total) from github.com/readyplayerme/animation-library @ HEAD. Same Mixamo-style bone names as the bodies → clips bind directly by name, zero retargeting. **No throw/toss clip exists in the library** — throw is a procedural world-axis bone overlay (port of Caveman.poseThrow) layered on top of the locked loco clips. Clips carry root motion in the Hips position track; avatar-loader strips all `.position` tracks so they play in place.
+
+**Total avatar payload: 9.6 MB** (bodies 8.1 + clips 0.9). Repo asset total now ~83 MB.
+
+### License verdicts
+
+- **Animation library** (`LICENSE.md`, recorded verbatim in repo clone): free personal **and commercial** use, modification allowed, BUT (a) *only with Ready Player Me avatars* — satisfied, our bodies are genuine RPM avatars — and (b) no redistribution of the animations as a library. Shipping clips inside the game binary/page serving (use) is the standard industry reading of how every RPM web game worked; re-hosting the clip pack for other devs would violate. Risk: LOW; owner (Wolf3D OÜ → Netflix) discontinued the platform.
+- **Bodies:** RPM ToS is defunct with the service. m_a ships inside RPM's own MIT-era sample repos; m_b/f_a sit in public MIT-licensed tutorial repos (wass08). Avatars were always free for use in games built on RPM. Risk: LOW, but if Netflix ever objects, swap GLBs — the pipeline (loader/garments/anim) is body-agnostic.
+- Verdict URLs: github.com/readyplayerme/animation-library (LICENSE.md), variety.com/2025/digital/news/netflix-acquires-ready-player-me-games-avatar-creation-1236612915/ (shutdown 2026-01-31).

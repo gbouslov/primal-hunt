@@ -42,3 +42,22 @@ final rung wins. Separate mode from THE HUNT (co-op/versus mammoth hunting).
 
 ## Out of scope v1
 - Spore-like creature editing (referenced inspiration only), fire, mounts.
+
+## Species FEEL canon (user directive 2026-06-11: "species MUST look and feel and act
+## like their species — evolution felt by the player and clearly seen")
+- CAMERA: eye height = 1.7 × rung heightScale (Sahelanthropus ~1.15m — the grass towers
+  over you; sapiens 1.7m). FOV bias: early rungs +4 (closer to ground = faster-feeling).
+- LOCOMOTION: early rungs = quick lope headbob (higher frequency, lateral sway,
+  slight forward camera tilt 0.06-0.12 rad stoop), upright smooths out by rung 6.
+  speedScale/heightScale from species-ladder.ts applied to PlayerControls caps.
+- HANDS: FP arms morph per rung — fur coverage recedes (full pelt → bare), arm
+  thickness/length subtle changes, skin tone from appearance.
+- THROW: accuracy error cone per rung (early ±5°, modern 0°) applied in WeaponSystem;
+  early rungs ALSO throw 15% slower projectiles (weaker shoulders) — you FEEL clumsy.
+- VOICE: per-rung exertion grunts (pitch/formant shift ape→human) on jump/throw/hurt;
+  evolve moment = rising vocal sweep + heartbeat.
+- EVOLVE MOMENT: 1.5s — screen white-edge pulse, camera rises to new eye height over
+  0.8s (visible growth!), posture tilt eases out, banner + flavor text, new weapon
+  raise animation. Demotion = reverse (shrink + hunch in 0.5s, red edge).
+- THIRD-PERSON: species-morph layer (RPM bodies): bone scale + stoop pose offsets +
+  fur shells receding by rung + brow/jaw attachments — others SEE your rung at a glance.

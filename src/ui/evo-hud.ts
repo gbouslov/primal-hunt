@@ -1,0 +1,213 @@
+// Evolution-mode HUD — right-side species-ladder scoreboard, evolve/devolve
+// banners, win screen. Stone & bone palette matching hud.ts; self-injects its
+// own <style>. Pointer-events none except the win overlay.
+
+import type { EvoPhase, Standing } from '../game/evolution';
+import { RUNG_COUNT, SPECIES_LADDER, type Rung } from '../game/species-ladder';
+
+const SLOT_H = 36; // px per ladder rung
+const CHIP = 24; // chip diameter
+
+const CSS = `
+.ph-evo{position:fixed;inset:0;z-index:901;pointer-events:none;font-family:'Avenir Next Condensed','Arial Narrow','Helvetica Neue',sans-serif;letter-spacing:.04em;color:#ddd3c0;user-select:none}
+.ph-evo-ladder{position:absolute;right:18px;top:50%;transform:translateY(-50%);width:172px;background:rgba(10,12,15,.7);border:1px solid rgba(221,211,192,.18);box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.ph-evo-head{padding:6px 10px;font-size:10px;letter-spacing:.32em;color:#8d9aa6;border-bottom:1px solid rgba(221,211,192,.14)}
+.ph-evo-rows{position:relative}
+.ph-evo-rung{display:flex;align-items:center;gap:8px;height:${SLOT_H}px;padding:0 10px;border-bottom:1px solid rgba(221,211,192,.07)}
+.ph-evo-rung:last-child{border-bottom:none}
+.ph-evo-num{width:16px;font-size:11px;font-weight:700;color:#8d9aa6;text-align:right}
+.ph-evo-rung.is-top .ph-evo-num{color:#e0a35c}
+.ph-evo-sp{flex:1;min-width:0;font-size:10px;letter-spacing:.12em;color:#c9bfa9;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-evo-rung.is-top .ph-evo-sp{color:#ece4d2;font-weight:700}
+.ph-evo-chips{position:absolute;top:0;right:100%;width:150px;height:100%;margin-right:8px}
+.ph-evo-chip{position:absolute;width:${CHIP}px;height:${CHIP}px;display:grid;place-items:center;border-radius:50%;background:rgba(15,18,22,.92);border:1px solid rgba(221,211,192,.35);font-size:9px;font-weight:700;letter-spacing:.05em;color:#ddd3c0;text-shadow:0 1px 2px #000;transition:top .3s ease-out,right .3s ease-out,opacity .3s}
+.ph-evo-chip.is-you{background:linear-gradient(180deg,#b8742f,#8f5520);border-color:#e0a35c;color:#1a1208;text-shadow:none;z-index:2}
+.ph-evo-chip.is-dead{opacity:.4}
+.ph-evo-banner{position:absolute;top:24%;left:50%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .3s}
+.ph-evo-banner.is-in{opacity:1}
+.ph-evo-kicker{font-size:12px;letter-spacing:.42em;color:#e0a35c;margin-bottom:6px}
+.ph-evo-banner.is-down .ph-evo-kicker{color:#d9774f;animation:phEvoFlash .5s 3}
+.ph-evo-title{margin:0;font-size:clamp(26px,4.5vw,40px);line-height:1;font-weight:700;letter-spacing:.08em;color:#ece4d2;text-shadow:0 2px 0 #1a1410,0 6px 18px rgba(0,0,0,.8)}
+.ph-evo-banner.is-down .ph-evo-title{color:#d9774f}
+.ph-evo-flavor{margin-top:8px;font-size:13px;letter-spacing:.18em;color:#9aa3ab}
+@keyframes phEvoFlash{50%{opacity:.35}}
+.ph-evo-count{position:absolute;top:14%;left:50%;transform:translateX(-50%);text-align:center;font-size:15px;letter-spacing:.3em;color:#ece4d2;text-shadow:0 2px 8px rgba(0,0,0,.85)}
+.ph-evo-count b{display:block;font-size:34px;letter-spacing:.1em;color:#e0a35c}
+.ph-evo-end{position:absolute;inset:0;display:grid;place-items:center;background:rgba(5,7,9,.78);pointer-events:auto}
+.ph-evo-panel{width:min(560px,calc(100vw - 48px));padding:34px 40px 28px;text-align:center;background:linear-gradient(165deg,rgba(34,39,46,.95),rgba(20,23,28,.96));border:1px solid rgba(221,211,192,.18);outline:1px solid rgba(0,0,0,.6);outline-offset:4px;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.ph-evo-rule{height:2px;margin:16px auto;width:72%;background:linear-gradient(90deg,transparent,#b8742f 18%,#e0a35c 50%,#b8742f 82%,transparent)}
+.ph-evo-walk{position:relative;height:84px;margin:4px auto 10px;overflow:hidden;border-bottom:1px solid rgba(224,163,92,.35)}
+.ph-evo-walker{position:absolute;bottom:2px;left:0;width:64px;height:72px;animation:phEvoWalk 5s linear infinite}
+.ph-evo-walker svg{width:100%;height:100%;animation:phEvoBob .5s ease-in-out infinite alternate}
+@keyframes phEvoWalk{from{transform:translateX(-70px)}to{transform:translateX(calc(100% + 540px))}}
+@keyframes phEvoBob{from{transform:translateY(0)}to{transform:translateY(-3px)}}
+.ph-evo-row{display:flex;justify-content:space-between;gap:10px;max-width:420px;margin:4px auto;font-size:13px;letter-spacing:.14em}
+.ph-evo-row .n{color:#c9bfa9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-evo-row.is-you .n{color:#e0a35c;font-weight:700}
+.ph-evo-row .s{color:#8d9aa6;font-size:11px;text-transform:uppercase}
+.ph-evo-row b{color:#ece4d2;font-weight:700}
+.ph-evo-list{max-height:200px;overflow-y:auto;margin-top:6px}
+.ph-evo-btn{margin-top:22px;padding:13px 26px;background:linear-gradient(180deg,#b8742f,#8f5520);border:1px solid #e0a35c;color:#1a1208;font:inherit;font-size:15px;font-weight:600;letter-spacing:.22em;cursor:pointer}
+.ph-evo-btn:hover{background:linear-gradient(180deg,#d18a3e,#a06226)}
+`;
+
+const SILHOUETTE = '<svg viewBox="0 0 64 72" fill="none" stroke="#ece4d2" stroke-width="5" '
+  + 'stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="9" r="6" fill="#ece4d2" '
+  + 'stroke="none"/><path d="M32 16 L32 38 M32 22 L20 32 M32 22 L44 28 L50 19 M32 38 L20 54 L15 68 '
+  + 'M32 38 L42 52 L46 68"/></svg>';
+
+const el = <K extends keyof HTMLElementTagNameMap>(
+  tag: K, cls?: string, text?: string,
+): HTMLElementTagNameMap[K] => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+const initials = (name: string): string => {
+  const parts = name.trim().split(/\s+/);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).toUpperCase();
+};
+
+export class EvoHUD {
+  private readonly root = el('div', 'ph-evo');
+  private readonly chipsHost: HTMLDivElement;
+  private readonly banner: HTMLDivElement;
+  private readonly bKicker: HTMLDivElement;
+  private readonly bTitle: HTMLHeadingElement;
+  private readonly bFlavor: HTMLDivElement;
+  private readonly count: HTMLDivElement;
+  private readonly chips = new Map<string, HTMLDivElement>();
+  private localId = '';
+  private bannerTimer = 0;
+
+  constructor() {
+    if (!document.getElementById('ph-evo-style')) {
+      const s = el('style');
+      s.id = 'ph-evo-style';
+      s.textContent = CSS;
+      document.head.append(s);
+    }
+    const ladder = el('div', 'ph-evo-ladder');
+    ladder.append(el('div', 'ph-evo-head', 'THE LADDER'));
+    const rows = el('div', 'ph-evo-rows');
+    for (let rung = RUNG_COUNT; rung >= 1; rung--) {
+      const d = SPECIES_LADDER[rung - 1];
+      const row = el('div', `ph-evo-rung${rung === RUNG_COUNT ? ' is-top' : ''}`);
+      row.title = `${d.species} — ${d.blurb}`;
+      row.append(el('div', 'ph-evo-num', String(rung)), el('div', 'ph-evo-sp', d.species));
+      rows.append(row);
+    }
+    this.chipsHost = el('div', 'ph-evo-chips');
+    rows.append(this.chipsHost);
+    ladder.append(rows);
+
+    this.banner = el('div', 'ph-evo-banner');
+    this.bKicker = el('div', 'ph-evo-kicker');
+    this.bTitle = el('h1', 'ph-evo-title');
+    this.bFlavor = el('div', 'ph-evo-flavor');
+    this.banner.append(this.bKicker, this.bTitle, this.bFlavor);
+
+    this.count = el('div', 'ph-evo-count');
+    this.count.style.display = 'none';
+
+    this.root.append(ladder, this.banner, this.count);
+    document.body.append(this.root);
+  }
+
+  setLocalId(id: string): void { this.localId = id; }
+
+  /** Reconcile chips to standings; climbs/demotions animate via top transition. */
+  setStandings(standings: Standing[]): void {
+    const seen = new Set<string>();
+    const perRung = new Map<number, number>();
+    for (const st of standings) {
+      seen.add(st.id);
+      let chip = this.chips.get(st.id);
+      if (!chip) {
+        chip = el('div', 'ph-evo-chip', initials(st.name));
+        chip.title = st.name;
+        this.chips.set(st.id, chip);
+        this.chipsHost.append(chip);
+      }
+      chip.classList.toggle('is-you', st.id === this.localId);
+      chip.classList.toggle('is-dead', !st.alive);
+      const idx = perRung.get(st.rung) ?? 0;
+      perRung.set(st.rung, idx + 1);
+      chip.style.top = `${(RUNG_COUNT - st.rung) * SLOT_H + (SLOT_H - CHIP) / 2}px`;
+      chip.style.right = `${idx * (CHIP + 3)}px`;
+    }
+    for (const [id, chip] of this.chips) {
+      if (!seen.has(id)) { chip.remove(); this.chips.delete(id); }
+    }
+  }
+
+  showEvolve(rung: Rung): void {
+    const d = SPECIES_LADDER[rung - 1];
+    this.showBanner('EVOLVED', `→ ${d.species.toUpperCase()}`, d.flavor, false);
+  }
+
+  showDemote(rung: Rung): void {
+    const d = SPECIES_LADDER[rung - 1];
+    this.showBanner('DEVOLVED', `→ ${d.species.toUpperCase()}`,
+      'The ladder is slick with blood. Climb again.', true);
+  }
+
+  private showBanner(kicker: string, title: string, flavor: string, down: boolean): void {
+    this.bKicker.textContent = kicker;
+    this.bTitle.textContent = title;
+    this.bFlavor.textContent = flavor;
+    this.banner.classList.toggle('is-down', down);
+    this.banner.classList.add('is-in');
+    window.clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => this.banner.classList.remove('is-in'), 2800);
+  }
+
+  /** Warmup countdown / hidden while live. END is covered by showWin. */
+  setPhase(phase: EvoPhase, secondsLeft: number): void {
+    if (phase === 'warmup') {
+      this.count.style.display = '';
+      this.count.innerHTML = '';
+      this.count.append(el('span', undefined, 'EVOLUTION BEGINS IN'));
+      this.count.append(el('b', undefined, String(Math.max(1, Math.ceil(secondsLeft)))));
+    } else {
+      this.count.style.display = 'none';
+    }
+  }
+
+  /** Win screen: winner + silhouette walk-off + standings + restart CTA. */
+  showWin(winnerId: string, standings: Standing[], onRestart: () => void): void {
+    const winner = standings.find((s) => s.id === winnerId);
+    const o = el('div', 'ph-evo-end');
+    const p = el('div', 'ph-evo-panel');
+    p.append(el('div', 'ph-evo-kicker', 'FOUR MILLION YEARS IN EIGHT MINUTES'));
+    p.append(el('h1', 'ph-evo-title',
+      `${(winner?.name ?? 'UNKNOWN').toUpperCase()} STANDS ALONE`));
+    p.append(el('div', 'ph-evo-flavor', 'FULL CIRCLE — THE LAST KILL WAS A THROWN ROCK'));
+    const walk = el('div', 'ph-evo-walk');
+    const walker = el('div', 'ph-evo-walker');
+    walker.innerHTML = SILHOUETTE;
+    walk.append(walker);
+    p.append(el('div', 'ph-evo-rule'), walk);
+    const list = el('div', 'ph-evo-list');
+    standings.forEach((s, i) => {
+      const row = el('div', `ph-evo-row${s.id === this.localId ? ' is-you' : ''}`);
+      row.append(el('span', 'n', `${i + 1}. ${s.name}${s.id === this.localId ? ' (YOU)' : ''}`));
+      row.append(el('span', 's', SPECIES_LADDER[s.rung - 1].species));
+      row.append(el('b', undefined, `${s.kills} KILLS`));
+      list.append(row);
+    });
+    p.append(list);
+    const btn = el('button', 'ph-evo-btn', 'EVOLVE AGAIN');
+    btn.onclick = onRestart;
+    p.append(btn);
+    o.append(p);
+    this.root.append(o);
+  }
+
+  dispose(): void {
+    window.clearTimeout(this.bannerTimer);
+    this.root.remove();
+  }
+}
