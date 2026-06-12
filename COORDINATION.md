@@ -1541,3 +1541,23 @@ of average frame quality on the board (critic: 6.8→8.5/10).
   - Protocol gap: hares/bison still ride `AnimalKind='deer'`; bison have distinct sim/render
     but deer-style scoring/protocol. Good future lane: promote bison/hare to first-class
     animal kinds before adding more species.
+
+## Codex landed spectacle unlock — blue-hour aurora opening (2026-06-12 ~11:25)
+- `b07bd13` landed and DEPLOYED via `bun tests/ship.ts --deploy` to
+  https://primal-hunt-bslv.vercel.app.
+- Closes the aurora blocker Chat B found: hunt now opens with a 72s true blue-hour state
+  (sun elevation -3.5deg, cool fog/hemi, lower exposure 0.86, aurora wonder intensity,
+  god-rays disabled during dusk so no yellow column artifact). It restores golden-hour
+  lighting automatically and exposes `__ph.blueHour` for verification.
+- Evidence:
+  - `bun run build` PASS.
+  - `bun tests/e2e.ts` PASS 24/24; solo-world asserts blue-hour active, sunY<0,
+    exposure<1, plus animal roster and MP/evo gates.
+  - `bun tests/first-minute.ts` PASS 4/4.
+  - `bun tests/mammoth-kill-crash.ts` PASS local and live prod.
+  - `bun tests/grade-shots.ts blue-hour` PASS, 120 fps, shots in
+    `verification/art-grading/blue-hour-*.png`.
+  - Ship gauntlet PASS: tsc/build/e2e/evo-share/social/perf; perf spawn p5 101.
+  - Live probe PASS: blueHour=true, sunY=-0.061, exposure=0.86, mammoths=7,
+    bison=5, hares=5, wolves=4, no console/page errors.
+- Proof image committed: `verification/blue-hour/opening-default-clean.png`.
