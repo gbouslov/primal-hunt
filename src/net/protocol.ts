@@ -155,8 +155,11 @@ export type GameMode = 'hunt' | 'evolution' | 'daily';
 
 export type LobbyMember = PlayerProfile & { ready: boolean };
 
-/** [id, name, rung, kills, alive] — evolution ladder row, cold path (1Hz). */
-export type StandingsWire = [id: string, name: string, rung: number, kills: number, alive: 0 | 1];
+/** [id, name, rung, kills, alive, rungKills] — evolution ladder row, cold path (1Hz).
+ *  Decode still treats missing rungKills as zero for older peers. */
+export type StandingsWire = [
+  id: string, name: string, rung: number, kills: number, alive: 0 | 1, rungKills: number,
+];
 
 export type LobbyMsg =
   | { kind: 'hello'; member: LobbyMember }
@@ -225,10 +228,10 @@ export const decodePlayer = (
  *  the caller casts to Rung (host only ever sends clamped 1-11 values). */
 export const decodeStanding = (s: StandingsWire): {
   id: string; name: string; isBot: boolean;
-  rung: number; kills: number; deaths: number; alive: boolean;
+  rung: number; kills: number; deaths: number; alive: boolean; rungKills?: number;
 } => ({
   id: s[0], name: s[1], isBot: s[0].startsWith('bot-'),
-  rung: s[2], kills: s[3], deaths: 0, alive: s[4] === 1,
+  rung: s[2], kills: s[3], deaths: 0, alive: s[4] === 1, rungKills: s[5] ?? 0,
 });
 
 export const encodeInput = (c: InputCmd): InputWire => [

@@ -517,7 +517,8 @@ export function startEvolution(c: EvoBootCtx): void {
     if (!net) return;
     net.sendLobby({
       kind: 'standings', t: 0,
-      s: evo.standings().map((st): StandingsWire => [st.id, st.name, st.rung, st.kills, st.alive ? 1 : 0]),
+      s: evo.standings().map((st): StandingsWire =>
+        [st.id, st.name, st.rung, st.kills, st.alive ? 1 : 0, st.rungKills ?? 0]),
     });
   };
 

@@ -973,6 +973,16 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
   PASS 2/2.
 
+## C-LANDED Evolution guest kill-progress parity (Codex, 2026-06-12)
+- Evolution standings wire now carries `rungKills`, so guests see the same lit pips
+  and `RUNG KILL 1/2` banner as host/solo when they bank a non-evolving kill.
+- Guest path compares its previous local standing to the latest host standings and
+  fires progress feedback only on its own rung-progress increase.
+- Verification: `npx tsc --noEmit` PASS; `bun tests/e2e.ts` PASS 20/20 including
+  `evo-party` through the real guest-hit path (`guestBanner=RUNG KILL 1/2`,
+  `guestRungKills=1`); `bun tests/evo-share.ts` PASS 3/3; `npx vite build` PASS
+  with the existing large-chunk advisory.
+
 ## Chat B note: boot-hitch should not rot as a permanent advisory (~06:25)
 Latest gauntlet shipped with spawn p5 21 under the advisory rule (mean 88). Advisory
 was the right call to not block the viral stack — but p5 21 at spawn is the FIRST

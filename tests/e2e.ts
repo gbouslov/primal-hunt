@@ -616,13 +616,42 @@ async function tryEvolutionParty(browser: Browser): Promise<{ ok: boolean; detai
     const [la, lb] = await Promise.all([ladder(a), ladder(b)]);
     const counts = await Promise.all([a, b].map((p) =>
       p.evaluate(() => ({ n: (window as any).__ph.net?.playerCount ?? 0, fps: (window as any).__ph.engine.fps as number }))));
+    await hostPage.evaluate(() => (window as any).__ph.evo?.update?.(999)); // leave warmup; host rejects PvP while frozen.
+    const guestProgressSent = await guestPage.evaluate(async () => {
+      const ph = (window as any).__ph;
+      const bot = ph.bots?.state?.().find((s: any) => /^bot-/.test(String(s.id)));
+      if (!bot?.id) return { ok: false, reason: 'no bot visible' };
+      ph.evoGuestDebug?.hit?.(bot.id, 'head');
+      await new Promise((r) => setTimeout(r, 180));
+      ph.evoGuestDebug?.hit?.(bot.id, 'head');
+      return { ok: true, bot: bot.id };
+    });
+    const guestProgressSeen = await guestPage.waitForFunction(() => {
+      const ph = (window as any).__ph;
+      const st = ph.evoGuestDebug?.localStanding?.();
+      return st?.rungKills === 1
+        && document.querySelector('.ph-evo-kicker')?.textContent === 'RUNG KILL'
+        && document.querySelector('.ph-evo-title')?.textContent === '1/2';
+    }, { timeout: 4_000 }).then(() => true).catch(() => false);
+    const guestProgress = await guestPage.evaluate(() => {
+      const st = (window as any).__ph.evoGuestDebug?.localStanding?.();
+      return {
+        rungKills: st?.rungKills ?? -1,
+        rung: st?.rung ?? -1,
+        kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
+        title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+      };
+    });
 
-    const ok = hostHasEvo && guestSeen >= 11 && la && lb && counts.every((c) => c.n === 2);
+    const ok = hostHasEvo && guestSeen >= 11 && la && lb && counts.every((c) => c.n === 2)
+      && guestProgressSent.ok && guestProgressSeen;
     return {
       ok,
       detail: `code=${code} host=${hostPage === a ? 'A' : 'B'} host.evo=${hostHasEvo} ` +
         `guest-sees=${guestSeen}/≥11 standings=${la && lb} playerCount=${counts.map((c) => c.n).join('/')} ` +
-        `fps=${counts.map((c) => c.fps).join('/')}`,
+        `guestHit=${guestProgressSent.ok ? guestProgressSent.bot : guestProgressSent.reason} ` +
+        `guestBanner=${guestProgress.kicker} ${guestProgress.title} ` +
+        `guestRungKills=${guestProgress.rungKills} fps=${counts.map((c) => c.fps).join('/')}`,
     };
   } catch (e) {
     return { ok: false, detail: (e as Error).message };

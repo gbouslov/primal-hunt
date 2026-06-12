@@ -24,7 +24,7 @@ import { HUD } from '../ui/hud';
 import { EvoHUD } from '../ui/evo-hud';
 import { SKIN_RAMPS } from '../ui/char-preview';
 import type { Standing } from './evolution';
-import { maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type Rung } from './species-ladder';
+import { KILLS_PER_RUNG, maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type Rung } from './species-ladder';
 
 // EVOLUTION MODE — GUEST path. Runs NO EvolutionMode (host is authoritative).
 // Renders host-simulated bots (snapshot players[]) + other human peers (pstate),
@@ -226,6 +226,7 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
   };
 
   let lastStandings: Standing[] = [];
+  let lastSelfStanding: Standing | null = null;
   const names = new Map<string, string>([[self.id, self.name]]);
   const nameOf = (id: string): string => names.get(id) ?? id;
 
@@ -239,6 +240,14 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
         names.set(st.id, st.name);
         morphIfChanged(st.id, st.rung as Rung); // late-joiner / packet-loss resync
       }
+      const mine = lastStandings.find((st) => st.id === self.id);
+      const banked = mine?.rungKills ?? 0;
+      if (mine && lastSelfStanding && !selfDead
+        && mine.rung === lastSelfStanding.rung
+        && banked > (lastSelfStanding.rungKills ?? 0)) {
+        evoHud.showKillProgress(banked, KILLS_PER_RUNG);
+      }
+      lastSelfStanding = mine ? { ...mine } : null;
       evoHud.setStandings(lastStandings);
     } else if (msg.kind === 'pstate') {
       // Another human peer (host-simulated bots ride snapshot players[] instead).
@@ -277,6 +286,12 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
   (window as unknown as Record<string, unknown>).__ph = {
     engine, terrain, player, net, mode: 'evolution', evoGuest: true,
     bots: { state: () => [...lastStates.values()] }, // bots+humans the guest can see
+    selfId: self.id,
+    evoGuestDebug: {
+      localStanding: () => lastStandings.find((st) => st.id === self.id) ?? null,
+      hit: (targetId: string, zone: 'head' | 'body' = 'head') =>
+        guest.reportPvpHit(targetId, zone, { x: 0, z: 1 }, 999),
+    },
   };
 
   const myState = (): PlayerState => ({
