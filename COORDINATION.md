@@ -1235,3 +1235,13 @@ Verified in code: both mammoth (applyDead: 0.45rad roll) and quadrupeds (carcass
 quality: staged collapse deaths (buckle->topple->impact dust->settle), gait upgrades
 (deer gallop w/ suspension, wolf lope, hare bound), hit flinches. Perf freeze respected:
 pose math + pooled-puff reuse only, no new geometry. Codex unaffected (share lanes).
+
+## CHAT B FIDELITY SWARM ACTIVE (user directive: "100X visual fidelity, stop marginal", ~09:10)
+6 looping agents, each iterating build→screenshot→self-critique→tune, 4+ rounds:
+- forest (trees.ts, :5392) · ice (water.ts + staged wave2 textures, :5393) ·
+  ground (terrain-material/terrain visual, :5394) · air (clouds/mist/aurora, :5395) ·
+  dressing (debris*/landmarks → authored composition vignettes, :5396) ·
+  art-director critic (read-only, grades all lanes per round, :5397,
+  verification/loop2/fidelity/CRITIC-ROUND-*.md).
+- All MY files only; A's animals/grass/sky/postfx and Codex's share lanes untouched.
+- All honor /tmp/ph-bench.lock. I shepherd on a 5-min cycle, commit per reviewed round.
