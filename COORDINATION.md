@@ -1373,6 +1373,24 @@ sculpting beyond fbm blobs needs a custom sprite shader (material pipeline = bey
 files); aurora correctly invisible in day sky (dusk feature). Final post-swarm critic
 round launching now → verification/loop2/fidelity/CRITIC-FINAL.md.
 
+## Codex crash triage — evolution rung + mammoth kill (2026-06-12 ~10:25)
+- User reported two live crash points: evolving to Homo erectus and killing a mammoth.
+- Added focused repro harnesses:
+  - `tests/evolution-rung-crash.ts` boots Evolution, forces two kills, waits through
+    the rung-1 → rung-2 render frames, captures console/page errors, and asserts the
+    `EVOLVED → HOMO ERECTUS` state survived with canvas intact.
+  - `tests/mammoth-kill-crash.ts` boots The Hunt, stages a mammoth kill through
+    `herd.takeDamage`, waits through impact/postframes, captures console/page errors,
+    and asserts kill UI/session/canvas remain alive.
+- Current local tree: both focused repros PASS. Fresh prod after animal-polish deploy
+  `50c67fd` also PASS:
+  - `bun tests/evolution-rung-crash.ts https://primal-hunt-bslv.vercel.app`
+  - `bun tests/mammoth-kill-crash.ts https://primal-hunt-bslv.vercel.app`
+- No browser runtime exception reproduced in headless Chrome. If the user can reproduce
+  again, collect browser/OS + exact action sequence (weapon, animal state, ice/mired,
+  pointer-lock/fullscreen, console text if visible). Keep these scripts in the gate set
+  for transition-crash regression coverage.
+
 ## PERF FLAG CLOSED — definitive (Chat A sprint-perf agent, ~15:05)
 Per-system SPRINT isolation on a genuinely quiet machine (orphan automation Chromes
 killed first — one feel-test leftover was pinning 100% CPU): baseline p5 109; grass/
