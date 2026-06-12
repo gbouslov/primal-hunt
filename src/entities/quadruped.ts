@@ -131,7 +131,12 @@ export function slimLeg(
 
 const coatCache = new Map<number, THREE.MeshStandardMaterial>();
 
-/** Deterministic speckled-coat material (canvas texture), cached per seed. */
+/**
+ * Deterministic pelt material (canvas texture), cached per seed. Directional
+ * hair strokes + mottling; sheen gives the soft fur rim-light real pelts have.
+ * vertexColors is ON — every geometry using a coat needs a `color` attribute
+ * (species bake AO/markings via bakeTint; helpers default missing ones to white).
+ */
 export function makeCoat(seed: number, base: string, palette: string[]): THREE.MeshStandardMaterial {
   const hit = coatCache.get(seed);
   if (hit) return hit;
@@ -149,8 +154,18 @@ export function makeCoat(seed: number, base: string, palette: string[]): THREE.M
     ctx.arc(rng() * S, rng() * S, 6 + rng() * 22, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.globalAlpha = 0.45; // short-hair speckle
-  for (let i = 0; i < 9000; i++) {
+  ctx.globalAlpha = 0.28; // directional hair strokes (combed along v)
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 5200; i++) {
+    ctx.strokeStyle = palette[Math.floor(rng() * palette.length)];
+    const x = rng() * S, y = rng() * S;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rng() - 0.5) * 3, y + 3 + rng() * 7);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.4; // short-hair speckle
+  for (let i = 0; i < 6000; i++) {
     ctx.fillStyle = palette[Math.floor(rng() * palette.length)];
     ctx.fillRect(Math.floor(rng() * S), Math.floor(rng() * S), 1, rng() < 0.35 ? 2 : 1);
   }
@@ -158,7 +173,76 @@ export function makeCoat(seed: number, base: string, palette: string[]): THREE.M
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 });
+  const mat = new THREE.MeshPhysicalMaterial({
+    map: tex, roughness: 0.88, metalness: 0, vertexColors: true,
+    sheen: 0.35, sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(base).multiplyScalar(0.6),
+  });
   coatCache.set(seed, mat);
   return mat;
+}
+
+let catchGeo: THREE.SphereGeometry | null = null;
+let catchMat: THREE.MeshBasicMaterial | null = null;
+
+/** Tiny white specular glint planted on an eyeball — makes creatures read alive. */
+export function addEyeCatch(eye: THREE.Object3D, eyeR: number): void {
+  catchGeo ??= new THREE.SphereGeometry(1, 6, 4);
+  catchMat ??= new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const dot = new THREE.Mesh(catchGeo, catchMat);
+  dot.scale.setScalar(eyeR * 0.22);
+  dot.position.set(0, eyeR * 0.42, eyeR * 0.78); // upper-front of the cornea
+  eye.add(dot);
+}
+
+let ruffAlpha: THREE.CanvasTexture | null = null;
+const ruffCache = new Map<string, THREE.MeshStandardMaterial>();
+
+function ruffStrands(): THREE.CanvasTexture {
+  if (ruffAlpha) return ruffAlpha;
+  const S = 128;
+  const rng = mulberry32(4407);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, S, S);
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 2600; i++) {
+    const g = Math.floor((0.35 + 0.65 * rng()) * 255);
+    ctx.strokeStyle = `rgb(${g},${g},${g})`;
+    const x = rng() * S, y = rng() * S;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rng() - 0.5) * 4, y + 4 + rng() * 8);
+    ctx.stroke();
+  }
+  ruffAlpha = new THREE.CanvasTexture(cv);
+  ruffAlpha.wrapS = ruffAlpha.wrapT = THREE.RepeatWrapping;
+  return ruffAlpha;
+}
+
+/** Concentric alpha-strand shells = cheap shaggy ruff/fringe (no per-frame cost). */
+export function addRuff(
+  parent: THREE.Object3D, x: number, y: number, z: number,
+  rx: number, ry: number, rz: number, colors: string[],
+): void {
+  const geo = new THREE.SphereGeometry(1, 14, 10);
+  geo.scale(rx, ry, rz);
+  for (let i = 0; i < colors.length; i++) {
+    const key = `${colors[i]}:${i}`;
+    let m = ruffCache.get(key);
+    if (!m) {
+      m = new THREE.MeshStandardMaterial({
+        color: colors[i], alphaMap: ruffStrands(), alphaTest: 0.24 + 0.2 * i,
+        roughness: 0.94, metalness: 0, side: THREE.DoubleSide,
+      });
+      ruffCache.set(key, m);
+    }
+    const shell = new THREE.Mesh(geo, m);
+    shell.scale.setScalar(1 + i * 0.11);
+    shell.position.set(x, y, z);
+    shell.castShadow = false;
+    parent.add(shell);
+  }
 }

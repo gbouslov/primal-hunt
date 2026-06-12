@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import {
-  loft, makeTube, updateTube, legGeometry, scaleUV, bakeFurLen, type Station,
+  loft, makeTube, updateTube, legGeometry, scaleUV, bakeFurLen, bakeTint, type Station,
 } from './mammoth-geo';
 import {
   FurMaterialSet, addFurShells, makeSkinMaterial, makeIvoryMaterial,
 } from './mammoth-fur';
+import { addEyeCatch } from './quadruped';
+
+const sstep = THREE.MathUtils.smoothstep;
 
 // Silhouette: high shoulder hump, back sloping to lower hindquarters. +Z = forward.
 const TORSO: Station[] = [
@@ -106,9 +109,15 @@ export class Mammoth {
     this.group.add(this.body);
 
     const torsoGeo = loft(TORSO, 56, 64, 10, 5);
-    bakeFurLen(torsoGeo, (x, y) => {
-      const skirt = THREE.MathUtils.clamp((2.25 - y) / 1.1, 0, 1); // long belly skirt
-      return 0.13 + 0.20 * skirt + 0.04 * Math.abs(x);
+    bakeFurLen(torsoGeo, (x, y, z) => {
+      const skirt = THREE.MathUtils.clamp((2.25 - y) / 1.1, 0, 1); // long belly/flank skirt
+      const shoulder = sstep(y, 2.7, 3.2) * sstep(z, -0.2, 0.9) * 0.06; // shaggy hump
+      return 0.13 + 0.24 * skirt + shoulder + 0.04 * Math.abs(x);
+    });
+    bakeTint(torsoGeo, (x, y, _z, c) => {
+      const ao = 1 - 0.24 * sstep(1.9 - y, 0, 0.9); // under-belly occlusion
+      const dorsal = 1 - 0.18 * sstep(y, 2.9, 3.35) * (1 - sstep(Math.abs(x), 0.35, 0.75));
+      c.setRGB(ao * dorsal, ao * dorsal, ao * dorsal * 0.97);
     });
     this.torso = this.furMesh(torsoGeo, skin, this.body, 1);
 
@@ -116,9 +125,13 @@ export class Mammoth {
     this.body.add(this.head);
     const headGeo = loft(HEAD, 32, 48, 6, 3);
     bakeFurLen(headGeo, (_x, y, z) => {
-      const crown = THREE.MathUtils.smoothstep(y, 0.1, 0.4) * 0.07; // crown tuft
-      const chin = THREE.MathUtils.smoothstep(-y, 0.2, 0.45) * 0.05;
-      return (0.09 + crown + chin) * (1 - THREE.MathUtils.smoothstep(z, 1.0, 1.3) * 0.5);
+      const crown = sstep(y, 0.1, 0.4) * 0.10; // shaggy crown dome
+      const chin = sstep(-y, 0.2, 0.45) * 0.05;
+      return (0.09 + crown + chin) * (1 - sstep(z, 1.0, 1.3) * 0.5);
+    });
+    bakeTint(headGeo, (_x, y, z, c) => { // face lightens toward the trunk root
+      const lift = 1.06 + 0.08 * sstep(z, 0.6, 1.3);
+      c.setScalar(lift * (1 - 0.12 * sstep(-y, 0.25, 0.5)));
     });
     this.furMesh(headGeo, skin, this.head, 1);
     this.buildFace(skin, ivory);
@@ -127,10 +140,13 @@ export class Mammoth {
     this.body.add(this.tail);
     const tailGeo = makeTube(16, 8, 2, 2);
     updateTube(tailGeo, new THREE.CatmullRomCurve3(TAIL), (t) => THREE.MathUtils.lerp(0.10, 0.035, t));
+    bakeTint(tailGeo, (_x, _y, _z, c) => c.setScalar(0.92));
     const tailMesh = new THREE.Mesh(tailGeo, skin);
     tailMesh.castShadow = true;
     this.tail.add(tailMesh);
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.4, 8), skin);
+    const tuftGeo = new THREE.ConeGeometry(0.07, 0.4, 8);
+    bakeTint(tuftGeo, (_x, _y, _z, c) => c.setScalar(0.78)); // dark tail tuft
+    const tuft = new THREE.Mesh(tuftGeo, skin);
     tuft.position.set(0, -1.42, -0.28);
     tuft.rotation.x = Math.PI;
     this.tail.add(tuft);
@@ -142,6 +158,7 @@ export class Mammoth {
     this.trunkCurve = new THREE.CatmullRomCurve3(this.trunkPts);
     this.trunkGeo = makeTube(36, 12, 3, 4);
     bakeFurLen(this.trunkGeo, () => 0.045);
+    bakeTint(this.trunkGeo, (_x, _y, _z, c) => c.setScalar(1.12)); // lighter trunk
     updateTube(this.trunkGeo, this.trunkCurve, trunkRadius);
     const trunk = new THREE.Mesh(this.trunkGeo, skin);
     trunk.castShadow = true;
@@ -163,6 +180,7 @@ export class Mammoth {
     const earGeo = new THREE.SphereGeometry(0.5, 18, 12);
     earGeo.scale(0.14, 0.6, 0.5);
     earGeo.translate(0, -0.2, -0.1);
+    bakeTint(earGeo, (_x, _y, _z, c) => c.setScalar(0.94));
     const eyeGeo = new THREE.SphereGeometry(0.055, 10, 8);
     const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a120c, roughness: 0.25 });
     const tuskGeo = { left: makeTube(56, 12, 1, 6), right: makeTube(56, 12, 1, 6) };
@@ -179,6 +197,7 @@ export class Mammoth {
       this.ears.push(earPivot);
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
       eye.position.set(0.45 * side, 0.05, 0.8); // proud of hull so it reads through fur
+      addEyeCatch(eye, 0.055);
       this.head.add(eye);
       const tusk = new THREE.Mesh(side > 0 ? tuskGeo.right : tuskGeo.left, ivory);
       tusk.castShadow = true;
@@ -194,11 +213,18 @@ export class Mammoth {
     const upGeo = legGeometry(0.34 * slim, 0.27 * slim, cfg.up, false);
     scaleUV(upGeo, 3, 1.5);
     bakeFurLen(upGeo, (_x, y) => 0.05 + 0.07 * THREE.MathUtils.clamp(1 + y / cfg.up, 0, 1));
+    bakeTint(upGeo, (x, y, _z, c) => { // hip-crease + inner-leg occlusion
+      const top = THREE.MathUtils.clamp(1 + y / cfg.up, 0, 1);
+      const inner = THREE.MathUtils.clamp((-x * Math.sign(cfg.x)) / 0.3, 0, 1);
+      c.setScalar(1 - 0.2 * top - 0.08 * inner);
+    });
     this.furMesh(upGeo, skin, root, 2);
     const lower = new THREE.Group();
     lower.position.y = -cfg.up;
     root.add(lower);
-    const loMesh = new THREE.Mesh(legGeometry(0.25 * slim, 0.21 * slim, cfg.lo, true), skin);
+    const loGeo = legGeometry(0.25 * slim, 0.21 * slim, cfg.lo, true);
+    bakeTint(loGeo, (_x, _y, _z, c) => c.setScalar(0.96));
+    const loMesh = new THREE.Mesh(loGeo, skin);
     loMesh.castShadow = true;
     lower.add(loMesh);
     this.legs.push({ root, lower, cfg });

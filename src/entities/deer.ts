@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { loft, makeTube, updateTube, scaleUV, type Station } from './mammoth-geo';
-import { makeCoat, slimLeg, type Critter } from './quadruped';
+import { loft, makeTube, updateTube, scaleUV, bakeTint, type Station } from './mammoth-geo';
+import { addEyeCatch, makeCoat, slimLeg, type Critter } from './quadruped';
+import { mulberry32 } from '../core/rng';
 
 // Megaloceros giganteus (giant elk) — ~2.1 m at the withers; males carry huge
 // palmate antlers. Same conventions as Mammoth: origin at ground level between
@@ -44,6 +45,35 @@ const LEG_Y = 1.52;
 const clamp = THREE.MathUtils.clamp;
 const sstep = THREE.MathUtils.smoothstep;
 
+let antlerMat: THREE.MeshStandardMaterial | null = null;
+
+/** Bone-ivory antler material: brown grain wash at the roots (v=0), pale tips. */
+function makeAntlerMaterial(): THREE.MeshStandardMaterial {
+  if (antlerMat) return antlerMat;
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const ctx = cv.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, S, 0, 0); // canvas bottom = v0 = root
+  grad.addColorStop(0, '#7d5a39');
+  grad.addColorStop(0.4, '#b9a685');
+  grad.addColorStop(1, '#ded3ba');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+  const rng = mulberry32(8044);
+  ctx.globalAlpha = 0.16; // vertical bone-grain streaks
+  for (let i = 0; i < 700; i++) {
+    ctx.fillStyle = rng() < 0.5 ? '#6b4f33' : '#e8e0cc';
+    ctx.fillRect(Math.floor(rng() * S), Math.floor(rng() * S), 1, 4 + Math.floor(rng() * 14));
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  antlerMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0 });
+  return antlerMat;
+}
+
 interface Leg { root: THREE.Group; lower: THREE.Group; cfg: LegCfg }
 
 export class Deer {
@@ -60,18 +90,34 @@ export class Deer {
   private alert = 0;
 
   constructor(male = true) {
-    const coat = makeCoat(8011, '#7b5a3b', ['#8a6a48', '#6b4d30', '#96785a', '#5c4029']);
+    // Winter pelage: grey-brown base; two-tone + markings baked as vertex tints.
+    const coat = makeCoat(8011, '#776351', ['#867260', '#695745', '#94826e', '#564838']);
+    const sex = male ? 1 : 0.95; // hinds read slightly greyer/flatter
     this.group.add(this.body);
     const torsoGeo = loft(TORSO, 36, 34, 4, 2);
+    bakeTint(torsoGeo, (_x, y, z, c) => { // grey-brown back -> cream belly + rump patch
+      const belly = sstep(1.45 - y, 0, 0.35);
+      const rump = sstep(-z, 0.55, 1.0) * sstep(y, 1.25, 1.55);
+      const cream = Math.max(belly, rump);
+      c.setRGB(1 + 0.42 * cream, 1 + 0.4 * cream, 1 + 0.26 * cream);
+      c.multiplyScalar((1 - 0.1 * sstep(y, 1.6, 1.9) * (1 - cream)) * sex); // darker dorsal
+    });
     this.torso = this.shadowMesh(torsoGeo, coat, this.body);
     this.neck.position.copy(NECK_PIVOT);
     this.body.add(this.neck);
-    this.shadowMesh(loft(NECK, 26, 22, 3, 2), coat, this.neck);
+    const neckGeo = loft(NECK, 26, 22, 3, 2);
+    bakeTint(neckGeo, (_x, y, z, c) => { // dark muzzle, cream throat
+      const muzzle = sstep(z, 0.62, 0.86) * sstep(y, 0.4, 0.56);
+      const throat = sstep(-y, 0.0, 0.14) * (1 - sstep(z, 0.2, 0.5));
+      c.setScalar((1 - 0.3 * muzzle + 0.22 * throat) * sex);
+    });
+    this.shadowMesh(neckGeo, coat, this.neck);
     this.buildFace(coat);
     if (male) this.buildAntlers();
     else this.group.scale.setScalar(0.9); // hinds: no antlers, slighter build
 
     const tailGeo = new THREE.ConeGeometry(0.05, 0.26, 8);
+    bakeTint(tailGeo, (_x, _y, _z, c) => c.setRGB(1.3, 1.28, 1.15)); // cream tail
     this.tail = new THREE.Mesh(tailGeo, coat);
     this.tail.position.set(0, 1.52, -1.10);
     this.tail.rotation.x = Math.PI * 0.85;
@@ -84,16 +130,21 @@ export class Deer {
       const slim = cfg.hind ? 1.08 : 1;
       const upGeo = slimLeg(0.10 * slim, 0.062, cfg.up, true);
       scaleUV(upGeo, 2, 1);
+      bakeTint(upGeo, (_x, y, _z, c) =>
+        c.setScalar((0.95 - 0.18 * clamp(-y / cfg.up, 0, 1)) * sex)); // legs darken downward
       this.shadowMesh(upGeo, coat, root);
       const lower = new THREE.Group();
       lower.position.y = -cfg.up;
       root.add(lower);
-      this.shadowMesh(slimLeg(0.055, 0.038, cfg.lo, false), coat, lower);
+      const loGeo = slimLeg(0.055, 0.038, cfg.lo, false);
+      bakeTint(loGeo, (_x, _y, _z, c) => c.setScalar(0.74 * sex)); // dark winter legs
+      this.shadowMesh(loGeo, coat, lower);
       this.legs.push({ root, lower, cfg });
     }
   }
 
   private shadowMesh(g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D): THREE.Mesh {
+    if (!g.attributes.color) bakeTint(g, () => {}); // coat needs vertex colors
     const mesh = new THREE.Mesh(g, m);
     mesh.castShadow = true;
     parent.add(mesh);
@@ -104,8 +155,9 @@ export class Deer {
     const earGeo = new THREE.SphereGeometry(0.5, 10, 8);
     earGeo.scale(0.10, 0.30, 0.16);
     earGeo.translate(0, 0.12, 0);
+    bakeTint(earGeo, (_x, y, _z, c) => c.setScalar(1 - 0.3 * sstep(y, 0.18, 0.27))); // dark ear rims
     const eyeGeo = new THREE.SphereGeometry(0.035, 8, 6);
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x140e08, roughness: 0.25 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x140e08, roughness: 0.2 });
     for (const side of [1, -1]) {
       const ear = new THREE.Group();
       ear.position.set(0.10 * side, 0.76, 0.36);
@@ -115,12 +167,13 @@ export class Deer {
       this.ears.push(ear);
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
       eye.position.set(0.095 * side, 0.66, 0.55);
+      addEyeCatch(eye, 0.035);
       this.neck.add(eye);
     }
   }
 
   private buildAntlers(): void {
-    const bone = new THREE.MeshStandardMaterial({ color: 0xc7b08a, roughness: 0.75 });
+    const bone = makeAntlerMaterial();
     const palmGeo = new THREE.SphereGeometry(1, 14, 10);
     palmGeo.scale(0.32, 0.58, 0.055); // broad flat palm
     const tineGeo = new THREE.ConeGeometry(0.034, 0.34, 6);
@@ -128,7 +181,7 @@ export class Deer {
     const browGeo = new THREE.ConeGeometry(0.03, 0.26, 6);
     browGeo.translate(0, 0.13, 0);
     for (const side of [1, -1] as const) {
-      const beamGeo = makeTube(14, 7, 1, 3);
+      const beamGeo = makeTube(14, 7, 1, 1); // v 0..1 = root->tip for the base-brown wash
       updateTube(beamGeo, new THREE.CatmullRomCurve3(
         BEAM.map((p) => new THREE.Vector3(p.x * side, p.y, p.z)),
       ), beamRadius);

@@ -2,8 +2,25 @@ import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 
 /** Woolly mammoth coat: reddish-brown guard hair over darker under-wool. */
-const PALETTE = ['#5a3a22', '#644126', '#6e4a2a', '#7a5230', '#4a2f1c', '#71492d'];
+const PALETTE = ['#5a3a22', '#644126', '#6e4a2a', '#7a5230', '#4a2f1c', '#71492d', '#8a6238'];
 const BASE_COAT = '#69452a';
+// Layered color story: dark under-wool deep in the coat, mid-tone body hair,
+// sun-bleached guard-hair tips on the outermost shells.
+const UNDER_WOOL = '#3d2817';
+const MID_COAT = '#5a3a22';
+const GUARD_TIP = '#8a6238';
+const BASE_LIN = new THREE.Color(BASE_COAT);
+
+/** Per-shell tint = (target layer color / base map color) + slight hue jitter. */
+function shellTint(r: number, i: number): THREE.Color {
+  const c = new THREE.Color(UNDER_WOOL);
+  if (r < 0.6) c.lerp(new THREE.Color(MID_COAT), r / 0.6);
+  else c.set(MID_COAT).lerp(new THREE.Color(GUARD_TIP), (r - 0.6) / 0.4);
+  c.r = (c.r / BASE_LIN.r) * (1 + 0.04 * Math.sin(i * 12.9898));
+  c.g = (c.g / BASE_LIN.g) * (1 + 0.03 * Math.sin(i * 7.233 + 1.7));
+  c.b /= BASE_LIN.b;
+  return c;
+}
 
 interface FurTextures {
   color: THREE.CanvasTexture;
@@ -18,20 +35,29 @@ export function furTextures(): FurTextures {
   const S = 512;
   const rng = mulberry32(WORLD_SEED + 777);
 
-  // alpha = strand reach: shell i discards texels below its height ratio,
-  // so strand density thins naturally toward the outer shells.
+  // alpha = strand reach: shell i discards texels below its height ratio, so
+  // strand density thins naturally toward the outer shells. Long slanted
+  // strokes (not dots) give the anisotropic combed-hair read.
   const ac = document.createElement('canvas');
   ac.width = ac.height = S;
   const actx = ac.getContext('2d')!;
   actx.fillStyle = '#000';
   actx.fillRect(0, 0, S, S);
-  for (let i = 0; i < 30000; i++) {
-    const v = 0.28 + 0.72 * Math.pow(rng(), 0.65);
+  actx.lineWidth = 1;
+  for (let i = 0; i < 15000; i++) {
+    const v = 0.26 + 0.74 * Math.pow(rng(), 0.6);
     const g = Math.floor(v * 255);
+    actx.strokeStyle = `rgb(${g},${g},${g})`;
+    const x = rng() * S, y = rng() * S;
+    actx.beginPath();
+    actx.moveTo(x, y);
+    actx.lineTo(x + (rng() - 0.5) * 5, y + 7 + rng() * 17); // directional strand
+    actx.stroke();
+  }
+  for (let i = 0; i < 9000; i++) { // fine under-fuzz fills gaps on inner shells
+    const g = Math.floor((50 + 65 * rng()));
     actx.fillStyle = `rgb(${g},${g},${g})`;
-    const w = rng() < 0.22 ? 2 : 1;
-    const h = rng() < 0.3 ? 3 : w; // occasional vertical streak = combed hair
-    actx.fillRect(Math.floor(rng() * S), Math.floor(rng() * S), w, h);
+    actx.fillRect(Math.floor(rng() * S), Math.floor(rng() * S), 1, 1);
   }
 
   const cc = document.createElement('canvas');
@@ -46,8 +72,18 @@ export function furTextures(): FurTextures {
     cctx.arc(rng() * S, rng() * S, 8 + rng() * 30, 0, Math.PI * 2);
     cctx.fill();
   }
-  cctx.globalAlpha = 0.5; // per-strand hue speckle
-  for (let i = 0; i < 22000; i++) {
+  cctx.globalAlpha = 0.34; // directional per-strand hue streaks
+  cctx.lineWidth = 1;
+  for (let i = 0; i < 12000; i++) {
+    cctx.strokeStyle = PALETTE[Math.floor(rng() * PALETTE.length)];
+    const x = rng() * S, y = rng() * S;
+    cctx.beginPath();
+    cctx.moveTo(x, y);
+    cctx.lineTo(x + (rng() - 0.5) * 5, y + 6 + rng() * 14);
+    cctx.stroke();
+  }
+  cctx.globalAlpha = 0.45; // short-hair speckle
+  for (let i = 0; i < 9000; i++) {
     cctx.fillStyle = PALETTE[Math.floor(rng() * PALETTE.length)];
     cctx.fillRect(Math.floor(rng() * S), Math.floor(rng() * S), 1, rng() < 0.3 ? 3 : 1);
   }
@@ -81,9 +117,10 @@ export class FurMaterialSet {
         map: color,
         alphaMap: alpha,
         alphaTest: 0.03 + 0.93 * r,
-        roughness: 0.92,
+        roughness: 0.93 - 0.07 * r, // outer guard hair slightly silkier
         metalness: 0,
-        color: new THREE.Color().setScalar(0.45 + 0.55 * r), // darker under-wool inside
+        vertexColors: true, // dorsal stripe / belly AO baked per vertex
+        color: shellTint(r, i), // under-wool -> mid coat -> bleached tips
       });
       const timeU = this.timeU;
       const windU = this.windU;
@@ -91,12 +128,13 @@ export class FurMaterialSet {
         shader.uniforms.uTime = timeU;
         shader.uniforms.uWind = windU;
         shader.uniforms.uShell = { value: r };
+        shader.uniforms.uLenJit = { value: 1 + 0.07 * Math.sin(i * 7.31) }; // per-shell length variation
         shader.vertexShader =
-          'uniform float uTime;\nuniform float uWind;\nuniform float uShell;\nattribute float furLen;\n' +
+          'uniform float uTime;\nuniform float uWind;\nuniform float uShell;\nuniform float uLenJit;\nattribute float furLen;\n' +
           shader.vertexShader.replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
-            float fOff = uShell * furLen;
+            float fOff = uShell * furLen * uLenJit;
             transformed += normal * fOff;
             transformed.y -= 0.38 * fOff * uShell; // gravity droop on long guard hair
             float w = fOff * uShell * uWind;
@@ -145,6 +183,7 @@ export function makeSkinMaterial(): THREE.MeshStandardMaterial {
     color: 0x6b5642, // tints the fur map darker — reads as packed under-wool
     roughness: 1,
     metalness: 0,
+    vertexColors: true, // shares the baked AO/marking tints with the shells
   });
 }
 

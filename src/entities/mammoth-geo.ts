@@ -244,3 +244,25 @@ export function bakeFurLen(
   for (let i = 0; i < pos.count; i++) arr[i] = fn(pos.getX(i), pos.getY(i), pos.getZ(i));
   geo.setAttribute('furLen', new THREE.BufferAttribute(arr, 1));
 }
+
+/**
+ * Bakes per-vertex RGB multipliers (AO, dorsal stripes, belly cream, markings)
+ * into a `color` attribute. `out` starts at white; mutate it in the callback.
+ * Materials consuming it must set `vertexColors: true`.
+ */
+export function bakeTint(
+  geo: THREE.BufferGeometry,
+  fn: (x: number, y: number, z: number, out: THREE.Color) => void,
+): void {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const arr = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    c.setRGB(1, 1, 1);
+    fn(pos.getX(i), pos.getY(i), pos.getZ(i), c);
+    arr[i * 3] = c.r;
+    arr[i * 3 + 1] = c.g;
+    arr[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+}

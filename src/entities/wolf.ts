@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { loft, makeTube, updateTube, type Station } from './mammoth-geo';
-import { makeCoat, slimLeg, type Critter, type FaunaThreat } from './quadruped';
+import { bakeTint, loft, makeTube, updateTube, type Station } from './mammoth-geo';
+import { addEyeCatch, addRuff, makeCoat, slimLeg, type Critter, type FaunaThreat } from './quadruped';
 
 // Ice-age grey wolf — ~0.85 m at the shoulder. Same conventions as Mammoth/Deer:
 // origin at ground between the feet, +Z forward, Group-hierarchy articulation.
@@ -44,6 +44,7 @@ export class Wolf {
   private body = new THREE.Group();
   private head = new THREE.Group();
   private tail = new THREE.Group();
+  private torso: THREE.Mesh;
   private legs: { root: THREE.Group; lower: THREE.Group; cfg: LegCfg }[] = [];
   private phase = 0;
   private creep = 0;
@@ -51,13 +52,30 @@ export class Wolf {
   constructor() {
     const coat = makeCoat(8012, '#6e6a64', ['#8a857c', '#55514b', '#9c978d', '#3f3c37']);
     this.group.add(this.body);
-    this.add(loft(TORSO, 24, 24, 3, 2), coat, this.body);
+    const torsoGeo = loft(TORSO, 24, 24, 3, 2);
+    bakeTint(torsoGeo, (x, y, z, c) => { // agouti: dark saddle, grey flanks, cream underside
+      const under = sstep(0.52 - y, 0, 0.16);
+      const saddle = sstep(y, 0.66, 0.8) * (1 - sstep(Math.abs(x), 0.05, 0.14))
+        * sstep(z, -0.6, -0.2) * (1 - sstep(z, 0.3, 0.6));
+      c.setRGB(1 + 0.38 * under, 1 + 0.35 * under, 1 + 0.24 * under);
+      c.multiplyScalar(1 - 0.38 * saddle * (1 - under));
+    });
+    this.torso = this.add(torsoGeo, coat, this.body);
+    addRuff(this.body, 0, 0.62, 0.40, 0.19, 0.24, 0.21, ['#55514b', '#6e6a64', '#8d8779']);
     this.head.position.copy(HEAD_PIVOT);
     this.body.add(this.head);
-    this.add(loft(HEAD, 18, 14, 2, 1, 0.01), coat, this.head);
+    const headGeo = loft(HEAD, 18, 14, 2, 1, 0.01);
+    bakeTint(headGeo, (_x, y, z, c) => { // cream jaw/cheek, slightly dark crown
+      const jaw = sstep(-y, 0.02, 0.09) * sstep(z, 0.0, 0.3);
+      c.setScalar((1 + 0.28 * jaw) * (1 - 0.14 * sstep(y, 0.06, 0.13)));
+    });
+    this.add(headGeo, coat, this.head);
     const earGeo = new THREE.ConeGeometry(0.045, 0.12, 6);
+    bakeTint(earGeo, (_x, y, _z, c) => c.setScalar(1 - 0.4 * sstep(y, 0.0, 0.06))); // dark tips
     const eyeGeo = new THREE.SphereGeometry(0.022, 8, 6);
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xd8a93b, roughness: 0.3 }); // amber
+    const eyeMat = new THREE.MeshStandardMaterial({ // amber, faint glow for dusk menace
+      color: 0xd8a93b, roughness: 0.2, emissive: 0x8a5e12, emissiveIntensity: 0.35,
+    });
     for (const side of [1, -1]) {
       const ear = new THREE.Mesh(earGeo, coat);
       ear.position.set(0.065 * side, 0.16, 0.0);
@@ -65,12 +83,20 @@ export class Wolf {
       this.head.add(ear);
       const eye = new THREE.Mesh(eyeGeo, eyeMat);
       eye.position.set(0.055 * side, 0.07, 0.16);
+      addEyeCatch(eye, 0.022);
       this.head.add(eye);
     }
+    const nose = new THREE.Mesh(
+      new THREE.SphereGeometry(0.02, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x0c0a09, roughness: 0.35 }),
+    );
+    nose.position.set(0, -0.015, 0.41);
+    this.head.add(nose);
     this.tail.position.set(0, 0.58, -0.58);
     this.body.add(this.tail);
     const tailGeo = makeTube(8, 6, 1, 1);
     updateTube(tailGeo, new THREE.CatmullRomCurve3(TAIL), tailRadius);
+    bakeTint(tailGeo, (_x, y, _z, c) => c.setScalar(1 - 0.5 * sstep(-y, 0.22, 0.38))); // dark tip
     this.add(tailGeo, coat, this.tail);
     for (const cfg of LEGS) {
       const root = new THREE.Group();
@@ -80,15 +106,19 @@ export class Wolf {
       const lower = new THREE.Group();
       lower.position.y = -cfg.up;
       root.add(lower);
-      this.add(slimLeg(0.032, 0.024, cfg.lo, false), coat, lower);
+      const loGeo = slimLeg(0.032, 0.024, cfg.lo, false);
+      bakeTint(loGeo, (_x, _y, _z, c) => c.setScalar(1.12)); // pale lower legs
+      this.add(loGeo, coat, lower);
       this.legs.push({ root, lower, cfg });
     }
   }
 
-  private add(g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D): void {
+  private add(g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D): THREE.Mesh {
+    if (!g.attributes.color) bakeTint(g, () => {}); // coat needs vertex colors
     const mesh = new THREE.Mesh(g, m);
     mesh.castShadow = true;
     parent.add(mesh);
+    return mesh;
   }
 
   /**
@@ -112,6 +142,8 @@ export class Wolf {
       leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee;
     }
 
+    const breathe = 1 + 0.018 * Math.sin(time * 1.5) * (1 - 0.6 * move);
+    this.torso.scale.set(breathe, breathe, 1);
     this.body.position.y = -0.17 * cr + move * 0.015 * Math.sin(ph * 2) * (1 - run)
       + run * 0.07 * Math.max(0, Math.sin(ph + 0.5));
     this.body.rotation.x = 0.06 * cr + run * 0.1 * Math.sin(ph + 1.4);
