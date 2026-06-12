@@ -51,6 +51,7 @@ export class Mammoth {
   private aggro = 0; // 0 = calm, 1 = charging head-low/tusks-forward pose
   private alertLook = 0; // -1..1 head turn toward a threat when alerted
   private alertUp = 0; // 0..1 ears-up / head-raised alert blend
+  private dead = false; // carcass: gait frozen, setDeathStage drives the fold
   private onFoot?: (f: Footfall) => void;
   private readonly _foot = new THREE.Vector3();
   private wound!: THREE.Mesh; // matted blood patch, opacity driven by limp
@@ -210,6 +211,78 @@ export class Mammoth {
     this.alertUp = alertUp;
   }
 
+  /**
+   * Staged collapse pose (driven by mammoth-death.foldDeath, deterministic from
+   * deadT). Overrides the living gait: legs fold/give, trunk flops with momentum
+   * lag toward the gravity side, body slumps. Sets `dead` so update() freezes gait.
+   * @param stagger 0..1 entry lurch  @param buckle 0..1 front-fold/hind-give
+   * @param topple 0..1 sideways fall  @param settle 0..1 post-impact stillness
+   * @param sign topple direction (-1 | +1)  @param t seconds since death.
+   */
+  setDeathStage(
+    stagger: number, buckle: number, topple: number, settle: number,
+    sign: number, t: number, wasMoving: boolean,
+  ): void {
+    this.dead = true;
+    const calm = 1 - settle * 0.7; // motion damps as it settles still
+
+    // legs: front knees buckle first, hind give a beat later. Once toppling the legs
+    // go LIMP — down-side (the way it falls) tucks loosely under the barrel, up-side
+    // relaxes out and slightly up, knees slack. Kept leg-readable (not balled up).
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i];
+      const right = leg.cfg.x < 0; // RF/RH
+      const give = leg.cfg.hind ? buckle * sstep(buckle, 0.35, 1) : buckle; // hind lag
+      const downSide = right === (sign < 0); // the side it topples onto
+      // hip buckle (forward) during buckle; eases off as it topples so legs hang limp.
+      const buckleFold = give * 0.55 * (1 - topple * 0.6);
+      // splay the hip sideways once toppling: down-side inward/under, up-side outward.
+      const splay = topple * (downSide ? 0.5 : -0.6);
+      leg.root.rotation.x = buckleFold + (wasMoving ? stagger * 0.08 * Math.sin(t * 14 + i) : 0);
+      leg.root.rotation.z = (splay + topple * 0.15 * (right ? -1 : 1)) * (right ? -1 : 1);
+      // knee: slack bend, deeper on the buckle, relaxing as it lies still.
+      leg.lower.rotation.x = (0.25 + 0.5 * give + topple * 0.3) * (leg.cfg.hind ? 0.8 : 1);
+    }
+
+    // body slump: sinks on its supports as the legs go, settles to rest.
+    this.body.position.y = -0.04 - buckle * 0.10 - topple * 0.06;
+    this.body.rotation.z = topple * 0.05 * sign;
+    this.body.rotation.x = buckle * 0.06;
+    this.torso.scale.set(1, 1, 1);
+
+    // head drops on death; as the body ROLLS, the head lolls to the SIDE (yaw) rather
+    // than driving further down — easing the nose-down off so the face doesn't plant.
+    this.head.rotation.x = 0.06 + stagger * 0.18 + buckle * 0.30 - topple * 0.12;
+    this.head.rotation.z = -sign * topple * 0.35; // head tips toward the ground side
+    this.headSway += (sign * (0.25 + topple * 0.6) * calm - this.headSway) * 0.18;
+    this.head.rotation.y = this.headSway;
+
+    // trunk goes LIMP with momentum lag — droops and sways late, settling slack.
+    // Small lateral lag (sign-biased) reads as floppy weight; the body roll carries
+    // it to the ground, so we only add a gentle droop + a decaying death wobble.
+    const flopTarget = (stagger * 0.15 + buckle * 0.28 + topple * 0.34) * sign;
+    this.trunkLag += (flopTarget - this.trunkLag) * 0.1; // heavy lag = floppy momentum
+    const swing = Math.exp(-settle * 3) * Math.sin(t * 5) * 0.08 * (buckle + topple); // dying wobble
+    for (let k = 0; k < this.trunkPts.length; k++) {
+      const p = this.trunkPts[k];
+      p.copy(TRUNK_REST[k]);
+      p.x += TRUNK_W[k] * (this.trunkLag + swing); // lower segments swing wider/later
+      p.y -= TRUNK_W[k] * (buckle * 0.3 + topple * 0.55); // goes slack, hangs toward the dirt
+      p.z -= TRUNK_W[k] * topple * 0.2; // tip curls under as it loses all tension
+    }
+    updateTube(this.trunkGeo, this.trunkCurve, trunkRadius);
+
+    // ears flop, tail goes limp, wound darkens (it died wounded or not — show blood).
+    for (let i = 0; i < this.ears.length; i++) {
+      const s = i === 0 ? 1 : -1;
+      this.ears[i].rotation.y = -0.55 * s - topple * 0.3 * s;
+      this.ears[i].rotation.x = topple * 0.4;
+    }
+    this.tail.rotation.z = sign * topple * 0.5;
+    this.tail.rotation.x = -0.1 + topple * 0.3;
+    (this.wound.material as THREE.MeshStandardMaterial).opacity = Math.max(0.55, this.limp) * 0.85;
+  }
+
   /** World position of the trunk tip — breath vapor jets from here. */
   trunkTip(out: THREE.Vector3): THREE.Vector3 {
     const tip = this.trunkPts[this.trunkPts.length - 1];
@@ -222,6 +295,7 @@ export class Mammoth {
    * @param trunkCurl 0 = hanging, 1 = fully curled to mouth (smoothed inside).
    */
   update(dt: number, time: number, speed01: number, trunkCurl = 0): void {
+    if (this.dead) { this.fur.setTime(time); return; } // carcass pose owned by setDeathStage
     const s = THREE.MathUtils.clamp(speed01, 0, 1);
     const move = THREE.MathUtils.smoothstep(s, 0.02, 0.15);
     const run = THREE.MathUtils.smoothstep(s, 0.45, 0.95);

@@ -3,6 +3,34 @@
 **Current phase:** quality quadruple-down + evolution mode fan-out + GAME FEEL pass
 **Last update:** 2026-06-11 ~22:30
 
+## STAGED MAMMOTH DEATH pass (2026-06-12, creature-death animator) — DONE (uncommitted)
+Killed the "barely tips 0.45rad" carcass. New src/entities/mammoth-death.ts (106 lines):
+foldDeath() drives a 5-stage AAA collapse DETERMINISTIC from deadT alone —
+STAGGER(0-0.7 lurch+head-drop) → BUCKLE(0.7-1.4 front legs fold, body pitches down,
+hind give) → TOPPLE(1.4-2.4 roll to ~87° + small drop so barrel rests ON ground —
+group origin=feet, roll around pivot does most of the seating) → IMPACT(@2.05 dust
+burst + thud) → SETTLE(2.4-3.2 bounce overshoot then still). Mired variant: roll
+damped 0.32×, no rest-drop (sinkDead keeps the ice-hole y), but full buckle/flop.
+- mammoth.ts: new setDeathStage() poses legs (buckle then limp splay — down-side tucks,
+  up-side relaxes out), trunk goes LIMP w/ momentum lag + droop + dying wobble, head
+  lolls to the SIDE as it rolls (no face-plant), ears/tail slacken, wound darkens.
+  update() early-returns when `dead` (gait frozen, fur time only).
+- herd.ts applyDead(m,i,dt) now routes foldDeath; per-member DeathState (lazy on death,
+  roll side from member identity → host+guest agree); deathMoving[] captured BEFORE
+  speed→0 in takeDamage AND applyWire (guest mirror). NEW herd.onDeathBeat(cb) LOCAL
+  channel (like onFootfall/onIce — derived from deadT, NEVER the net GameEvent stream):
+  'bellow' on stagger, 'impact' on contact. IMPACT raises 2-3 heavy puffs along the body
+  line + ONE heavy footfall event → reuses main.ts's existing onFootfall camera-shake.
+- main.ts onDeathBeat → audio.play('death') bellow / 'stomp'+'boneCrunch' thud
+  (all existing GameAudio names, NO new synths). WIRE FORMAT UNTOUCHED (7-tuple frozen).
+- mammoth-demo.ts: ?pose=death (+ ?t= scrub, ?moving=0). VERIFY: tests/verify-mammoth-death.ts
+  (6-frame collapse + beat determinism) PASS; tests/verify-death-ingame.ts (:5405 live kill
+  via __ph.herd.takeDamage + deterministic-pose guard: same deadT seed → identical
+  rotation/pos byte-for-byte) PASS. bun tests/e2e.ts ALL GREEN on retry (animals 7 mammoths,
+  MP m0-divergence 0.1m = WIRE INTACT, evo-party 11/11, 120fps). tsc+build clean (my files).
+  Evidence: verification/mammoth-death/{1-stagger..6-still}.png + ingame-*.png. PERF FREEZE
+  honored: pose math + pooled puffs only, zero new geometry/materials/lights.
+
 ## ⚠️ TWO-CHAT COORDINATION ACTIVE (2026-06-11 ~22:45)
 Two /loop sessions run in parallel. **Read COORDINATION.md before any work.**
 Chat A (bc8a2623) = builder, owns all src/. Chat B (60101773) = verifier+deploy+

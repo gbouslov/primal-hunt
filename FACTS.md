@@ -1,5 +1,28 @@
 # FACTS — verified technical facts only (with date verified)
 
+- 2026-06-12: STAGED MAMMOTH DEATH is DETERMINISTIC from deadT alone (src/entities/
+  mammoth-death.ts foldDeath). Host & guests both tick herd.applyDead(m,i,dt) — same deadT
+  → byte-identical group rotation+position (verify-death-ingame.ts proved A===B from same
+  seed). Carcass contract intact: AnimalWire 7-tuple FROZEN, death inferred from hp<=0 in
+  applyWire, folds locally, survives host migration. The collapse adds NO wire traffic.
+- 2026-06-12: herd.onDeathBeat(cb) is a LOCAL callback (like onFootfall/onIce) — staged
+  audio beats ('bellow'@stagger, 'impact'@contact) derived from deadT, NEVER the net
+  GameEvent stream. Safe per the same pattern as footfall (e2e MP divergence stayed 0.1m).
+  The IMPACT beat ALSO raises one heavy footfall event so the existing main.ts onFootfall
+  camera-shake (feel.recoilKick within 25m) fires for free — no new shake wiring.
+- 2026-06-12: Mammoth group origin = FEET at ground level (y=0). A death roll of ~87° AROUND
+  that pivot already swings the barrel down to near-ground, so REST_DROP is only 0.18m — a
+  big drop (tried 1.12m first) BURIES the barrel underground. Mired death skips the drop
+  entirely (sinkDead owns the ice-hole y) and damps roll to 0.32× (it's wedged, can't topple).
+- 2026-06-12: Mammoth.update() early-returns (fur time only) when the private `dead` flag is
+  set by setDeathStage — the living gait must NOT fight the carcass pose. herd.applyDead does
+  NOT call mammoth.update on the host path (only foldDeath→setDeathStage), so this guard only
+  matters for stray callers (e.g. the demo loop, which calls update for fur time).
+- 2026-06-12: death audio reuses existing GameAudio names ONLY — 'death' (deathSting, pained
+  groan), 'stomp'+'boneCrunch' (impact thud), 'trumpet' (the kill-event alarm, unchanged in
+  wiring.ts animalEvent). NO new synth recipes. The kill event's trumpet + the deathbeat's
+  'death' sting are intentionally distinct layers (alarm vs pained groan).
+
 - 2026-06-11: `protocol.WeaponKind` = `spear|atlatl|sling` ONLY (3 values ride the wire;
   guests decode `loadout` against this). The full WeaponSystem WeaponKind (11 weapons) is
   weapon-meshes.ts — DO NOT conflate. Hunt's club/bow starting choice is carried in

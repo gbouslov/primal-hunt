@@ -200,6 +200,9 @@ async function bootGame(
   let longThrowCelebrated = false;
   let kylieCelebrated = false;
   let lastThrowWallT = -999;
+  // MISS COACHING (first-minute beat 1): wiring is built after weapons, so the
+  // landed-without-hit hook is a forward-declared sink assigned once wiring exists.
+  let onProjectileMiss: ((p: { x: number; z: number }) => void) | null = null;
   const noteLandedThrow = (point: THREE.Vector3, kind: ProjectileKind | NewProjKind | 'bolas'): void => {
     const distM = Math.hypot(point.x - player.position.x, point.z - player.position.z);
     session.noteHit(distM);
@@ -282,6 +285,7 @@ async function bootGame(
         if (kind === 'spear' || kind === 'dart') session.setSpears(remaining);
         audio.play('thunk', { x: point.x, z: point.z });
         guide.notify('nearSpear'); // teach walk-over recovery
+        onProjectileMiss?.({ x: point.x, z: point.z }); // landed without a hit → coach
       },
       onHit: (targetId, zone, point, kind) => {
         audio.play('fleshHit', { x: point.x, z: point.z });
@@ -321,7 +325,7 @@ async function bootGame(
       },
       onSwitch: () => audio.play('uiClick'),
       onMeleeSwing: () => audio.play('meleeWhoosh'),
-      onDust: () => {},
+      onDust: (point) => { onProjectileMiss?.({ x: point.x, z: point.z }); }, // blunt miss → coach
       onDistract: (point) => {
         audio.play('thunk', { x: point.x, z: point.z });
         if (sync.guest && net) net.sendAct({ act: 'noise', x: point.x, z: point.z });
@@ -373,6 +377,8 @@ async function bootGame(
   wiring.sendAct = net ? (a) => net.sendAct(a) : null;
   wiring.isGuest = !!sync.guest;
   wiring.selfId = selfThreatId;
+  onProjectileMiss = (p) => wiring.noteMiss(p); // beat 1: coach a missed throw
+  wiring.onFirstKill = () => tribe?.cheer('FIRST BLOOD!'); // beat 3: tribe cheer on first kill
   // Solo: herd/fauna events flow straight to the wiring. With net, HostSync owns
   // herd.onEvent + fauna.onEvent and forwards GameEvents via sync.*.onEvent (set below).
   if (!net) {
@@ -393,6 +399,17 @@ async function bootGame(
     audio.play('stomp', { x: e.x, z: e.z });
     const dx = e.x - player.position.x, dz = e.z - player.position.z;
     if (e.heavy && dx * dx + dz * dz < 625) feel.recoilKick(0.7); // ground-shake <25m
+  });
+  // STAGED DEATH (mammoth-death.ts): pained bellow on the stagger, deep crushing thud
+  // on impact. LOCAL channel like onFootfall/onIce — derived from deadT so host and
+  // guests fire identically (never the net GameEvent stream). The impact's heavy
+  // footfall event (raised inside the herd) reuses the onFootfall camera-shake wiring.
+  herd.onDeathBeat((e) => {
+    if (e.kind === 'bellow') audio.play('death', { x: e.x, z: e.z }); // low pained groan
+    else { // IMPACT: deep body thud — stomp at the body line + a bone-crush layer
+      audio.play('stomp', { x: e.x, z: e.z });
+      audio.play('boneCrunch', { x: e.x, z: e.z });
+    }
   });
   // FROZEN LAKE (GAME-DESIGN §2): creak → crack → BREAKTHROUGH audio cues, LOCAL
   // channel only (never the net GameEvent stream). On every client that renders
@@ -431,7 +448,7 @@ async function bootGame(
   });
 
   (window as unknown as Record<string, unknown>).__ph =
-    { engine, terrain, player, grass, herd, fauna, weapons, net, session, tribe,
+    { engine, terrain, player, grass, herd, fauna, weapons, net, session, tribe, wiring, guide,
       noiseDrive: {
         add: (x: number, z: number): void => addNoiseDrive({ x, z }, 0.82, 4.5, true),
         clear: (): void => { noiseThreats.length = 0; },

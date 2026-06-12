@@ -10,6 +10,7 @@ import {
 } from './animal-state';
 import { IceTrap, type IceTrapEvent, type IceZone } from './ice-trap';
 import { makeSnareVfx } from './snare-vfx';
+import { foldDeath, makeDeathState, type DeathBeat, type DeathState } from './mammoth-death';
 
 /** A threat the herd flees. `fear01` (0..1) is its scariness — torch-bearer ~1.0,
  *  sprinting player ~0.6, walking ~0.3, crouched ~0.1. ABSENT = legacy behaviour
@@ -24,6 +25,11 @@ export interface HerdOpts {
 /** Per-foot-plant event for the orchestrator (audio stomp + camera shake). Lives
  *  on a SEPARATE callback from onEvent so the net GameEvent path is untouched. */
 export interface FootfallEvent { type: 'footfall'; memberIndex: number; x: number; z: number; heavy: boolean; }
+
+/** Staged-death audio beat (pained bellow on stagger, deep thud on impact). LOCAL
+ *  channel like onFootfall/onIce — derived from deadT so host and guests fire it
+ *  identically; never enters the net GameEvent stream. */
+export interface DeathBeatEvent { type: 'deathbeat'; kind: DeathBeat; memberIndex: number; x: number; y: number; z: number; }
 
 const FOOTFALL_RANGE = 60; // only emit/puff when a mammoth is within this of the camera
 
@@ -42,7 +48,10 @@ export class MammothHerd {
   private terrain: Terrain;
   private cb?: (e: HerdEvent) => void;
   private footCb?: (e: FootfallEvent) => void;
+  private deathCb?: (e: DeathBeatEvent) => void;
   private iceCb?: (e: IceTrapEvent) => void;
+  private deaths: (DeathState | null)[] = []; // per-member collapse state (lazy on death)
+  private deathMoving: boolean[] = []; // had forward speed at the moment of death
   private trap: IceTrap | null = null;
   private iceZones: IceZone[] = []; // kept for guest-side mired derivation (no trap on guests)
   private readonly _fv = { x: 0, z: 0 };
@@ -82,6 +91,8 @@ export class MammothHerd {
       mammoth.onFootfall((f) => this.onFootfall(idx, f));
       this.members.push(createMember(mammoth, x, z, yaw, rng() * Math.PI * 2));
       this.breathTimers.push(2 + rng() * 4);
+      this.deaths.push(null);
+      this.deathMoving.push(false);
     }
     if (opts.iceZones && opts.iceZones.length) {
       this.iceZones = opts.iceZones;
@@ -98,6 +109,11 @@ export class MammothHerd {
    *  onFootfall. NEVER touches the net GameEvent stream. Host raises these as it
    *  simulates; guests re-derive mired visuals from sync (see applyWire). */
   onIce(cb: (e: IceTrapEvent) => void): void { this.iceCb = cb; }
+
+  /** Staged-death audio beats (bellow / impact thud) — LOCAL channel, derived from
+   *  deadT so host and guests fire identically. NEVER touches the net GameEvent
+   *  stream (the wire stays the frozen 7-tuple). */
+  onDeathBeat(cb: (e: DeathBeatEvent) => void): void { this.deathCb = cb; }
 
   /** True if member `i` broke through the ice (mired) before dying → +50% butcher
    *  meat (GAME-DESIGN §2). Latches through death; false once the carcass clears. */
@@ -140,7 +156,7 @@ export class MammothHerd {
 
     for (let i = 0; i < ms.length; i++) {
       const m = ms[i];
-      if (m.mode === 'DEAD') { this.applyDead(m, dt); continue; }
+      if (m.mode === 'DEAD') { this.applyDead(m, i, dt); continue; }
       m.entangleT = Math.max(0, m.entangleT - dt);
       let td = Infinity, tx = 0, tz = 0, ts = 0;
       for (const t of threats) {
@@ -202,6 +218,7 @@ export class MammothHerd {
       if (l > 1e-4) { m.fleeX = fromDir.x / l; m.fleeZ = fromDir.z / l; }
     }
     if (m.hp <= 0) {
+      this.deathMoving[memberIndex] = m.speed01 > 0.25; // capture before zeroing
       m.mode = 'DEAD';
       m.deadT = 0;
       m.speed01 = 0;
@@ -283,7 +300,10 @@ export class MammothHerd {
     const m = this.members[i];
     if (!m) return;
     m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
-    if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
+    if (hp <= 0 && m.mode !== 'DEAD') {
+      this.deathMoving[i] = speed01 > 0.25; // capture before zeroing (guest mirror)
+      m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0;
+    }
     m.entangleT = Math.max(0, m.entangleT - dt);
     const g = m.mammoth.group;
     g.position.set(x, this.terrain.height(x, z), z);
@@ -291,7 +311,7 @@ export class MammothHerd {
     // (almost certainly) mired on the host. Re-derive the sunk+thrash visual with
     // zero new wire traffic — the wire stays the frozen 7-tuple.
     m.mired = m.mode !== 'DEAD' && speed01 < 0.05 && this.onThickIce(x, z);
-    if (m.mode === 'DEAD') { this.applyDead(m, dt); this.updateSnare(m, i, time); return; }
+    if (m.mode === 'DEAD') { this.applyDead(m, i, dt); this.updateSnare(m, i, time); return; }
     if (m.mired) { this.thrashMired(m, dt, time); this.updateSnare(m, i, time); this.breathe(m, i, dt); return; }
     const fx = Math.sin(yaw) * 2.5, fz = Math.cos(yaw) * 2.5;
     const rise = this.terrain.height(x + fx, z + fz) - this.terrain.height(x - fx, z - fz);
@@ -451,12 +471,34 @@ export class MammothHerd {
     g.position.set(m.x, this.terrain.height(m.x, m.z) + sink, m.z);
   }
 
-  /** Carcass: gait frozen, body rolls ~0.45 rad over 2 s, stays in scene. */
-  private applyDead(m: Member, dt: number): void {
+  /** Staged AAA collapse — STAGGER → BUCKLE → TOPPLE → IMPACT → SETTLE, fully
+   *  deterministic from deadT (host + guests fold identically). Mired carcasses keep
+   *  their sunk-in-hole y (sinkDead overrides after) but still buckle/limp/flop. */
+  private applyDead(m: Member, i: number, dt: number): void {
     m.deadT += dt;
     m.speed01 = 0;
-    const t = Math.min(1, m.deadT / 2);
-    const k = t * t * (3 - 2 * t);
-    m.mammoth.group.rotation.set(m.pitch * (1 - k), m.yaw, 0.45 * k);
+    let st = this.deaths[i];
+    if (!st) {
+      // topple side from member identity → deterministic on host AND guests.
+      st = this.deaths[i] = makeDeathState(((i * 2 + 1) % 3) - 1);
+    }
+    const groundY = this.terrain.height(m.x, m.z);
+    foldDeath(
+      m.mammoth, st, m.deadT, m.yaw, m.pitch, groundY, this.deathMoving[i],
+      (kind, x, y, z) => this.onDeathBeatRaise(i, kind, x, y, z), m.mired,
+    );
+  }
+
+  /** Fire a staged-death beat: local audio callback + pooled IMPACT dust + ONE heavy
+   *  footfall event (reuses the orchestrator's existing camera-shake wiring). */
+  private onDeathBeatRaise(i: number, kind: DeathBeat, x: number, y: number, z: number): void {
+    const near = (x - this.camPos.x) ** 2 + (z - this.camPos.z) ** 2 < FOOTFALL_RANGE * FOOTFALL_RANGE;
+    this.deathCb?.({ type: 'deathbeat', kind, memberIndex: i, x, y, z });
+    if (kind === 'impact' && near) {
+      // heavy dust burst along the body line (2–3 bursts) + camera-shake via footfall.
+      const fwd = Math.sin(this.members[i].yaw), fz = Math.cos(this.members[i].yaw);
+      for (let b = -1; b <= 1; b++) this.puffs.burst(x + fwd * b * 1.6, y + 0.1, z + fz * b * 1.6, true);
+      this.footCb?.({ type: 'footfall', memberIndex: i, x, z, heavy: true });
+    }
   }
 }
