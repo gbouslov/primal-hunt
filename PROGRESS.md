@@ -3,6 +3,31 @@
 **Current phase:** quality quadruple-down + evolution mode fan-out + GAME FEEL pass
 **Last update:** 2026-06-12
 
+## REALISM Wave-6 CONTACT SHADOWS (2026-06-12, grounding agent) — DONE (uncommitted, NOT wired)
+Soft AO contact-shadow blob under avatar feet so hominins read as standing ON the
+ground, not floating. NEW src/entities/avatar-grounding.ts (147 lines): `ContactShadow`
+= a flat radial-gradient decal quad (procedural canvas: dark centre → transparent edge),
+dark MeshBasicMaterial multiply, depthWrite false, polygonOffset(-2,-2) + 0.012m lift
+(beats terrain z-fight), toneMapped false. API: `new ContactShadow(scene)` +
+`place(x, groundY, z, feetY?, opacity?)` per frame under the feet; fades on jump (feetY
+above groundY, FADE_START 0.18m→END 1.6m). ONE gradient texture SHARED across all
+instances (refcounted); each instance a cheap 2-tri quad + thin material (opacity
+animates per-avatar). COSMETIC + LOCAL: no sim/net/collision touch, MP-safe.
+- Harness: grounding.html + src/dev/grounding-demo.ts (LEFT no-shadow floats / RIGHT
+  ContactShadow grounded; ?nosun isolates the contact cue; [J] jump-fade). Shoot:
+  tests/shot-grounding.ts (:5403, fresh page per URL).
+- VERIFY: tsc clean (avatar-grounding.ts + grounding-demo.ts), bun tests/e2e.ts 24/24
+  (dev-only files, not imported by main.ts yet), 123 fps @1280x800. Evidence:
+  verification/realism/wave6-grounding/ (isolated-floating-vs-grounded = the money A/B,
+  feet-closeup, split-grounded-vs-floating, jump-shadow-fade).
+- WIRING NOT APPLIED — INTEGRATION-grounding.md has exact main.ts lines for (1) local TP
+  body (thirdPerson.enabled block, feet = body.group.position + terrain.height) and (2)
+  remotes/bots (per-remote ContactShadow placed under r.avatar.group feet). Bots ride the
+  remotes path → covered for free. Left staged, not committed.
+- NOTE: demo logs `applyEyes is not defined` on a cold in-page reload — concurrent
+  avatar-pipeline WIP in realistic-avatar/garments, NOT this module (avatars render fine
+  on fresh page loads; shadow unaffected).
+
 ## FAUNA VISUAL-FIDELITY pass (2026-06-12, fauna-fidelity agent) — DONE (uncommitted)
 Killed the "primitive-shape toys" read on all 5 procedural quadrupeds (geometry +
 materials only; gait/death pivot structure FROZEN — only stations/child-meshes under

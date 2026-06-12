@@ -103,11 +103,21 @@ async function testBootAndSolo(browser: Browser): Promise<Page | null> {
     fps = Math.max(fps, await page.evaluate(() => (window as any).__ph.engine.fps as number));
     await sleep(600);
   }
+  const spectacle = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    return {
+      active: ph.blueHour?.active?.() === true,
+      sunY: ph.sky?.sunDirection?.y ?? 1,
+      exposure: ph.engine?.renderer?.toneMappingExposure ?? 0,
+    };
+  });
   const fresh = errors.filter((e) => !/Audio|user gesture/i.test(e));
-  if (fps >= 40 && fresh.length === 0) {
-    record('solo-world', 'PASS', `__ph present, ${fps} fps, 0 console errors`);
+  if (fps >= 40 && fresh.length === 0 && spectacle.active && spectacle.sunY < 0 && spectacle.exposure < 1) {
+    record('solo-world', 'PASS',
+      `__ph present, ${fps} fps, 0 console errors, blue-hour sunY=${spectacle.sunY.toFixed(2)} exposure=${spectacle.exposure.toFixed(2)}`);
   } else {
-    record('solo-world', 'FAIL', `fps=${fps} (need ≥40), errors: ${fresh.slice(0, 3).join(' | ')}`);
+    record('solo-world', 'FAIL',
+      `fps=${fps} (need ≥40), blueHour=${spectacle.active}, sunY=${spectacle.sunY.toFixed(2)}, exposure=${spectacle.exposure.toFixed(2)}, errors: ${fresh.slice(0, 3).join(' | ')}`);
   }
   return page;
 }

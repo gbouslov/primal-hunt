@@ -1,0 +1,100 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>html,body{margin:0;background:#3a4a55;overflow:hidden}#info{position:fixed;left:8px;top:8px;color:#cfe;font:12px monospace;white-space:pre;z-index:9}</style>
+<script type="importmap">
+{ "imports": {
+  "three": "/node_modules/three/build/three.module.js",
+  "three/addons/": "/node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="info">loading...</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const q = new URLSearchParams(location.search);
+const file = q.get('file');           // e.g. candidates/Michelle.glb
+const tex = q.get('tex') === '1';     // show texture (else neutral skin)
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(1280, 800);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x3a4a55);
+const cam = new THREE.PerspectiveCamera(35, 1280 / 800, 0.1, 100);
+
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x404030, 1.1));
+const key = new THREE.DirectionalLight(0xfff2e0, 2.2);
+key.position.set(3, 5, 4); scene.add(key);
+const rim = new THREE.DirectionalLight(0x88aaff, 1.1);
+rim.position.set(-4, 3, -3); scene.add(rim);
+
+const info = document.getElementById('info');
+const loader = new GLTFLoader();
+let mixer = null;
+const clock = new THREE.Clock();
+
+loader.load('/public/assets/avatars/' + file, (gltf) => {
+  const root = gltf.scene;
+  scene.add(root);
+  // frame the model
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const h = Math.max(size.y, 0.5);
+  cam.position.set(center.x + h * 0.15, center.y + h * 0.1, center.z + h * 1.9);
+  cam.lookAt(center.x, center.y, center.z);
+
+  // count rig + tris
+  let bones = 0, tris = 0, skinned = false, hipsRot = 'none';
+  root.traverse((o) => {
+    if (o.isBone) bones++;
+    if (o.isSkinnedMesh) skinned = true;
+    if (o.isMesh && o.geometry) {
+      const g = o.geometry;
+      tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+    }
+    if (o.name === 'mixamorig:Hips' || o.name === 'Hips') {
+      hipsRot = o.quaternion.toArray().map((n) => n.toFixed(4)).join(',');
+    }
+    if (!tex && o.isMesh) {
+      // neutral clay to judge geometry/silhouette without texture
+      o.material = new THREE.MeshStandardMaterial({ color: 0xb9967a, roughness: 0.7, metalness: 0 });
+    }
+  });
+
+  if (gltf.animations && gltf.animations.length) {
+    mixer = new THREE.AnimationMixer(root);
+    mixer.clipAction(gltf.animations[0]).play();
+  }
+
+  info.textContent = [
+    file,
+    'bones=' + bones + ' skinned=' + skinned + ' tris=' + Math.round(tris),
+    'anims=' + (gltf.animations || []).length + ' tex=' + tex,
+    'HipsRestQuat=' + hipsRot,
+  ].join('\n');
+  window.__ready = true;
+  window.__rig = { bones, skinned, tris: Math.round(tris), anims: (gltf.animations || []).length, hipsRot, file };
+}, undefined, (err) => {
+  info.textContent = 'ERROR ' + err;
+  window.__ready = true; window.__err = String(err);
+});
+
+function loop() {
+  requestAnimationFrame(loop);
+  if (mixer) mixer.update(Math.min(0.033, clock.getDelta()));
+  renderer.render(scene, cam);
+}
+loop();
+</script>
+</body>
+</html>

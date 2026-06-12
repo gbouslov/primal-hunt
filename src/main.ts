@@ -36,6 +36,7 @@ import { SagaCard } from './ui/saga';
 import { GameAudio } from './core/audio';
 import { RemoteAvatar } from './entities/remote-avatar';
 import { SwaySystem } from './entities/garment-sway';
+import { ContactShadow } from './entities/avatar-grounding';
 import { MammothHerd } from './entities/herd';
 import { Fauna, type FaunaThreat } from './entities/fauna';
 import { HerdHitTest } from './entities/herd-hittest';
@@ -70,6 +71,7 @@ async function bootGame(
   const grass = new GrassSystem(engine.scene, terrain);
   const clouds = new CloudSystem(engine.scene, sky.sunDirection);
   const weather = new WeatherSystem(engine.scene, undefined, isDaily ? activeSeed : undefined); // after sky/fog
+  engine.setSunDirection(sky.sunDirection);
   new IceWater(engine.scene, terrain, engine.renderer); // static, no update()
   new Debris(engine.scene, terrain); // static, no update()
   const camp = new Camp(engine.scene, terrain);
@@ -115,6 +117,13 @@ async function bootGame(
   const herd = new MammothHerd(engine.scene, terrain, {
     seed: isDaily ? activeSeed + 4242 : WORLD_SEED, spawnCenter: HERD_SPAWN, iceZones: ICE_ZONES,
   });
+  const BLUE_HOUR_S = 72;
+  let blueHourT = BLUE_HOUR_S;
+  sky.setBlueHour(true);
+  clouds.setBlueHour(true);
+  engine.setSunDirection(sky.sunDirection);
+  engine.setBlueHour(true);
+  engine.renderer.toneMappingExposure = 0.86;
   // First-10-seconds hook: spawn facing the herd; one distant trumpet places it (loop below).
   player.setFacing(Math.atan2(-(HERD_SPAWN.x - player.position.x), -(HERD_SPAWN.z - player.position.z)));
   let introTrumpet = -1; // <0 waits for first pointer lock, then counts down on wall-clock dt
@@ -190,6 +199,7 @@ async function bootGame(
   thirdPerson.setColliders([terrain.mesh]);
   const _swayPos = new THREE.Vector3();
   let tpSway: SwaySystem | null = null;
+  let tpShadow: ContactShadow | null = null;
   // Mouse-wheel zooms the chase cam in TP. Capture phase on window so it preempts
   // the weapon-cycle wheel handler (canvas, bubble) — only while TP is enabled.
   window.addEventListener('wheel', (e) => {
@@ -477,6 +487,18 @@ async function bootGame(
   (window as unknown as Record<string, unknown>).__ph =
     { engine, terrain, sky, player, grass, herd, fauna, weapons, net, session, tribe, wiring, guide,
       thirdPerson, // debug/test handle: enabled, enter()/exit()/zoom(), body
+      blueHour: {
+        active: (): boolean => blueHourT > 0,
+        remaining: (): number => Math.max(0, blueHourT),
+        end: (): void => {
+          blueHourT = 0;
+          sky.setBlueHour(false);
+          clouds.setBlueHour(false);
+          engine.setSunDirection(sky.sunDirection);
+          engine.setBlueHour(false);
+          engine.renderer.toneMappingExposure = 1.12;
+        },
+      },
       noiseDrive: {
         add: (x: number, z: number): void => addNoiseDrive({ x, z }, 0.82, 4.5, true),
         clear: (): void => { noiseThreats.length = 0; },
@@ -581,11 +603,27 @@ async function bootGame(
         }
         body.group.getWorldPosition(_swayPos);
         tpSway.update(dt, _swayPos, body.group.rotation.y);
+        if (!tpShadow) tpShadow = new ContactShadow(engine.scene);
+        const fp = body.group.position; // TP body origin = feet (third-person.ts)
+        tpShadow.place(fp.x, terrain.height(fp.x, fp.z), fp.z, fp.y);
+        tpShadow.setVisible(true);
       }
     } else {
+      tpShadow?.setVisible(false);
       fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
     }
     worldFrame(dt, time);
+    if (blueHourT > 0) {
+      blueHourT = Math.max(0, blueHourT - realDt);
+      if (blueHourT === 0) {
+        sky.setBlueHour(false);
+        clouds.setBlueHour(false);
+        engine.setSunDirection(sky.sunDirection);
+        engine.setBlueHour(false);
+        engine.renderer.toneMappingExposure = 1.12;
+        hud.toast('SUNRISE OVER THE ICE', 2200);
+      }
+    }
     wiring.frame(dt); // session tick, HUD, butcher/feed loops
     // Camera impulse + low-hp feel + breath ride REAL dt so slow-mo doesn't freeze them.
     feel.applyTo(engine.camera, realDt);

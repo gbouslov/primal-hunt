@@ -1,5 +1,46 @@
 # FACTS — verified technical facts only (with date verified)
 
+- 2026-06-12: REALISM FACE wave — EYES + SKULL-MATERIAL UNIFY. (1) EYES: new
+  src/entities/skin-eyes.ts paints ONE shared procedural iris CanvasTexture (veined
+  warm sclera → amber/brown radial-fibre iris → dark limbal ring → black pupil) on
+  ONE shared MeshPhysicalMaterial with clearcoat=1 / clearcoatRough=0.06 (wet cornea
+  catchlight) and emissive=0 (no night-glow). applyEyes(root) swaps EyeLeft/EyeRight;
+  applySkin() calls it automatically (eyes upgrade alongside skin — NO garments.ts
+  edit; runs AFTER its grey-sclera retint, overwriting it). RPM eyeballs sample the
+  iris from the forward sphere cap → centred-eye layout reads correctly. (2) SKULL
+  UNIFY: skin-material.ts exports skullFleshMaterial(toneHex) = MeshPhysicalMaterial
+  sharing the SSS skin look (pore normal + roughness break-up + injectSSS back-scatter
+  lobe), cached per tone. garment-skull.ts has a `skull(mat)` resolver that transparently
+  upgrades the plain matte MeshStandardMaterial addHeadCharacter (garment-morph.ts) hands
+  in — reads its .color tint, swaps to skullFleshMaterial(hex) — so brow/forehead/muzzle/
+  midFace/bun/mandible blend seamlessly with the SSS face (no matte panel seam) WITHOUT
+  touching garment-morph.ts. injectSSS customProgramCacheKey 'phskin-sss' is shared (the
+  injected code is identical; Three keys by cacheKey+map-defines so skin/skull compile
+  distinctly). skin-material.ts 298 / skin-eyes.ts 100 / garment-skull.ts 150 (all <300).
+  Per-file tsc clean, e2e 24/24, ~121 fps @1280x800. Before/after: verification/realism/
+  wave6-face/ (before flat grey eye blobs → after living amber eyes + catchlights; eye-zoom
+  shots show iris detail). Eyes-clear / glasses invariant untouched (eye material only).
+
+- 2026-06-12: AVATAR CONTACT SHADOW (src/entities/avatar-grounding.ts) — the "floating
+  avatar" read up close is fixed by a soft radial-gradient DECAL quad under the feet
+  (procedural canvas, dark centre→transparent), NOT by the directional shadow map (too
+  soft/absent at contact). Decal = MeshBasicMaterial color black + map (white core
+  multiplies to black), transparent, depthWrite FALSE, depthTest TRUE, polygonOffset
+  (-2,-2) + GROUND_LIFT 0.012m to beat terrain z-fight, toneMapped FALSE (pure darken,
+  ignores ACES exposure), renderOrder 1. PlaneGeometry rotateX(-π/2) lies flat. Footprint
+  0.62×0.82m (elongated front-back). place(x,groundY,z,feetY?,opacity?): groundY =
+  terrain.height; feetY (optional) drives a jump-fade (lift past 0.18m fades to 0 by
+  1.6m). ONE gradient CanvasTexture is SHARED across all instances (refcount disposes on
+  last release); each instance owns a cheap thin material so opacity animates per-avatar.
+  COSMETIC + LOCAL: only adds/moves a decal mesh — no sim/net/collision, MP-safe. The TP
+  body group origin = feet (third-person.ts pins to terrain.height) and the RemoteAvatar
+  group origin = feet (s.y - eyeHeight), so both place() the shadow at group.position
+  directly. Bots render via the remotes/RemoteAvatar path → covered by wiring the remotes
+  loop. Verified: 147 lines, tsc clean, 24/24 e2e (dev-only, unwired), 123 fps @1280x800.
+  Money A/B verification/realism/wave6-grounding/isolated-floating-vs-grounded.png (cast
+  shadow off → LEFT floats, RIGHT grounded). Wiring: INTEGRATION-grounding.md. Staged, not
+  committed.
+
 - 2026-06-12: REALISM Wave-3 HAIR — the "brown helmet/bowl-cut" read on hominin heads was
   the single smooth SphereGeometry crown DOME + smooth cone CURTAIN in addHairMass. Fixed by
   burying a SMALL scalp base-cap under a hairCluster: ~23 bent tapered matted LOCKS (garment-geo

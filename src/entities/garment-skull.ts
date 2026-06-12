@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { jag } from './garment-geo';
+import { skullFleshMaterial } from './skin-material';
 
 // Anatomical cranial-form helpers for addHeadCharacter (garment-morph.ts).
 // Every form is a ROUNDED, jagged primitive built in HEAD-LOCAL space (origin =
@@ -15,6 +16,25 @@ import { jag } from './garment-geo';
 //  - widths/heights anchored to the eye spacing (±0.03) so forms frame the face.
 
 export interface SkullMat { flesh: THREE.Material; }
+
+// Re-export so callers can build the shared SSS-matching flesh material directly.
+export { skullFleshMaterial } from './skin-material';
+
+/**
+ * Resolve whatever `mat` the caller passed into the SHARED SSS skull material
+ * matching the face. addHeadCharacter (garment-morph.ts) hands us a plain matte
+ * MeshStandardMaterial tinted by the skin hex; we read that tint and swap to the
+ * pore-normal + SSS physical material keyed by it, so the brow/jaw/cheek forms
+ * blend seamlessly with the SSS face at close range instead of reading matte-flat.
+ * Already-physical materials (an explicit skullFleshMaterial pass) are used as-is.
+ * One shared material per tone (cached upstream) — no per-instance materials.
+ */
+const skull = (mat: THREE.Material): THREE.Material => {
+  if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) return mat;
+  const col = (mat as THREE.MeshStandardMaterial).color;
+  const hex = col ? `#${col.getHexString()}` : '#9d7355';
+  return skullFleshMaterial(hex);
+};
 
 /**
  * Supraorbital brow ridge — a curved horizontal bar following the orbital arc,
@@ -42,7 +62,7 @@ export const browRidge = (
     p.setZ(i, p.getZ(i) - Math.abs(x) * 0.4);
   }
   jag(geo, 0.003);
-  return new THREE.Mesh(geo, mat);
+  return new THREE.Mesh(geo, skull(mat));
 };
 
 /**
@@ -56,7 +76,7 @@ export const foreheadSlope = (
   const geo = new THREE.SphereGeometry(0.05, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
   geo.scale(1.0, 0.42 + recline * 0.22, 0.5);
   jag(geo, 0.0035);
-  const m = new THREE.Mesh(geo, mat);
+  const m = new THREE.Mesh(geo, skull(mat));
   m.rotation.x = recline * 0.55; // tip the cap backward for the sloping read
   return m;
 };
@@ -73,7 +93,7 @@ export const muzzle = (project: number, mat: THREE.Material): THREE.Mesh => {
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) p.setZ(i, p.getZ(i) * 0.2);
   jag(geo, 0.0035);
-  return new THREE.Mesh(geo, mat);
+  return new THREE.Mesh(geo, skull(mat));
 };
 
 /**
@@ -94,7 +114,7 @@ export const midFace = (project: number, wide: number, mat: THREE.Material): THR
     if (p.getZ(i) > 0) p.setZ(i, p.getZ(i) + cx * 0.006);
   }
   jag(geo, 0.0035);
-  return new THREE.Mesh(geo, mat);
+  return new THREE.Mesh(geo, skull(mat));
 };
 
 /**
@@ -105,7 +125,7 @@ export const occipitalBun = (size: number, mat: THREE.Material): THREE.Mesh => {
   const geo = new THREE.SphereGeometry(size, 12, 9);
   geo.scale(1.15, 0.92, 0.85);
   jag(geo, 0.006);
-  return new THREE.Mesh(geo, mat);
+  return new THREE.Mesh(geo, skull(mat));
 };
 
 /**
@@ -126,5 +146,5 @@ export const mandible = (width: number, chin: number, mat: THREE.Material): THRE
     if (p.getZ(i) < 0) p.setZ(i, p.getZ(i) * 0.25); // fuse the back into the face
   }
   jag(geo, 0.0035);
-  return new THREE.Mesh(geo, mat);
+  return new THREE.Mesh(geo, skull(mat));
 };

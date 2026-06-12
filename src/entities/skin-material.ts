@@ -1,24 +1,21 @@
 import * as THREE from 'three';
+import { applyEyes } from './skin-eyes';
 
-// Skin SSS upgrade (REALISM-PLAN Wave-1A). Turns the flat RPM body/head skin
-// into believable flesh: procedural pore+wrinkle normal map, broken-up
-// roughness, and a cheap subsurface-scattering approximation injected via
-// onBeforeCompile (wrap-light + warm back-scatter, ref mattdesl translucency
-// gist). ONE shared material per skin tone (cached) — perf-safe across rigs.
-//
-// PROCEDURAL vs Poly Haven: fully procedural (canvas). Skin micro-detail is
-// noise + faint creases, which canvas nails cheaply at 256² with ZERO network
-// dependency — a 4K hide photo would be overkill and add a fetch. Decision
-// noted per task: procedural wins here.
+export { applyEyes } from './skin-eyes';
+
+// Skin SSS upgrade (REALISM-PLAN Wave-1A). Turns flat RPM body/head skin into
+// believable flesh: procedural (canvas) pore+wrinkle normal, broken-up roughness,
+// and a cheap subsurface back-scatter injected via onBeforeCompile (wrap-light +
+// warm transmission, ref mattdesl gist). ONE shared material per skin tone +
+// per-tone skull-form material — perf-safe across rigs. Eyes live in skin-eyes.ts.
 
 const SKIN = /Wolf3D_Body|Wolf3D_Skin|Wolf3D_Head/;
 
-// One material per tone hex — many rigs of the same tone share it. The grime/
-// scar WEATHERING (Wave-3) is BAKED into this per-tone albedo map (seeded by the
-// tone hex) so the same tone is byte-consistent and STILL shares ONE material —
-// no per-instance materials, perf stays flat. Variety across the lineup comes
-// from each species resolving to a different tone hex (different bake seed).
+// One material per tone hex — rigs of the same tone share it. Grime/scar WEATHERING
+// is BAKED into the per-tone albedo (seeded by tone hex) so a tone is byte-consistent
+// yet still ONE shared material. Lineup variety = different species → different tone.
 const matCache = new Map<string, THREE.MeshPhysicalMaterial>();
+const skullCache = new Map<string, THREE.MeshPhysicalMaterial>();
 let poreNormal: THREE.CanvasTexture | null = null;
 let roughBreakup: THREE.CanvasTexture | null = null;
 
@@ -46,11 +43,8 @@ const mulberry = (seed: number): (() => number) => {
   };
 };
 
-/**
- * Procedural pore + fine-wrinkle NORMAL map. Tangent-space (mostly flat blue)
- * with a dense scatter of tiny dimples and a few longer crease strokes so skin
- * catches grazing light as micro-relief instead of reading as poured plastic.
- */
+/** Procedural pore + fine-wrinkle tangent-space NORMAL map — dense dimples + a
+ *  few crease strokes so skin catches grazing light, not poured-plastic glare. */
 const buildPoreNormal = (): THREE.CanvasTexture => {
   if (poreNormal) return poreNormal;
   const N = 256;
@@ -103,11 +97,8 @@ const buildPoreNormal = (): THREE.CanvasTexture => {
   return poreNormal;
 };
 
-/**
- * Roughness break-up map: skin is never uniform gloss. Blotchy grey noise that
- * the material's roughnessMap multiplies, so some patches read oilier (sweat,
- * brow) and others drier (cheeks) — kills the single-spec-hotspot plastic tell.
- */
+/** Roughness break-up: blotchy grey noise the roughnessMap multiplies so some
+ *  patches read oilier and others drier — kills the single-spec-hotspot tell. */
 const buildRoughBreakup = (): THREE.CanvasTexture => {
   if (roughBreakup) return roughBreakup;
   const c = document.createElement('canvas');
@@ -129,15 +120,11 @@ const buildRoughBreakup = (): THREE.CanvasTexture => {
 };
 
 /**
- * BAKED weathering ALBEDO (Wave-3): a tone-tinted skin base over-painted with
- *  1. GRIME — soft ash/dirt blotches, low-saturation + darker, denser in a few
- *     "crease" streaks, so the flesh reads lived-in instead of uniform.
- *  2. SUN/WIND — scattered ruddier, slightly darker exposed patches (the
- *     weather-beaten read; pairs with the existing roughness break-up).
- *  3. SCARS — a few faint, thin PALE linear strokes (a hunter's marks). Sparse.
- * Seeded by the tone hex → identical per tone → still ONE shared material/tone.
- * ClampToEdge (no RepeatWrapping): this is a single body-spanning decal, not a
- * tile; both Wolf3D_Head and Wolf3D_Body sample it through their own RPM UVs.
+ * BAKED weathering ALBEDO (Wave-3): tone-tinted base over-painted with GRIME
+ * (ash/dirt blotches + crease streaks), SUN/WIND (ruddier weather-beaten patches)
+ * and sparse PALE SCARS. Seeded by tone hex → identical per tone → ONE shared
+ * material/tone. ClampToEdge: a single body-spanning decal, sampled by both
+ * Wolf3D_Head and Wolf3D_Body through their own RPM UVs.
  */
 const buildWeatheredAlbedo = (tone: THREE.Color, toneHex: string): THREE.CanvasTexture => {
   const rng = mulberry(seedFromHex(toneHex));
@@ -198,12 +185,9 @@ const sssColor = (tone: THREE.Color): THREE.Color =>
   tone.clone().lerp(new THREE.Color(0.85, 0.18, 0.12), 0.55);
 
 /**
- * Inject a cheap translucency / back-scatter term (mattdesl gist technique):
- *  - wrap diffuse so light bleeds slightly past the terminator (softer falloff)
- *  - a back-scatter lobe: light coming roughly THROUGH the surface toward the
- *    camera (view-aligned with -L) glows in the warm SSS color, strongest at the
- *    grazing thin edges (ears, nostrils, fingers) — the "lit from within" read.
- * Runs per-light inside RE_Direct so it picks up the key light correctly.
+ * Inject a cheap translucency / back-scatter term (mattdesl gist technique): wrap
+ * diffuse softens the terminator, and a back-scatter lobe (view aligned with -L,
+ * boosted at grazing edges) glows warm SSS color for the "lit from within" read.
  */
 const injectSSS = (mat: THREE.MeshPhysicalMaterial, tone: THREE.Color): void => {
   const sss = sssColor(tone);
@@ -268,12 +252,38 @@ const skinMaterial = (toneHex: string): THREE.MeshPhysicalMaterial => {
 };
 
 /**
- * Upgrade every skin mesh under `root` to the shared SSS physical material for
- * `opts.tone` (skin hex). Standalone-usable; can also be called right after the
- * garment retint pass (it overwrites the flat skin material in place).
- *
- * @param root  a built/cloned avatar rig (post dressAvatar is fine)
- * @param opts.tone  resolved skin hex (e.g. SKIN_RAMPS[species][skinTone])
+ * Shared FLESH material for the added cranial forms (garment-skull.ts brow /
+ * forehead / muzzle / mid-face / bun / mandible). Matches the SSS face — same
+ * pore normal + roughness break-up + back-scatter SSS lobe — so forms read as the
+ * SAME skin at close range, not a matte panel. Tinted by tone hex directly (forms
+ * have no UVs for the albedo decal). ONE shared material per tone, cached.
+ */
+export const skullFleshMaterial = (toneHex: string): THREE.MeshPhysicalMaterial => {
+  const hit = skullCache.get(toneHex);
+  if (hit) return hit;
+  const tone = new THREE.Color(toneHex);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: tone,
+    roughness: 0.66,
+    roughnessMap: buildRoughBreakup(),
+    metalness: 0,
+    normalMap: buildPoreNormal(),
+    normalScale: new THREE.Vector2(0.38, 0.38),
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.55,
+    sheen: 0.22,
+    sheenColor: sssColor(tone),
+    sheenRoughness: 0.8,
+  });
+  injectSSS(mat, tone);
+  skullCache.set(toneHex, mat);
+  return mat;
+};
+
+/**
+ * Upgrade every skin mesh under `root` to the shared SSS material for `opts.tone`
+ * (skin hex), then upgrade the eyes. Overwrites the flat skin/eye materials in
+ * place; safe to call as the last dressAvatar step.
  */
 export const applySkin = (root: THREE.Object3D, opts: { tone: string }): void => {
   const mat = skinMaterial(opts.tone);
@@ -284,4 +294,5 @@ export const applySkin = (root: THREE.Object3D, opts: { tone: string }): void =>
     const name = `${mesh.name}|${cur?.name ?? ''}`;
     if (SKIN.test(name)) mesh.material = mat;
   });
+  applyEyes(root); // upgrade EyeLeft/EyeRight alongside skin (real iris + catchlight)
 };
