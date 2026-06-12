@@ -9,16 +9,17 @@ import type { Terrain } from './terrain';
 
 // ---- tunables ---------------------------------------------------------------
 const CLOUD_COUNT = 14;       // billboard sprites (quality-lever range 4-16)
-const CLOUD_ALT_MIN = 560;    const CLOUD_ALT_MAX = 950;
-const CLOUD_W_MIN = 280;      const CLOUD_W_MAX = 820;  // sprite width, m
-const CLOUD_ASPECT = 0.42;    // height/width — low flat winter stratocumulus
-const CLOUD_FIELD = 2600;     // half-extent wrap box around player, m
+const CLOUD_ALT_MIN = 860;    const CLOUD_ALT_MAX = 1350;
+const CLOUD_W_MIN = 220;      const CLOUD_W_MAX = 620;  // sprite width, m
+const CLOUD_ASPECT = 0.30;    // height/width — flat, distant winter stratocumulus
+const CLOUD_FIELD = 3400;     // half-extent wrap box around player, m
+const CLOUD_NEAR_CLEAR = 1700; // keep billboards out of the first-person overhead view
 const CLOUD_DRIFT = 5.5;      // m/s downwind
-const CLOUD_OPACITY_MIN = 0.38; const CLOUD_OPACITY_MAX = 0.72;
+const CLOUD_OPACITY_MIN = 0.12; const CLOUD_OPACITY_MAX = 0.28;
 const TEX_VARIANTS = 4;
 const SUN_AZ_DEG = 205;       // elevation 14deg — match sky.ts, do NOT import
 const CLOUD_LIT   = new THREE.Color(0xfff4e0); // warm amber: sunward face
-const CLOUD_SHADE = new THREE.Color(0x8fa4be); // steel-blue: shadow face
+const CLOUD_SHADE = new THREE.Color(0xd5e2ee); // pale blue-grey: shadow face
 // Horizon band
 const HORIZON_COUNT = 8;
 const HORIZON_ALT_MIN = 420;  const HORIZON_ALT_MAX = 580;
@@ -54,14 +55,14 @@ function makeCloudTexture(seed: number): THREE.CanvasTexture {
     for (let x = 0; x < s; x++) {
       const nx = (x / s) * 2 - 1;
       const ny = (y / s) * 2 - 1;
-      const r = Math.hypot(nx, ny * 1.7); // wider than tall
-      const falloff = 1 - THREE.MathUtils.smoothstep(r, 0.45, 1.0);
+      const r = Math.hypot(nx, ny * 2.1); // wide, flat winter streaks
+      const falloff = 1 - THREE.MathUtils.smoothstep(r, 0.26, 1.08);
       const d = fbm(noise, x * 0.013, y * 0.02, 5) * falloff;
-      const a = THREE.MathUtils.smoothstep(d, 0.34, 0.62);
+      const a = THREE.MathUtils.smoothstep(d, 0.38, 0.78);
       const i = (y * s + x) * 4;
       // Two-tone baked: top is lighter (lit by sky), base is darker (self-shadow)
       const vTop = 248;
-      const vBase = 185;
+      const vBase = 226;
       const v = Math.round(THREE.MathUtils.lerp(vBase, vTop, 1 - y / s));
       img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
       img.data[i + 3] = a * 255;
@@ -164,7 +165,7 @@ export class CloudSystem {
     const rng = mulberry32(WORLD_SEED + 77);
     const texs = Array.from({ length: TEX_VARIANTS }, (_, i) => makeCloudTexture(i));
 
-    // Main cloud layer (560-950m)
+    // Main cloud layer (higher, softer streaks; avoids first-frame paper-cutout blobs)
     for (let i = 0; i < CLOUD_COUNT; i++) {
       const baseOpacity = THREE.MathUtils.lerp(CLOUD_OPACITY_MIN, CLOUD_OPACITY_MAX, rng());
       const mat = new THREE.SpriteMaterial({
@@ -175,16 +176,18 @@ export class CloudSystem {
         fog: false,
       });
       const sprite = new THREE.Sprite(mat);
-      // Aggressive scale variation: some wispy small puffs, some massive billowing masses
+      // Wispy scale variation; avoid massive close billboards that read as solid props.
       const wFrac = rng();
       const w = THREE.MathUtils.lerp(CLOUD_W_MIN, CLOUD_W_MAX, wFrac * wFrac); // bias toward small
-      // Vary aspect ratio slightly per sprite (0.32..0.52) for visual interest
+      // Vary aspect ratio slightly per sprite (0.23..0.38) for visual interest.
       const aspect = CLOUD_ASPECT * (0.76 + 0.5 * rng());
       sprite.scale.set(w, w * aspect, 1);
+      const angle = rng() * Math.PI * 2;
+      const dist = THREE.MathUtils.lerp(CLOUD_NEAR_CLEAR, CLOUD_FIELD, Math.sqrt(rng()));
       sprite.position.set(
-        (rng() * 2 - 1) * CLOUD_FIELD,
+        Math.cos(angle) * dist,
         THREE.MathUtils.lerp(CLOUD_ALT_MIN, CLOUD_ALT_MAX, rng()),
-        (rng() * 2 - 1) * CLOUD_FIELD,
+        Math.sin(angle) * dist,
       );
       this.sprites.push({ sprite, baseOpacity });
       scene.add(sprite);
@@ -262,6 +265,14 @@ export class CloudSystem {
       else if (playerPos.x - sprite.position.x > CLOUD_FIELD) sprite.position.x += CLOUD_FIELD * 2;
       if (sprite.position.z - playerPos.z > CLOUD_FIELD) sprite.position.z -= CLOUD_FIELD * 2;
       else if (playerPos.z - sprite.position.z > CLOUD_FIELD) sprite.position.z += CLOUD_FIELD * 2;
+      const dx = sprite.position.x - playerPos.x;
+      const dz = sprite.position.z - playerPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < CLOUD_NEAR_CLEAR) {
+        const a = dist > 1 ? Math.atan2(dz, dx) : Math.atan2(this.wind.y, this.wind.x) + Math.PI * 0.5;
+        sprite.position.x = playerPos.x + Math.cos(a) * CLOUD_NEAR_CLEAR;
+        sprite.position.z = playerPos.z + Math.sin(a) * CLOUD_NEAR_CLEAR;
+      }
       // Sun-keyed two-tone tint: sun-side warm amber, shadow-side steel-blue
       this.tmp.set(sprite.position.x - playerPos.x, sprite.position.z - playerPos.z).normalize();
       const lit = 0.5 + 0.5 * this.tmp.dot(this.sunH);

@@ -536,6 +536,13 @@ F6 ✓, F7 in arsenal?. This is no longer "AI slop" territory — it needs HUMAN
   browser assertions that a registered graphics control renders and persists;
   `npm run build` PASS (existing large ez-tree chunk warning only).
 
+## C-LANDED cloud blob fix (Codex, 2026-06-12)
+- Fixed the flagged first-frame chunky cloud cutout by keeping main cloud sprites in a
+  distant ring, raising/flattening them, reducing opacity, and lightening the shadow
+  tint so they read as sky streaks instead of overhead props.
+- Verification: `npx tsc --noEmit` PASS; `npm run build` PASS; local preview capture
+  `/tmp/ph-cloud-spawn-2.png` showed no overhead blob, 120fps, 0 console/page errors.
+
 ## VERDICT v4 PERF HALF — quiet-machine prod bench (Chat B, ~02:55)
 Lock held, zero competing Chromes. Steady-state: WALK 90 mean/75 p5, VISTA 81/67,
 SPRINT 83/65 — ABOVE the 55 floor everywhere, slightly under the 70 want on
