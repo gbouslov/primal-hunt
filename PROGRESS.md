@@ -173,7 +173,16 @@
   keys 1-4). 120 fps @1280x800, zero console errors, tsc clean (own files). Evidence:
   verification/p1/terrain2-{spawn,river,debris,camp}.png. main.ts wiring NOT applied —
   exact lines in INTEGRATION-terrain.md (integrator-owned).
-COLOR-STORY NOTE: world reads too tan/desert in bare harness — quality-verifier must grade for cold steppe palette (bluer rock, snowier ridges) with full stack integrated
+- 2026-06-11 — quality-verifier COLD-STEPPE PASS DONE — desert read killed across
+  world2 views + MAIN GAME (full stack confirmed wired in main.ts, 120 fps). Root
+  cause measured: withered_grass/rock_face_03 textures strongly warm (sRGB means
+  173/148/122, 131/105/81); old tints cut blue = wrong direction. Fixed via
+  hue-corrective per-layer tints, snowline 52-78→40-62m, rock band 0.28-0.65,
+  cooler sky (turbidity 4.0)/fog, granite debris tint, frosted grass palette,
+  winter spruce LEAF_TINT, visible snowflakes (0.055m). Grades 2-4 → 7-8.
+  Evidence + full tunable list + remaining gaps (needle desat = asset-level;
+  distant patchwork = structure; vegetation.ts yellow tufts = veg owner; FP arm
+  blocky = avatar pipeline): verification/quality/QUALITY-REPORT.md
 
 ## Fleet round 5 (2026-06-11 ~22:30) — MAX FAN-OUT, no more serializing on gates
 7 agents launched simultaneously (ownership partitioned):
