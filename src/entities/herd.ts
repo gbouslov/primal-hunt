@@ -6,11 +6,19 @@ import { mulberry32, WORLD_SEED } from '../core/rng';
 import { WORLD_SIZE, type Terrain } from '../world/terrain';
 import { encodeAnimal, type AnimalWire } from '../net/protocol';
 import {
-  createMember, enterCharge, enterFlee, stepMode, type HerdEvent, type Member,
+  createMember, enterCharge, enterFlee, fearVector, stepMode, type HerdEvent, type Member,
 } from './animal-state';
+import { IceTrap, type IceTrapEvent, type IceZone } from './ice-trap';
 
-export interface Threat { x: number; z: number; id: string }
-export interface HerdOpts { count?: number; spawnCenter?: { x: number; z: number }; seed?: number }
+/** A threat the herd flees. `fear01` (0..1) is its scariness — torch-bearer ~1.0,
+ *  sprinting player ~0.6, walking ~0.3, crouched ~0.1. ABSENT = legacy behaviour
+ *  (nearest-only away-vector, unweighted) so existing callers are unchanged. */
+export interface Threat { x: number; z: number; id: string; fear01?: number }
+export interface HerdOpts {
+  count?: number; spawnCenter?: { x: number; z: number }; seed?: number;
+  /** Thick-ice zones (water.ts BASINS). Absent = no frozen-lake trap. */
+  iceZones?: IceZone[];
+}
 
 /** Per-foot-plant event for the orchestrator (audio stomp + camera shake). Lives
  *  on a SEPARATE callback from onEvent so the net GameEvent path is untouched. */
@@ -33,6 +41,10 @@ export class MammothHerd {
   private terrain: Terrain;
   private cb?: (e: HerdEvent) => void;
   private footCb?: (e: FootfallEvent) => void;
+  private iceCb?: (e: IceTrapEvent) => void;
+  private trap: IceTrap | null = null;
+  private iceZones: IceZone[] = []; // kept for guest-side mired derivation (no trap on guests)
+  private readonly _fv = { x: 0, z: 0 };
   private fur: FurMaterialSet;
   private puffs: FootfallPuffs;
   private vapor: BreathVapor;
@@ -66,11 +78,28 @@ export class MammothHerd {
       this.members.push(createMember(mammoth, x, z, yaw, rng() * Math.PI * 2));
       this.breathTimers.push(2 + rng() * 4);
     }
+    if (opts.iceZones && opts.iceZones.length) {
+      this.iceZones = opts.iceZones;
+      this.trap = new IceTrap(scene, opts.iceZones, count);
+      this.trap.onEvent((e) => this.iceCb?.(e));
+    }
   }
 
   onEvent(cb: (e: HerdEvent) => void): void {
     this.cb = cb;
   }
+
+  /** Frozen-lake events (creak/crack/breakthrough/unmired) — LOCAL channel, like
+   *  onFootfall. NEVER touches the net GameEvent stream. Host raises these as it
+   *  simulates; guests re-derive mired visuals from sync (see applyWire). */
+  onIce(cb: (e: IceTrapEvent) => void): void { this.iceCb = cb; }
+
+  /** True if member `i` broke through the ice (mired) before dying → +50% butcher
+   *  meat (GAME-DESIGN §2). Latches through death; false once the carcass clears. */
+  wasMiredKill(i: number): boolean { return this.trap?.wasMiredKill(i) ?? false; }
+
+  /** Host-side: is this member currently mired (stuck thrashing in broken ice)? */
+  isMired(i: number): boolean { return this.members[i]?.mired ?? false; }
 
   /** Per-footfall callback for the orchestrator (audio stomp + camera shake).
    *  SEPARATE from onEvent — never touches the net GameEvent stream. */
@@ -115,9 +144,16 @@ export class MammothHerd {
       m.threatDist = td;
       if (td < Infinity) {
         m.tx = tx; m.tz = tz;
-        const inv = 1 / Math.max(td, 1e-3);
-        m.fleeX = (m.x - tx) * inv; // away-vector, kept fresh for flee modes
-        m.fleeZ = (m.z - tz) * inv;
+        // STEERABLE FEAR: if any threat carries fear01, run along the fear-weighted
+        // sum of away-vectors (a drive lane). Else keep the legacy nearest-only
+        // away-vector — byte-identical to pre-fear behaviour.
+        if (fearVector(m.x, m.z, threats, this._fv)) {
+          m.fleeX = this._fv.x; m.fleeZ = this._fv.z;
+        } else {
+          const inv = 1 / Math.max(td, 1e-3);
+          m.fleeX = (m.x - tx) * inv;
+          m.fleeZ = (m.z - tz) * inv;
+        }
       }
       stepMode(m, dt, td, () => this.emit('alert', i));
     }
@@ -127,8 +163,20 @@ export class MammothHerd {
       for (const m of ms) if (m.mode === 'GRAZE' || m.mode === 'ALERT') enterFlee(m);
     }
 
+    // FROZEN LAKE: step the trap per mammoth (mass gate via heavy=true). A mired
+    // member is pinned in steerAndMove (speed→0, sunk + thrash pose).
+    this.trap?.update(dt);
+    if (this.trap) {
+      for (let i = 0; i < ms.length; i++) {
+        const m = ms[i];
+        const dead = m.mode === 'DEAD';
+        m.mired = this.trap.step(i, m.x, m.z, dt, true, dead);
+      }
+    }
+
     for (let i = 0; i < ms.length; i++) {
       if (ms[i].mode !== 'DEAD') this.steerAndMove(ms[i], i, dt, time, cx, cz);
+      else if (ms[i].mired) this.sinkDead(ms[i], i); // mired-killed carcass stays sunk
       this.breathe(ms[i], i, dt);
     }
     this.puffs.update(dt);
@@ -139,6 +187,8 @@ export class MammothHerd {
   takeDamage(memberIndex: number, amount: number, fromDir?: { x: number; z: number }): number {
     const m = this.members[memberIndex];
     if (!m || m.mode === 'DEAD') return m ? m.hp : 0;
+    // MIRED = stuck thrashing in broken ice → 2.5× damage (GAME-DESIGN §2 "vulnerable").
+    if (m.mired) amount *= 2.5;
     m.hp = Math.max(0, m.hp - amount);
     if (fromDir) {
       const l = Math.hypot(fromDir.x, fromDir.z);
@@ -157,6 +207,26 @@ export class MammothHerd {
 
   isDead(i: number): boolean {
     return this.members[i]?.mode === 'DEAD';
+  }
+
+  /** Dev/verification only: mean flee unit-vector across fleeing members — the
+   *  steered drive direction. Lets e2e assert fear-steering without private access. */
+  devFleeVector(): { x: number; z: number; n: number } {
+    let x = 0, z = 0, n = 0;
+    for (const m of this.members) {
+      if (m.mode === 'FLEE' || m.mode === 'WOUNDED') { x += m.fleeX; z += m.fleeZ; n++; }
+    }
+    return { x, z, n };
+  }
+
+  /** Dev/verification only: hard-place a member (used to stage frozen-lake drives
+   *  in e2e). Snaps sim x/z + render position; no effect on FSM mode. */
+  devPlace(i: number, x: number, z: number, yaw?: number): void {
+    const m = this.members[i];
+    if (!m) return;
+    m.x = x; m.z = z;
+    if (yaw !== undefined) m.yaw = yaw;
+    m.mammoth.group.position.set(x, this.terrain.height(x, z), z);
   }
 
   /** Nearest CHARGE-mode member position, or null (drives the audio charge loop). */
@@ -196,7 +266,12 @@ export class MammothHerd {
     if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
     const g = m.mammoth.group;
     g.position.set(x, this.terrain.height(x, z), z);
+    // Guest-side MIRED derivation: a stopped mammoth sitting on a thick-ice zone is
+    // (almost certainly) mired on the host. Re-derive the sunk+thrash visual with
+    // zero new wire traffic — the wire stays the frozen 7-tuple.
+    m.mired = m.mode !== 'DEAD' && speed01 < 0.05 && this.onThickIce(x, z);
     if (m.mode === 'DEAD') { this.applyDead(m, dt); return; }
+    if (m.mired) { this.thrashMired(m, dt, time); this.breathe(m, i, dt); return; }
     const fx = Math.sin(yaw) * 2.5, fz = Math.cos(yaw) * 2.5;
     const rise = this.terrain.height(x + fx, z + fz) - this.terrain.height(x - fx, z - fz);
     const tp = clamp(-Math.atan2(rise, 5) * 0.6, -0.3, 0.3);
@@ -211,6 +286,15 @@ export class MammothHerd {
   private emit(type: HerdEvent['type'], i: number): void {
     const m = this.members[i];
     this.cb?.({ type, memberIndex: i, x: m.x, z: m.z });
+  }
+
+  /** Guest-side: is (x,z) inside a thick-ice zone? (inner 78% of a basin, matching
+   *  ice-trap THICK01.) Used only to re-derive mired visuals without a wire flag. */
+  private onThickIce(x: number, z: number): boolean {
+    for (const b of this.iceZones) {
+      if (Math.abs(x - b.cx) < b.sx * 0.39 && Math.abs(z - b.cz) < b.sz * 0.39) return true;
+    }
+    return false;
   }
 
   /** Map FSM mode → mammoth visual pose (limp / charge / alert head-turn). */
@@ -242,6 +326,7 @@ export class MammothHerd {
   }
 
   private steerAndMove(m: Member, i: number, dt: number, time: number, cx: number, cz: number): void {
+    if (m.mired) { this.thrashMired(m, dt, time); return; } // pinned in broken ice
     let dx = 0, dz = 0, target = 0, turn = 1.2;
     m.trampleCd = Math.max(0, m.trampleCd - dt);
 
@@ -313,6 +398,27 @@ export class MammothHerd {
     g.rotation.set(m.pitch, m.yaw, 0);
     this.applyPose(m);
     m.mammoth.update(dt, time, m.speed01);
+  }
+
+  /** MIRED: chest-deep in broken ice, stationary + thrashing. Speed zeroed so it
+   *  rides the wire as a stopped mammoth (guests re-derive the pose). Body sinks
+   *  ~1.7m and wobbles; head-low/tusks-up thrash via the charge+alert pose hooks. */
+  private thrashMired(m: Member, dt: number, time: number): void {
+    m.speed01 = 0;
+    const g = m.mammoth.group;
+    const sink = this.trap?.sinkOffset(/* idx via member */ this.members.indexOf(m)) ?? -1.7;
+    const wob = Math.sin(time * 9 + m.wanderPhase) * 0.10; // frantic body wobble
+    g.position.set(m.x, this.terrain.height(m.x, m.z) + sink, m.z);
+    g.rotation.set(m.pitch + wob, m.yaw, Math.sin(time * 7) * 0.06);
+    m.mammoth.setPose(0.4, 1, Math.sin(time * 6) * 0.8, 1); // head-up thrash, tusks forward
+    m.mammoth.update(dt, time, 0.25); // mild leg churn while stuck
+  }
+
+  /** Mired-killed carcass: keep it sunk in the hole as it folds. */
+  private sinkDead(m: Member, i: number): void {
+    const g = m.mammoth.group;
+    const sink = this.trap?.sinkOffset(i) ?? -1.7;
+    g.position.set(m.x, this.terrain.height(m.x, m.z) + sink, m.z);
   }
 
   /** Carcass: gait frozen, body rolls ~0.45 rad over 2 s, stays in scene. */

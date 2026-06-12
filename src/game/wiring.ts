@@ -307,7 +307,12 @@ export class GameWiring {
     for (let i = 0; i < count; i++) {
       if (!herd.isDead(i) || !session.canButcher(i)) continue;
       const c = herd.carcassPosition(i);
-      if (c && inRange(c)) return { key: i, meat: 6, max: 3, pos: c }; // session defaults
+      // MIRED KILL (GAME-DESIGN §2): a mammoth driven onto the ice + killed while
+      // stuck yields +50% meat (6 → 9). wasMiredKill latches through death.
+      if (c && inRange(c)) {
+        const meat = herd.wasMiredKill(i) ? 9 : 6;
+        return { key: i, meat, max: 3, pos: c };
+      }
     }
     for (const w of fauna.state()) { // [id, kind, ...] — kind 1 = deer, 2 = wolf
       const id = w[0], y = w[1] === 1 ? FAUNA_YIELD.deer : FAUNA_YIELD.wolf;

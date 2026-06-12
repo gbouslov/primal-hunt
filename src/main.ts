@@ -84,9 +84,18 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     return;
   }
 
+  // Frozen-lake trap zones (GAME-DESIGN §2). Mirror water.ts BASINS — DRY-ask
+  // pending: export BASINS from water.ts (see INTEGRATION-driving.md "Chat B asks").
+  // Until then these are kept byte-identical to the two visible lakes.
+  const ICE_ZONES = [
+    { cx: -36, cz: 322, sx: 126, sz: 66, level: 0.43 },
+    { cx: 294, cz: 46, sx: 74, sz: 138, level: 4.68 },
+  ];
   // Herd grazes within sight of camp — players must FIND animals without a map,
   // so the first herd is visible from the spawn rise (user feedback 2026-06-11).
-  const herd = new MammothHerd(engine.scene, terrain, { seed: WORLD_SEED, spawnCenter: { x: 130, z: -100 } });
+  const herd = new MammothHerd(engine.scene, terrain, {
+    seed: WORLD_SEED, spawnCenter: { x: 130, z: -100 }, iceZones: ICE_ZONES,
+  });
   // First-10-seconds hook: spawn facing the herd; one distant trumpet places it (loop below).
   player.setFacing(Math.atan2(-(130 - player.position.x), -(-100 - player.position.z)));
   let introTrumpet = -1; // <0 waits for first pointer lock, then counts down on wall-clock dt
@@ -210,6 +219,19 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     const dx = e.x - player.position.x, dz = e.z - player.position.z;
     if (e.heavy && dx * dx + dz * dz < 625) feel.recoilKick(0.7); // ground-shake <25m
   });
+  // FROZEN LAKE (GAME-DESIGN §2): creak → crack → BREAKTHROUGH audio cues, LOCAL
+  // channel only (never the net GameEvent stream). On every client that renders
+  // the mammoth (host raises from sim; guests re-derive). Drive-them-to-the-ice tip.
+  herd.onIce((e) => {
+    if (e.type === 'icecreak') audio.play('iceCreak', { x: e.x, z: e.z });
+    else if (e.type === 'icecrack') audio.play('iceCrack', { x: e.x, z: e.z });
+    else if (e.type === 'breakthrough') {
+      audio.play('iceCrack', { x: e.x, z: e.z });
+      const dx = e.x - player.position.x, dz = e.z - player.position.z;
+      if (dx * dx + dz * dz < 6400) feel.recoilKick(1.4); // big crack felt within 80m
+      guide.notify('mammothMired'); // "DRIVE THEM TO THE ICE" / "spear it while it's stuck"
+    }
+  });
   guide.notify('weaponReady'); // queued until first pointer lock; chains the aim tip
   // FP arms match the customized hunter (INTEGRATION-lobby2 ripple).
   const skin = new THREE.Color(
@@ -221,6 +243,12 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
   const remoteThreats = new Map<string, FaunaThreat>(); // sampled remote players (host-only use)
 
   (window as unknown as Record<string, unknown>).__ph = { engine, terrain, player, grass, herd, fauna, net };
+
+  // STEERABLE FEAR scariness (GAME-DESIGN §2): posture → 0..1 fear weight the herd
+  // steers away from. Crouched creep barely registers; a sprinting hunter shoves.
+  // Torch-bearer (1.0) lands when the arsenal agent ships torches — wire it here.
+  const scariness = (): number =>
+    player.isCrouched ? 0.1 : player.groundSpeed > 7 ? 0.6 : player.groundSpeed > 0.5 ? 0.3 : 0.2;
 
   const world = (dt: number, time: number) => {
     const realDt = dt;        // wall-clock dt for impulses/breath/heartbeat/HUD
@@ -235,6 +263,7 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
       threats.push({
         x: player.position.x, z: player.position.z, id: selfThreatId,
         yaw: player.viewYaw, hp: selfHp, // wolves lunge from behind / vs the wounded
+        fear01: scariness(), // STEERABLE FEAR — drives the herd's flee lane (§2)
       });
       for (const t of remoteThreats.values()) threats.push(t);
       herd.update(dt, time, threats);

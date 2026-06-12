@@ -164,10 +164,16 @@ export class HostSync {
     }
   }
 
-  /** Authoritative yield for a session butcher key; null = not harvestable. */
+  /** Authoritative yield for a session butcher key; null = not harvestable.
+   *  Mired mammoth kills (driven onto the ice) grant +50% meat — host-authoritative
+   *  so guest 'act' butcher claims get the bonus too (GAME-DESIGN §2). */
   private yieldFor(carcass: number): { meat: number; max: number } | null {
     if (carcass < FAUNA_ID_OFFSET) {
-      return this.herd.isDead(carcass) ? CARCASS_YIELD.mammoth : null;
+      if (!this.herd.isDead(carcass)) return null;
+      const base = CARCASS_YIELD.mammoth;
+      return this.herd.wasMiredKill(carcass)
+        ? { meat: Math.round(base.meat * 1.5), max: base.max }
+        : base;
     }
     const id = carcass - FAUNA_ID_OFFSET;
     if (!this.fauna || !this.fauna.isDead(id)) return null;

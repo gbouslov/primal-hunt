@@ -32,6 +32,8 @@ export interface Member {
   tz: number;
   fleeX: number; // unit vector to run along when fleeing
   fleeZ: number;
+  mired: boolean; // host-only: broken through frozen-lake ice → stuck + vulnerable.
+  // NEVER serialized; guests re-derive it from speed≈0 on a thick-ice zone.
 }
 
 export function createMember(
@@ -43,6 +45,7 @@ export function createMember(
     alertT: 0, fleeT: 0, chargeT: 0, nearT: 0, deadT: 0, trampleCd: 0,
     threatDist: Infinity, tx: 0, tz: 0,
     fleeX: Math.sin(yaw), fleeZ: Math.cos(yaw),
+    mired: false,
   };
 }
 
@@ -51,6 +54,45 @@ export function createMember(
 // FLEE bursts are short (7s) — the herd repositions instead of leaving the county;
 // playtest 2026-06-11 proved 25s contagious flees made the first kill unreachable.
 const ALERT_RADIUS = 30;
+
+/** Range over which a threat's fear pressure contributes to the steered flee
+ *  vector. Wider than ALERT_RADIUS so a torch held just out of detection range
+ *  still bends an already-fleeing herd (the "drive lane"). */
+const FEAR_RADIUS = 55;
+
+/** One threat's position + how scary it is (0..1). Mirrors herd.ts Threat. */
+export interface ThreatLike { x: number; z: number; fear01?: number }
+
+/**
+ * STEERABLE FEAR (GAME-DESIGN §2). Fleeing animals run along a fear-weighted sum
+ * of away-vectors from every nearby threat — a torch-bearer (fear01≈1) shoves
+ * harder than a crouched creeper (≈0.1). Two pressure sources at different angles
+ * blend into a controllable DRIVE LANE; one player zig-zagging behind the herd
+ * still herds it. Writes the unit flee direction into out.{x,z}.
+ *
+ * Returns false (leaving `out` untouched) when NO threat carries a fear01 — the
+ * caller then keeps its legacy nearest-only away-vector, so default behaviour is
+ * byte-identical to before this field existed.
+ */
+export function fearVector(
+  mx: number, mz: number, threats: readonly ThreatLike[], out: { x: number; z: number },
+): boolean {
+  let any = false, ax = 0, az = 0;
+  for (const t of threats) {
+    if (t.fear01 === undefined) continue;
+    any = true;
+    const dx = mx - t.x, dz = mz - t.z;
+    const d = Math.hypot(dx, dz);
+    if (d > FEAR_RADIUS || d < 1e-3) continue;
+    // linear falloff × scariness — close torches dominate, distant walkers nudge.
+    const w = (t.fear01 * (FEAR_RADIUS - d)) / (FEAR_RADIUS * d);
+    ax += dx * w; az += dz * w;
+  }
+  if (!any) return false;
+  const l = Math.hypot(ax, az);
+  if (l > 1e-4) { out.x = ax / l; out.z = az / l; }
+  return true;
+}
 const STEALTH_CUT = 0.65; // stealth01=1 → radius * 0.35
 const FLEE_S = 7;
 
