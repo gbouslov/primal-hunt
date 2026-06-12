@@ -845,3 +845,14 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `npx tsc --noEmit` PASS; focused `bun tests/feel.ts` assertions
   PASS including `top=RESUME bottom=QUIT MATCH quit=1` (Chrome cleanup hung after
   all PASS lines and was killed); `npx vite build` PASS.
+
+## C-LANDED Evolution lock prompt (Codex, 2026-06-12)
+- Closed Chat B's HIGH Evolution entry gap: Evolution now removes the generic
+  hunt intro and installs a dedicated full-screen `ENTER EVOLUTION` lock target,
+  so the player either has pointer lock or an obvious click target before combat.
+- `__ph.locked()` exposes the lock state for automation; the Evolution e2e probe
+  now asserts `lock=evo-prompt` or locked, plus `oldIntro=false`.
+- Verification: `npx tsc --noEmit` PASS; first `bun tests/e2e.ts` run proved the
+  Evolution gate but hit an unrelated `noise-drive` flake; immediate rerun PASS
+  16/16 with `evolution — bots=11/≥11 nearestOpening=32.4m/≤40m lock=evo-prompt
+  oldIntro=false`; `npx vite build` PASS.

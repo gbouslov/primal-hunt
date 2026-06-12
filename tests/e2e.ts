@@ -344,12 +344,18 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
       if (typeof bot?.x !== 'number' || typeof bot?.z !== 'number') continue;
       nearest = Math.min(nearest, Math.hypot(bot.x - 0, bot.z - 8));
     }
-    return { bots: states.length ?? -1, nearest };
+    const locked = ph.locked?.() === true;
+    const evoLockVisible = !!document.querySelector('.ph-evo-lock:not(.is-hidden)');
+    const oldIntroVisible = !!document.querySelector('#intro:not(.hidden)');
+    return { bots: states.length ?? -1, nearest, locked, evoLockVisible, oldIntroVisible };
   });
-  record('evolution', probe.bots >= 11 && probe.nearest <= 40 ? 'PASS' : 'FAIL',
+  record('evolution',
+    probe.bots >= 11 && probe.nearest <= 40 && (probe.locked || probe.evoLockVisible) && !probe.oldIntroVisible
+      ? 'PASS'
+      : 'FAIL',
     probe.bots === -1
       ? 'booted but no bots field on __ph (request: expose bots)'
-      : `bots=${probe.bots}/≥11 nearestOpening=${Number.isFinite(probe.nearest) ? probe.nearest.toFixed(1) : 'n/a'}m/≤40m`);
+      : `bots=${probe.bots}/≥11 nearestOpening=${Number.isFinite(probe.nearest) ? probe.nearest.toFixed(1) : 'n/a'}m/≤40m lock=${probe.locked ? 'locked' : probe.evoLockVisible ? 'evo-prompt' : 'missing'} oldIntro=${probe.oldIntroVisible}`);
   await page.close();
 }
 

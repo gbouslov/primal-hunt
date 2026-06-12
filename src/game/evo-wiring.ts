@@ -413,7 +413,8 @@ export function startEvolution(c: EvoBootCtx): void {
   // Bug #7: hide the #intro "PRIMAL HUNT / Click to enter" overlay immediately.
   // In hunt mode it hides on pointer-lock; evo starts frozen (10s warmup) so
   // the overlay stays visible until the player clicks — jarring over the live world.
-  document.getElementById('intro')?.classList.add('hidden');
+  document.getElementById('intro')?.remove();
+  installEvoLockPrompt(input);
 
   hud.toast('11 RIVALS · LAST SPECIES STANDING', 4000);
 
@@ -424,6 +425,7 @@ export function startEvolution(c: EvoBootCtx): void {
     bots: { state: () => bots.states(), profiles: () => bots.profiles() },
     localStanding: () => evo.standings().find((st) => st.id === self.id),
     myRung: () => myRung,
+    locked: () => input.locked,
   };
 
   const myState = (): PlayerState => ({
@@ -557,4 +559,35 @@ export function startEvolution(c: EvoBootCtx): void {
     if (player.groundSpeed > 7) breath.exhale(0.5); // sprint exhale (rate-limited by pool)
     if (input.locked) settings.noteLocked();
   });
+}
+
+function installEvoLockPrompt(input: Input): void {
+  if (!document.getElementById('ph-evo-lock-style')) {
+    const s = document.createElement('style');
+    s.id = 'ph-evo-lock-style';
+    s.textContent = `
+.ph-evo-lock{position:fixed;inset:0;z-index:902;display:grid;place-items:center;pointer-events:auto;border:0;
+  padding:0;cursor:pointer;font-family:'Avenir Next Condensed','Arial Narrow','Helvetica Neue',sans-serif;color:#ece4d2;
+  background:radial-gradient(circle at 50% 44%,rgba(10,12,15,.16),rgba(5,7,9,.62));transition:opacity .18s}
+.ph-evo-lock.is-hidden{opacity:0;pointer-events:none}
+.ph-evo-lock-card{display:block;text-align:center;text-shadow:0 2px 14px rgba(0,0,0,.9)}
+.ph-evo-lock-k{display:block;font-size:12px;letter-spacing:.42em;color:#e0a35c;margin-bottom:8px}
+.ph-evo-lock-t{display:block;font-size:clamp(28px,5vw,52px);letter-spacing:.12em;font-weight:800}
+.ph-evo-lock-sub{display:block;margin-top:8px;font-size:13px;letter-spacing:.2em;color:#aeb7bd}`;
+    document.head.append(s);
+  }
+  document.querySelector('.ph-evo-lock')?.remove();
+  const root = document.createElement('button');
+  root.className = 'ph-evo-lock';
+  root.type = 'button';
+  root.innerHTML = '<span class="ph-evo-lock-card"><span class="ph-evo-lock-k">THE LADDER IS LIVE</span>'
+    + '<span class="ph-evo-lock-t">ENTER EVOLUTION</span>'
+    + '<span class="ph-evo-lock-sub">CLICK TO TAKE THE FIRST FORM</span></span>';
+  const update = (): void => {
+    root.classList.toggle('is-hidden', input.locked);
+  };
+  root.addEventListener('click', () => { input.lock(); update(); });
+  document.addEventListener('pointerlockchange', update);
+  document.body.append(root);
+  update();
 }
