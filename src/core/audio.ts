@@ -94,7 +94,7 @@ export class GameAudio {
       comp.knee.value = 24;
       comp.ratio.value = 4;
       this.master = this.ctx.createGain();
-      this.master.gain.value = MASTER_VOLUME;
+      this.master.gain.value = MASTER_VOLUME * this.userMaster * this.userSfx;
       this.master.connect(comp);
       comp.connect(this.ctx.destination);
     }
@@ -114,6 +114,25 @@ export class GameAudio {
 
   setListener(x: number, z: number, yaw: number): void {
     this.listener.x = x; this.listener.z = z; this.listener.yaw = yaw;
+  }
+
+  private userMaster = 1; // settings 0..1
+  private userSfx = 1; // settings 0..1 (single bus → folded into master)
+
+  /** Settings hook: 0..1 overall volume. Applies live (and on next init). */
+  setMasterVolume(v: number): void {
+    this.userMaster = Math.max(0, Math.min(1, v));
+    this.applyVolume();
+  }
+
+  /** Settings hook: 0..1 SFX volume. One bus here, so it scales master too. */
+  setSfxVolume(v: number): void {
+    this.userSfx = Math.max(0, Math.min(1, v));
+    this.applyVolume();
+  }
+
+  private applyVolume(): void {
+    if (this.master) this.master.gain.value = MASTER_VOLUME * this.userMaster * this.userSfx;
   }
 
   /** Play a one-shot, optionally positioned in world XZ. Per-name rate limits

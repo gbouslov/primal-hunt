@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Terrain } from '../world/terrain';
 import type { RigState } from './fp-rig';
+import type { FeelManager } from '../core/feel';
 import { MeleeController, type MeleeHit, type MeleeIntersectFn } from './melee';
 import { ProjectileField } from './projectiles';
 import {
@@ -19,11 +20,15 @@ export type { MeleeHit, MeleeIntersectFn } from './melee';
 const GRAVITY = 16; // m/s^2 default — DEFS[w].gravity overrides (arrow flies flatter at 10)
 const SPAWN_FWD = 0.4; // m ahead of the camera
 const RELEASE_S = 0.18; // forward-snap duration (mirrors the rig)
-const RECOVER_S = 0.3;
+const RECOVER_S = 0.255; // -15% from 0.3 — snappier throw recovery (de-clunk)
+const LUNGE_SPEED = 2.2; // m/s velocity added toward a lunge target
+const LUNGE_S = 0.12; // s the lunge velocity is applied for
 const SWITCH_S = 0.4; // lower/raise animation; weapon swaps at the midpoint
 const SPIN_BASE = 4; // sling whirl rad/s at spin start
 const SPIN_MAX = 18; // sling whirl rad/s at full speed
 const SPIN_RAMP_S = 0.8; // matches the sling windup
+const MAX_HOLD_S = 1.2; // windup/draw auto-releases at full power past this (no infinite hold)
+const AIM_FOV_PINCH = 6; // deg the FOV narrows while aiming (zoom-in tension)
 /** Unaimed LMB tap with any throwable = quick short-range bash (LMB always does something). */
 const BASH: MeleeDef = { range: 1.5, arcRad: 0.8, swingS: 0.3, pose: 'swing' };
 
@@ -54,6 +59,7 @@ export class WeaponSystem {
   private ammoMap = perWeapon((w) => DEFS[w].maxCarry);
   private cooldowns = perWeapon(() => 0);
   private heldT = 0; // seconds LMB has been held while aiming (windup / bow-draw gate)
+  private aimT = 0; // seconds spent aiming (FOV-pinch ramp)
   private spin = 0; // sling whirl phase, radians — exposed for audio whoosh cadence
   private errRad = 0; // accuracy error cone (species feel — configure())
   private speedMul = 1; // launch speed multiplier (species feel — configure())
@@ -66,9 +72,20 @@ export class WeaponSystem {
   private meleeFn: MeleeIntersectFn | null = null;
   private melee = new MeleeController();
   private field: ProjectileField;
+  private feel: FeelManager | null = null;
+  /** Wiring applies a lunge glide toward dir. Speed/dur are the WeaponSystem's
+   *  tunables (LUNGE_SPEED/LUNGE_S) — wiring just calls player.lunge(dir, s, d). */
+  onLunge: ((dir: THREE.Vector3, speed: number, dur: number) => void) | null = null;
+  private bufferedMd: MeleeDef | null = null; // queued swing def for the buffer re-fire
+  private bufferedAs: WeaponKind | undefined;
   private onDown: (e: MouseEvent) => void;
   private onUp: (e: MouseEvent) => void;
-  private onStrike = (w: WeaponKind, hit: MeleeHit | null): void => { if (hit) this.cb.onMeleeHit?.(hit.targetId, hit.point, w); };
+  private onStrike = (w: WeaponKind, hit: MeleeHit | null): void => {
+    if (hit) {
+      this.cb.onMeleeHit?.(hit.targetId, hit.point, w);
+      this.feel?.hit('body', true); // melee connect = hitstop + crosshair flare
+    }
+  };
 
   constructor(
     private camera: THREE.Camera,
@@ -163,6 +180,9 @@ export class WeaponSystem {
   /** PvP/bot owner registers the melee arc test (club swings, spear jabs, fists, bashes). */
   setMeleeIntersect(fn: MeleeIntersectFn | null): void { this.meleeFn = fn; }
 
+  /** Wire the global FeelManager for hitstop + recoil kick on connect/release. */
+  setFeel(feel: FeelManager | null): void { this.feel = feel; }
+
   /** Evolution-mode arsenal reshape: slots, instant equip, ammo, accuracy/speed feel. */
   configure(cfg: WeaponConfig): void {
     if (cfg.allowed?.length) this.slots = cfg.allowed.slice();
@@ -191,10 +211,21 @@ export class WeaponSystem {
 
   update(dt: number): void {
     this.updateSwitch(dt);
+    // Aim-time ramps the FOV pinch; collapses fast when not aiming.
+    const aimingNow = this.aiming || (DEFS[this.weaponK].draw && this.lmb);
+    this.aimT = aimingNow ? Math.min(this.aimT + dt, 0.12) : Math.max(0, this.aimT - dt * 3);
     for (const w of Object.keys(this.cooldowns) as WeaponKind[]) this.cooldowns[w] = Math.max(0, this.cooldowns[w] - dt);
     this.updateWindup(dt);
     if (this.wantThrow) { this.wantThrow = false; this.throwProjectile(); }
-    this.melee.update(dt, this.camera, this.meleeFn, this.onStrike);
+    this.melee.update(dt, this.camera, this.meleeFn, this.onStrike, (req) => {
+      this.onLunge?.(req.dir, LUNGE_SPEED, LUNGE_S); // wiring: player.lunge(...)
+      this.feel?.swingRoll(-1); // follow-through roll
+    });
+    // Buffered re-fire: a click during the recovery tail queues the next swing.
+    if (!this.melee.active && this.melee.takeBuffered() && this.bufferedMd) {
+      this.cooldowns[this.weaponK] = 0; // clear so the queued swing starts now
+      this.tryMelee(this.bufferedMd, this.bufferedAs);
+    }
     if (this.phase !== 'idle') {
       this.phaseT -= dt;
       if (this.phaseT <= 0) {
@@ -210,9 +241,13 @@ export class WeaponSystem {
   /** Starts a strike if idle + off cooldown. `as` = report/animate as another weapon (punch). */
   private tryMelee(md: MeleeDef, as?: WeaponKind): void {
     const def = DEFS[this.weaponK];
+    // Mid-swing click: route to the controller so it can buffer the next swing
+    // (input buffering — the de-clunk that makes melee feel responsive).
+    if (this.melee.active) { this.bufferedMd = md; this.bufferedAs = as; this.melee.start(as ?? this.weaponK, md); return; }
     if (this.switchT > 0 || this.phase !== 'idle' || this.cooldowns[this.weaponK] > 0) return;
     if (md === def.jab && this.ammoMap[this.weaponK] <= 0) return; // last spear thrown = nothing to jab with
     if (!this.melee.start(as ?? this.weaponK, md)) return;
+    this.bufferedMd = md; this.bufferedAs = as; // remember for a buffered re-fire
     this.cooldowns[this.weaponK] = Math.max(def.cooldownS, 0.15);
     this.heldT = 0;
     this.cb.onMeleeSwing?.(as ?? this.weaponK);
@@ -246,9 +281,20 @@ export class WeaponSystem {
         const rate = SPIN_BASE + (SPIN_MAX - SPIN_BASE) * Math.min(this.heldT / SPIN_RAMP_S, 1);
         this.spin += rate * dt;
       }
+      // Auto-release at full power so a held mouse never stalls (de-clunk).
+      if (this.heldT >= MAX_HOLD_S && this.heldT >= DEFS[this.weaponK].windupS) {
+        this.lmb = false;
+        this.wantThrow = true;
+      }
     } else if (!this.wantThrow) {
       this.heldT = this.spin = 0;
     }
+  }
+
+  /** Aim/draw FOV pinch in degrees (0..-AIM_FOV_PINCH over 0.12s) — wiring adds
+   *  this to targetFovBias for the zoom-in tension. */
+  get aimFovPinch(): number {
+    return -AIM_FOV_PINCH * (this.aimT / 0.12);
   }
 
   private throwProjectile(): void {
@@ -276,6 +322,8 @@ export class WeaponSystem {
     });
     this.phase = 'release';
     this.phaseT = RELEASE_S;
+    // Release punch: bows kick harder at full draw; throws a flat kick.
+    this.feel?.recoilKick(def.draw ? 0.6 + 0.7 * power : 1);
     this.cb.onThrow?.(def.projectile, this.ammoMap[this.weaponK]);
   }
 

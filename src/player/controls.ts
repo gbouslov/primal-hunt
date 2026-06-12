@@ -13,9 +13,9 @@ const FULL_CROUCH_EYE = EYE_CROUCH + 0.1; // below this = "fully crouched", no j
 const WALK = 5.2; // m/s
 const SPRINT = 8.6;
 const CROUCH_SPEED = 2.2;
-const ACCEL = 38;
+const ACCEL = 55; // ~0.25s to max speed (was 38) — snappier start, caps unchanged
 const AIR_CONTROL = 0.3; // accel fraction while airborne (no air friction)
-const FRICTION = 11; // grounded only
+const FRICTION = 13.2; // grounded only — +20% for a crisper stop (was 11)
 const GRAVITY = 24;
 const JUMP = 7.6;
 const COYOTE_TIME = 0.12; // s of jump grace after leaving the ground
@@ -47,6 +47,9 @@ const BOB_WALK = 0.05;
 const BOB_SPRINT = 0.075;
 const BREATH_SWAY = 0.018; // m camera sway at zero stamina
 const BOUND = WORLD_SIZE / 2 - 12;
+const LOOK_SENS = 0.0022; // rad per mouse-pixel (legacy base; ×sensMul at runtime)
+const LANDING_FOV_THUMP = 4; // deg FOV punch on a hard landing (eases via targetFovBias)
+const THUMP_DECAY = 6; // 1/s — fov-thump ease-back rate
 // ---- species feel (EVOLUTION-MODE.md canon) ---------------------------------
 const PROFILE_BLEND_S = 0.8; // s — evolve growth: eye/speed/stoop ease time
 const LOPE_BOB_FREQ = 0.4; // +40% bob frequency at full lope
@@ -67,8 +70,21 @@ export class PlayerControls {
   onHardLanding?: (impactSpeed: number, severe: boolean) => void;
   /** Fires the frame a jump launches — wire species grunts here. */
   onJump?: () => void;
+  /** Settings: mouse look multiplier (1 = legacy). Read live each frame. */
+  sensMul = 1;
+  /** Settings: invert vertical look. */
+  invertY = false;
+  /**
+   * Look smoothing factor 0..1 (0 = instant/raw = hunt feel). Higher = heavier
+   * camera inertia for early-evolution rungs. Set per rung from evo-wiring, or
+   * left 0 in hunt mode. Auto-scales with lope when LOOK_INERTIA_AUTO is unset.
+   */
+  lookInertia = 0;
 
   private velocity = new THREE.Vector3();
+  private smDX = 0; // smoothed mouse delta (look inertia)
+  private smDY = 0;
+  private fovThump = 0; // transient FOV punch from a hard landing (deg)
   private prof: ProfileNums = profileNums(DEFAULT_PROFILE);
   private profFrom: ProfileNums = profileNums(DEFAULT_PROFILE);
   private profTo: ProfileNums = profileNums(DEFAULT_PROFILE);
@@ -101,6 +117,18 @@ export class PlayerControls {
     this.position.y = this.smoothGround + EYE_STAND;
   }
 
+  private lungeVel = new THREE.Vector3();
+  private lungeT = 0;
+
+  /** Melee lunge assist: glide toward dir at `speed` m/s for `dur` seconds.
+   *  Horizontal only — keeps the player grounded through the swing. */
+  lunge(dir: THREE.Vector3, speed: number, dur: number): void {
+    this.lungeVel.set(dir.x, 0, dir.z);
+    const len = Math.hypot(this.lungeVel.x, this.lungeVel.z) || 1;
+    this.lungeVel.multiplyScalar(speed / len);
+    this.lungeT = dur;
+  }
+
   get viewYaw(): number {
     return this.yaw;
   }
@@ -114,9 +142,10 @@ export class PlayerControls {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
-  /** Sprint kick (0/+6) + species FOV bias — add to base FOV in main.ts (owned there, lerp it). */
+  /** Sprint kick (0/+6) + species FOV bias + transient landing thump — add to
+   *  base FOV in main.ts (owned there, lerp it). */
   get targetFovBias(): number {
-    return (this.sprinting && this.groundSpeed > 4 ? 6 : 0) + this.prof.fov;
+    return (this.sprinting && this.groundSpeed > 4 ? 6 : 0) + this.prof.fov + this.fovThump;
   }
 
   /**
@@ -139,9 +168,18 @@ export class PlayerControls {
 
   update(dt: number): void {
     this.blendProfile(dt);
-    const [mdx, mdy] = this.input.consumeMouse();
-    this.yaw -= mdx * 0.0022;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - mdy * 0.0022, -1.45, 1.45);
+    const [rawDX, rawDY] = this.input.consumeMouse();
+    // Look inertia: early rungs (lope) feel heavier; hunt mode (inertia 0) is raw.
+    const inertia = Math.max(this.lookInertia, this.prof.lope * 0.55);
+    if (inertia > 0 && dt > 0) {
+      const k = 1 - Math.exp(-(1 / (inertia * 0.12 + 0.0001)) * dt);
+      this.smDX += (rawDX - this.smDX) * k;
+      this.smDY += (rawDY - this.smDY) * k;
+    } else { this.smDX = rawDX; this.smDY = rawDY; }
+    const sens = LOOK_SENS * this.sensMul;
+    this.yaw -= this.smDX * sens;
+    this.pitch = THREE.MathUtils.clamp(
+      this.pitch - this.smDY * sens * (this.invertY ? -1 : 1), -1.45, 1.45);
 
     this.updateCrouch(dt);
 
@@ -160,12 +198,20 @@ export class PlayerControls {
 
     this.velocity.y -= GRAVITY * dt;
     this.position.addScaledVector(this.velocity, dt);
+    if (this.lungeT > 0) { // melee lunge glide (additive, decays over its window)
+      this.lungeT -= dt;
+      this.position.addScaledVector(this.lungeVel, dt);
+    }
     this.position.x = THREE.MathUtils.clamp(this.position.x, -BOUND, BOUND);
     this.position.z = THREE.MathUtils.clamp(this.position.z, -BOUND, BOUND);
 
     this.collideGround(dt);
     this.updateStamina(hasInput, dt);
     this.applyCamera(dt);
+    if (this.fovThump !== 0) {
+      this.fovThump += (0 - this.fovThump) * Math.min(1, THUMP_DECAY * dt);
+      if (Math.abs(this.fovThump) < 0.05) this.fovThump = 0;
+    }
   }
 
   private updateCrouch(dt: number): void {
@@ -284,7 +330,11 @@ export class PlayerControls {
   private land(impactSpeed: number, groundY: number): void {
     this.smoothGround = groundY;
     if (impactSpeed > DIP_FALL_SPEED) this.dipT = 0;
-    if (impactSpeed > HARD_LANDING) this.onHardLanding?.(impactSpeed, impactSpeed > SEVERE_LANDING);
+    if (impactSpeed > HARD_LANDING) {
+      // FOV punches in (negative bias) on a hard landing, then eases back out.
+      this.fovThump = -LANDING_FOV_THUMP * (impactSpeed > SEVERE_LANDING ? 1.6 : 1);
+      this.onHardLanding?.(impactSpeed, impactSpeed > SEVERE_LANDING);
+    }
   }
 
   private updateStamina(hasInput: boolean, dt: number): void {

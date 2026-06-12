@@ -18,6 +18,9 @@ const OFFHAND_RATE = 8; // blend speed for the left arm sliding in/out of frame
 const OFFHAND_OUT = new THREE.Vector3(-0.55, -0.75, -0.45); // parked below the frame edge
 const NOCK_DRAW = 0.3; // bow-local +Z arrow slide at full draw (drawPhase 1)
 const FUR_BANDS = 4; // pelt bands per forearm — species look (hidden in hunt mode)
+const TRAIL_SEGS = 10; // swing-arc ribbon samples (camera-local space)
+const TRAIL_FADE_S = 0.09; // 90ms fade per sample
+const TIP_LOCAL = new THREE.Vector3(0, 0.04, -0.5); // weapon-tip offset in hand space
 
 /** Viewmodel scale per weapon — keeps every part < ~0.9m from the camera. */
 const VM_SCALE: Record<WeaponKind, number> = {
@@ -148,6 +151,12 @@ export class FPRig {
   private euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private target = new THREE.Vector3();
   private offTarget = new THREE.Vector3();
+  // swing arc trail (additive ribbon following the weapon tip)
+  private trail: THREE.Mesh;
+  private trailMat: THREE.MeshBasicMaterial;
+  private trailPts: THREE.Vector3[] = [];
+  private trailAge: number[] = [];
+  private trailActive = false;
 
   constructor(
     private camera: THREE.Camera,
@@ -163,6 +172,20 @@ export class FPRig {
     this.offHand.position.copy(OFFHAND_OUT);
     this.offHand.rotation.set(0.5, 0.25, -0.15);
     this.group.add(this.hand, this.offHand);
+    // Swing trail lives in the group (camera space) so it tracks head movement.
+    this.trailMat = new THREE.MeshBasicMaterial({
+      color: 0xe8e2d4, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+    });
+    const tgeo = new THREE.BufferGeometry();
+    tgeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_SEGS * 2 * 3), 3));
+    tgeo.setIndex(buildStripIndex(TRAIL_SEGS));
+    this.trail = new THREE.Mesh(tgeo, this.trailMat);
+    this.trail.frustumCulled = false;
+    this.trail.renderOrder = 21;
+    this.trail.visible = false;
+    for (let i = 0; i < TRAIL_SEGS; i++) { this.trailPts.push(new THREE.Vector3()); this.trailAge.push(1); }
+    this.group.add(this.trail);
     this.vm('spear'); // pre-build the default weapon
     const start = BASE.carry;
     this.hand.position.copy(start.pos);
@@ -290,7 +313,48 @@ export class FPRig {
     // left arm slides in for two-handed poses, parks below the frame otherwise
     this.offTarget.copy(p.offhand ? (OFFHAND_IN[weapon] ?? OFFHAND_OUT) : OFFHAND_OUT);
     this.offHand.position.lerp(this.offTarget, 1 - Math.exp(-OFFHAND_RATE * dt));
+
+    this.updateTrail(dt, state === 'swing' || state === 'jab');
   }
+
+  /** Additive ribbon that streaks from the weapon tip while swinging, then fades. */
+  private updateTrail(dt: number, swinging: boolean): void {
+    if (swinging && !this.trailActive) {
+      this.trail.visible = true; // fresh swing — start emitting
+    }
+    this.trailActive = swinging;
+    if (!this.trail.visible) return;
+    for (let i = 0; i < TRAIL_SEGS; i++) this.trailAge[i] += dt; // every sample ages
+    if (swinging) { // shift history back, emit fresh tip at slot 0
+      for (let i = TRAIL_SEGS - 1; i > 0; i--) { this.trailPts[i].copy(this.trailPts[i - 1]); this.trailAge[i] = this.trailAge[i - 1]; }
+      this.hand.updateMatrix();
+      this.trailPts[0].copy(TIP_LOCAL).applyMatrix4(this.hand.matrix);
+      this.trailAge[0] = 0;
+    }
+    const pos = this.trail.geometry.attributes.position as THREE.BufferAttribute;
+    let maxAlpha = 0;
+    for (let i = 0; i < TRAIL_SEGS; i++) {
+      const a = Math.max(0, 1 - this.trailAge[i] / TRAIL_FADE_S);
+      maxAlpha = Math.max(maxAlpha, a);
+      const w = 0.012 * a; // ribbon half-width tapers with age
+      const p = this.trailPts[i];
+      pos.setXYZ(i * 2, p.x - w, p.y + w, p.z);
+      pos.setXYZ(i * 2 + 1, p.x + w, p.y - w, p.z);
+    }
+    pos.needsUpdate = true;
+    this.trailMat.opacity = maxAlpha * 0.6;
+    if (maxAlpha <= 0.01) this.trail.visible = false;
+  }
+}
+
+/** Triangle-strip index for a 2×n ribbon. */
+function buildStripIndex(segs: number): THREE.BufferAttribute {
+  const idx: number[] = [];
+  for (let i = 0; i < segs - 1; i++) {
+    const a = i * 2, b = i * 2 + 1, c = (i + 1) * 2, d = (i + 1) * 2 + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  return new THREE.BufferAttribute(new Uint16Array(idx), 1);
 }
 function wrapPi(a: number): number {
   while (a > Math.PI) a -= Math.PI * 2;

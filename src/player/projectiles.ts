@@ -23,6 +23,13 @@ const NEG_Z = new THREE.Vector3(0, 0, -1);
 const v1 = new THREE.Vector3();
 const vFrom = new THREE.Vector3();
 
+// ---- tracer (slim additive streak behind fast projectiles) ------------------
+const TRACER_LEN = 8; // trail samples
+const TRACER_MIN_SPEED = 18; // m/s — only fast throws (darts/arrows/stones) streak
+const tracerMat = new THREE.LineBasicMaterial({
+  color: 0xfff0d0, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
+});
+
 export interface LaunchOpts {
   gravity: number; // m/s² for this projectile
   curve?: { axis: THREE.Vector3; accel: number }; // lateral accel (throwing stick)
@@ -40,6 +47,7 @@ interface Airborne {
   spinRad: number;
   spinPh: number;
   power: number;
+  tracer?: THREE.Line; // slim additive streak (fast projectiles only)
 }
 
 /** Ammo/intersect bridge back into WeaponSystem (pools live there, sim lives here). */
@@ -69,11 +77,38 @@ export class ProjectileField {
     mesh.position.copy(pos);
     mesh.quaternion.setFromUnitVectors(NEG_Z, v1.copy(vel).normalize());
     this.scene.add(mesh);
+    let tracer: THREE.Line | undefined;
+    if (vel.length() >= TRACER_MIN_SPEED) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRACER_LEN * 3), 3));
+      for (let k = 0; k < TRACER_LEN; k++) geo.attributes.position.setXYZ(k, pos.x, pos.y, pos.z);
+      tracer = new THREE.Line(geo, tracerMat);
+      tracer.frustumCulled = false;
+      this.scene.add(tracer);
+    }
     this.airborne.push({
       mesh, pos: pos.clone(), vel: vel.clone(), kind, g: opts.gravity,
       curve: opts.curve ? { axis: opts.curve.axis.clone(), accel: opts.curve.accel } : undefined,
-      spinRad: opts.spinRad ?? 0, spinPh: 0, power: opts.power ?? 1,
+      spinRad: opts.spinRad ?? 0, spinPh: 0, power: opts.power ?? 1, tracer,
     });
+  }
+
+  /** Shift the tracer history forward, write the live head at slot 0. */
+  private advanceTracer(s: Airborne): void {
+    if (!s.tracer) return;
+    const a = s.tracer.geometry.attributes.position as THREE.BufferAttribute;
+    for (let k = TRACER_LEN - 1; k > 0; k--) {
+      a.setXYZ(k, a.getX(k - 1), a.getY(k - 1), a.getZ(k - 1));
+    }
+    a.setXYZ(0, s.pos.x, s.pos.y, s.pos.z);
+    a.needsUpdate = true;
+  }
+
+  private killTracer(s: Airborne): void {
+    if (!s.tracer) return;
+    this.scene.remove(s.tracer);
+    s.tracer.geometry.dispose();
+    s.tracer = undefined;
   }
 
   update(dt: number): void {
@@ -93,12 +128,14 @@ export class ProjectileField {
           const zone: 'head' | 'body' = BLUNT[s.kind] ? 'body' : hit.zone;
           if (isLegacy(s.kind)) this.cb.onHit?.(hit.targetId, zone, hit.point, s.kind);
           this.cb.onHitAny?.(hit.targetId, zone, hit.point, s.kind, s.power);
+          this.killTracer(s);
           this.despawn(s.mesh, s.kind); // herd/pvp owns the stuck-in-target visual
           this.airborne.splice(i, 1);
           done = true;
           break;
         }
         if (s.pos.y <= this.terrain.height(s.pos.x, s.pos.z)) {
+          this.killTracer(s);
           this.landOnTerrain(s);
           this.airborne.splice(i, 1);
           done = true;
@@ -112,6 +149,7 @@ export class ProjectileField {
           s.spinPh += s.spinRad * dt;
           s.mesh.rotateY(s.spinPh); // applied after the fresh orientation set — total phase
         }
+        this.advanceTracer(s);
       }
     }
   }
@@ -160,7 +198,7 @@ export class ProjectileField {
   }
 
   dispose(): void {
-    for (const a of this.airborne) this.scene.remove(a.mesh);
+    for (const a of this.airborne) { this.scene.remove(a.mesh); this.killTracer(a); }
     for (const s of this.stuck) this.scene.remove(s.mesh);
     this.airborne.length = 0;
     this.stuck.length = 0;
