@@ -47,11 +47,15 @@ export class Wolf implements DeathPosable {
   private body = new THREE.Group();
   private head = new THREE.Group();
   private tail = new THREE.Group();
+  private mane = new THREE.Group(); // mane+shoulder ruff pivot; gets a tiny lag rotation
   private torso: THREE.Mesh;
   private legs: { root: THREE.Group; lower: THREE.Group; cfg: LegCfg }[] = [];
   private phase = 0;
   private creep = 0;
   private flinchY = 0; // additive head jerk on a live hit
+  // Mane secondary sway: a tiny lagged pitch so the ruff lags the body arch on the lope.
+  private maneLagX = 0; // lagged mane pitch offset
+  private maneVelX = 0; // spring velocity
 
   constructor() {
     const coat = makeCoat(8012, '#6e6a64', ['#8a857c', '#55514b', '#9c978d', '#3f3c37']);
@@ -67,8 +71,10 @@ export class Wolf implements DeathPosable {
     this.torso = this.add(torsoGeo, coat, this.body);
     // Neck ruff + shoulder mantle: WIDE across the shoulders, shallow front-back, so
     // it reads as a thick predator cape — not a pom-pom ball stuck on the neck.
-    addRuff(this.body, 0, 0.60, 0.34, 0.26, 0.20, 0.17, ['#4a463f', '#5e5a52', '#787268']);
-    addRuff(this.body, 0, 0.66, 0.10, 0.20, 0.15, 0.18, ['#48443d', '#5b574f']); // shoulder cape
+    // maneGroup lets us add a tiny secondary pitch lag without moving all body children.
+    this.body.add(this.mane);
+    addRuff(this.mane, 0, 0.60, 0.34, 0.26, 0.20, 0.17, ['#4a463f', '#5e5a52', '#787268']);
+    addRuff(this.mane, 0, 0.66, 0.10, 0.20, 0.15, 0.18, ['#48443d', '#5b574f']); // shoulder cape
     this.head.position.copy(HEAD_PIVOT);
     this.body.add(this.head);
     const headGeo = loft(HEAD, 18, 14, 2, 1, 0.01);
@@ -160,8 +166,16 @@ export class Wolf implements DeathPosable {
     // arched (gather) and extended (reach) — torso.scale.z stretches with it.
     const bound = run * 0.12 * Math.max(0, Math.sin(ph + 0.5));
     this.body.position.y = -0.17 * cr + move * 0.015 * Math.sin(ph * 2) * (1 - run) + bound;
-    this.body.rotation.x = 0.06 * cr + run * 0.22 * Math.sin(ph + 1.4); // arch ↔ extend
+    const bodyPitchTarget = 0.06 * cr + run * 0.22 * Math.sin(ph + 1.4); // arch ↔ extend
+    this.body.rotation.x = bodyPitchTarget;
     this.torso.scale.z = 1 + run * 0.05 * Math.sin(ph + 1.4); // spine stretch/compress
+    // Mane secondary sway: underdamped spring lags ~60 ms behind the body pitch.
+    // At the lope, fast arch/extend creates 1–2° overshoot ringing — reads as fur mass.
+    const maneErr = bodyPitchTarget - this.maneLagX;
+    this.maneVelX += (maneErr * 120 - this.maneVelX * 16) * dt;
+    this.maneLagX = clamp(this.maneLagX + this.maneVelX * dt, bodyPitchTarget - 0.05, bodyPitchTarget + 0.05);
+    // Mane counter-pitches relative to body: positive body pitch (arch) → mane lags behind = slight negative offset
+    this.mane.rotation.x = this.maneLagX - bodyPitchTarget; // pure lag delta, not absolute
     // Predatory low head when stalking; head bobs gently scanning at rest.
     this.head.rotation.x = 0.42 * cr - 0.1 * run + (1 - move) * 0.05 * Math.sin(time * 0.6);
     this.head.rotation.y = (1 - move) * 0.15 * Math.sin(time * 0.43 + 1) + this.flinchY;

@@ -58,7 +58,6 @@ export class Mammoth {
   // Idle weight-shift: slow lateral sway + occasional hind-foot unweight. Deterministic.
   private shiftPhase = 0; // driven by member index in herd.ts; set post-construction
   private hindUnweight = 0; // 0..1 blend for the unweighted hind foot lift
-  private hindUnwPhase = 0; // phase for the small puff trigger gate
 
   constructor(fur?: FurMaterialSet) {
     this.fur = fur ?? new FurMaterialSet(10);

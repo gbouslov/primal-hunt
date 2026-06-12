@@ -35,6 +35,7 @@ import { TribeMates } from './game/tribe';
 import { SagaCard } from './ui/saga';
 import { GameAudio } from './core/audio';
 import { RemoteAvatar } from './entities/remote-avatar';
+import { SwaySystem } from './entities/garment-sway';
 import { MammothHerd } from './entities/herd';
 import { Fauna, type FaunaThreat } from './entities/fauna';
 import { HerdHitTest } from './entities/herd-hittest';
@@ -186,6 +187,8 @@ async function bootGame(
     engine.camera, engine.scene, (x, z) => terrain.height(x, z), self.appearance,
   );
   thirdPerson.setColliders([terrain.mesh]);
+  const _swayPos = new THREE.Vector3();
+  let tpSway: SwaySystem | null = null;
   // Mouse-wheel zooms the chase cam in TP. Capture phase on window so it preempts
   // the weapon-cycle wheel handler (canvas, bubble) — only while TP is enabled.
   window.addEventListener('wheel', (e) => {
@@ -569,6 +572,15 @@ async function bootGame(
       // player.update(dt) already wrote the FP camera; TP overwrites it AFTER
       // (last-writer-wins) so controls.ts needs no change. FP arms are hidden.
       thirdPerson.update(dt, player.position, player.viewYaw, player.viewPitch, player.groundSpeed);
+      const body = thirdPerson.body;
+      if (body) {
+        if (!tpSway) {
+          tpSway = new SwaySystem();
+          tpSway.attach(body.group);
+        }
+        body.group.getWorldPosition(_swayPos);
+        tpSway.update(dt, _swayPos, body.group.rotation.y);
+      }
     } else {
       fpRig.update(dt, weapons.rigState, rigBob, weapons.currentWeapon, weapons.spinPhase);
     }
@@ -597,7 +609,10 @@ async function bootGame(
   // --- Interim presence mesh (until P3 host-authoritative combat):
   // every peer broadcasts its own PlayerWire at 10Hz over the lobby channel.
   const profiles = new Map<string, PlayerProfile>([[self.id, self]]);
-  const remotes = new Map<string, { buf: RemotePlayerBuffer; avatar: RemoteAvatar; lastT: number; since: number }>();
+  const remotes = new Map<string, {
+    buf: RemotePlayerBuffer; avatar: RemoteAvatar; lastT: number; since: number;
+    sway: SwaySystem | null;
+  }>();
   let sendAccum = 0;
   let helloAccum = 0;
 
@@ -662,7 +677,7 @@ async function bootGame(
         void avatar.ready.then(() => {
           if (avatar.realistic) SpeciesMorph.apply(avatar.realistic, rungOfSpecies(species));
         });
-        r = { buf: new RemotePlayerBuffer(), avatar, lastT: 0, since: 0 };
+        r = { buf: new RemotePlayerBuffer(), avatar, lastT: 0, since: 0, sway: null };
         remotes.set(from, r);
       }
       if (msg.t > r.lastT) {
@@ -699,6 +714,15 @@ async function bootGame(
         remoteThreats.set(id, { x: s.x, z: s.z, id, yaw: s.yaw, hp: s.hp });
       }
       r.avatar.update(dt, time); // clips/look need every frame, not just samples
+      const realistic = r.avatar.realistic;
+      if (realistic) {
+        if (!r.sway) {
+          r.sway = new SwaySystem();
+          r.sway.attach(realistic.group);
+        }
+        r.avatar.group.getWorldPosition(_swayPos);
+        r.sway.update(dt, _swayPos, r.avatar.group.rotation.y);
+      }
     }
   });
 }
