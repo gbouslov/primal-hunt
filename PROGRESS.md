@@ -1,7 +1,20 @@
 # PROGRESS — read me first every iteration
 
 **Current phase:** quality quadruple-down + evolution mode fan-out
-**Last update:** 2026-06-11 ~20:50
+**Last update:** 2026-06-11 ~21:30
+
+## e2e regression fix (2026-06-11, post pass-3 bbf489d) — ALL 7 GREEN
+- Evolution boot "hung": startEvolution() never set window.__ph (hunt path sets it in
+  main.ts:180, evo path returned early at :70 without it). Boot was fine — the test just
+  had no handle. Fix: evo-wiring.ts now mirrors the hunt __ph ({engine,terrain,player,evo,
+  bots:{state:()=>bots.profiles()}}). The evolution e2e also only clicked the mode CARD,
+  never "BEGIN EVOLUTION" — fixed to click both.
+- CREATE PARTY "no-op": NOT a lobby bug. localStorage (ph-look-v1) is shared across pages
+  in one browser; the evolution test persisted mode:evolution, and CREATE/JOIN PARTY
+  correctly gate evolution ("ONLINE SOON"). Fixed in the harness: resetLobbyMode() forces
+  mode:hunt before the MP test, making it order-independent.
+- bun tests/e2e.ts: 7 PASS / 0 FAIL. multiplayer was a TRUE pass (nostr relays connected,
+  2-tab playerCount=2/2, herd divergence 0.1m, fps 73/75). build clean (327ms).
 
 ## Scope round 3 (user, 2026-06-11 night) — QUALITY QUADRUPLE-DOWN + EVOLUTION MODE
 - Graphics "unacceptable": env-terrain agent (browser-iterating: ground micro-relief,

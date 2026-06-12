@@ -279,6 +279,13 @@ export function startEvolution(c: EvoBootCtx): void {
   applySelfRung(1);
   hud.toast('11 RIVALS · LAST SPECIES STANDING', 4000);
 
+  // Debug/e2e handle — mirrors the hunt path's window.__ph so boot is observable.
+  // bots.state() returns the full roster (constant length) for headless assertions.
+  (window as unknown as Record<string, unknown>).__ph = {
+    engine, terrain, player, evo, mode: 'evolution',
+    bots: { state: () => bots.profiles() },
+  };
+
   const myState = (): PlayerState => ({
     id: self.id, x: player.position.x, y: player.position.y, z: player.position.z,
     yaw: player.viewYaw, pitch: player.viewPitch,

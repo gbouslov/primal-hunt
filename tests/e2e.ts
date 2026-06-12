@@ -156,7 +156,13 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
     await page.close();
     return;
   }
-  await clickButton(page, evo);
+  await clickButton(page, evo); // select the EVOLUTION mode card
+  // Selecting the card re-renders the primary button as "BEGIN EVOLUTION".
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('button')].some((b) => /BEGIN EVOLUTION/i.test(b.textContent ?? '')),
+    { timeout: 5_000 },
+  ).catch(() => {});
+  await clickButton(page, 'BEGIN EVOLUTION');
   const booted = await waitForWorld(page, 15_000).then(() => true).catch(() => false);
   if (!booted) {
     record('evolution', 'FAIL', `clicked "${evo}" — __ph never appeared`);
@@ -190,10 +196,26 @@ async function testMultiplayer(browser: Browser): Promise<void> {
   record('multiplayer', 'FAIL', `${lastDetail} (after 3 attempts; nostr relays need internet)`);
 }
 
+/** Force the persisted lobby mode to 'hunt' (CREATE/JOIN PARTY gate on it). */
+async function resetLobbyMode(page: Page): Promise<void> {
+  await page.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('ph-look-v1');
+    const look = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    look.mode = 'hunt';
+    localStorage.setItem('ph-look-v1', JSON.stringify(look));
+  });
+}
+
 async function tryMultiplayer(browser: Browser): Promise<{ ok: boolean; detail: string }> {
   const a = await browser.newPage();
   const b = await browser.newPage();
   try {
+    // localStorage is shared across pages in one browser; the evolution test persists
+    // mode:evolution into ph-look-v1, which gates CREATE/JOIN PARTY. Reset to hunt so
+    // this test is independent of run order.
+    await resetLobbyMode(a);
+    await resetLobbyMode(b);
     await a.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     await a.waitForSelector('.ph-lobby', { timeout: 10_000 });
     await clickButton(a, 'CREATE PARTY');
