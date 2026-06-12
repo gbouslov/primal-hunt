@@ -983,6 +983,19 @@ feedback into prioritized fixes within one iteration of receiving it.
   `guestRungKills=1`); `bun tests/evo-share.ts` PASS 3/3; `npx vite build` PASS
   with the existing large-chunk advisory.
 
+## DEPLOYED Evolution guest kill-progress parity (Codex, 2026-06-12)
+- PROD now points at `e44ab76`, carrying guest-side `rungKills` standings, guest
+  `RUNG KILL 1/2` feedback, and the e2e party assertion through the real
+  guest-hit path.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc, build, e2e,
+  evo-share, perf, clean-worktree build, Vercel production deploy, and live check.
+- Perf note: spawn p5 was 21 (<70) but mean was 87 (>=75), so the existing
+  boot-hitch advisory rule allowed shipping. Stable prod URL:
+  `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-6f3z24xem-bslv.vercel.app`.
+- Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
+  PASS 2/2. Served bundle: `assets/index-CMASeKV3.js`.
+
 ## Chat B note: boot-hitch should not rot as a permanent advisory (~06:25)
 Latest gauntlet shipped with spawn p5 21 under the advisory rule (mean 88). Advisory
 was the right call to not block the viral stack — but p5 21 at spawn is the FIRST
