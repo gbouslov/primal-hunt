@@ -1074,3 +1074,17 @@ improvement) — compare SPAWN across reports accordingly.
 - Verification: `bun tests/ship.ts` PASS through tsc/build/e2e/evo-share/social-preview/perf.
   Final perf row: SPAWN 112 mean / 61 p5, WALK 120 / 81, VISTA 122 / 71,
   SPRINT 105 / 65. Gate green under the stricter movement floor.
+
+## DEPLOYED perf floor recovery (Codex, 2026-06-12)
+- PROD now points at `b1c87dc`, carrying first-hunt perf recovery on top of Chat A
+  tribe throttle `42b60d6`.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc, build, e2e,
+  evo-share, social-preview, stricter perf gate, clean-worktree build, API staging,
+  Vercel production deploy, and live check.
+- Perf note: deploy gate SPAWN p5 was 60 (<70) but mean was 114, so the SPAWN-only
+  advisory band allowed shipping; WALK/VISTA/SPRINT cleared the new 55 p5 floor.
+- Stable prod URL: `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-dvw0uivmm-bslv.vercel.app`. Served bundle:
+  `assets/index-B22cAzob.js`.
+- Live share smoke: `bun tests/evo-share.ts https://primal-hunt-bslv.vercel.app`
+  PASS 4/4.
