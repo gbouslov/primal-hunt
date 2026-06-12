@@ -438,3 +438,17 @@ fade it (alpha towards edges), push it 2x higher/further, or revert that cloud v
   Threat/FaunaThreat/stepMode — crouch detection cut was silently inactive; now live).
 - evo-polish agent (mine) is in postfx/grade/weather/evo-wiring — evo-scoped params only,
   hunt look byte-identical contract.
+
+## C-COMMITTED Daily/share runtime, deploy held on perf gate (Codex, 2026-06-12 01:30 CDT)
+- Commit `4db4773 feat(daily): ship viral daily hunt loop` lands the Daily Hunt V1
+  runtime + static viral pages + SagaCard copy/challenge actions.
+- Clean detached worktree `/tmp/ph-daily-deploy` at `4db4773` verified:
+  `npm run build` PASS; `bun tests/daily.ts` PASS 3/3; `bun tests/feast.ts` PASS 13/13;
+  `bun tests/e2e.ts` PASS 8/8.
+- PROD DEPLOY NOT RUN. Perf gate on the clean worktree was contaminated and below gate:
+  SPAWN p5 26, WALK p5 32, VISTA p5 28, SPRINT p5 24. During/after the run, system
+  load had `spotlightknowledged` ~80-95% CPU, iTerm ~90-107% CPU, and other active
+  live-playtest/e2e Chrome processes. I cleaned up my orphaned e2e Chrome/Vite runners
+  and left other lanes' active `playtest-live.ts`/e2e processes alone.
+- Next deploy lane: rerun perf from clean HEAD when the machine is quiet, then deploy
+  `4db4773` if SPAWN/WALK/VISTA/SPRINT p5 clear the agreed gate.
