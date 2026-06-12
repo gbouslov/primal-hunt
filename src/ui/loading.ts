@@ -6,7 +6,8 @@
  *   showLoading().then(() => { bootGame(net, self); hideLoading(); });
  *
  * showLoading() resolves after a double requestAnimationFrame — i.e. once the
- * browser has actually composited the overlay frame.
+ * browser has actually composited the overlay frame. hideLoading() keeps the
+ * overlay visible briefly enough for that painted frame to register with humans.
  *
  * Look: firelit cave wall. Charcoal field, ember glow pooling from below,
  * hand-drawn ochre pictographs (herd + hunter) that draw themselves on, a
@@ -84,6 +85,9 @@ const CSS = `
 
 let overlay: HTMLDivElement | null = null;
 let tipTimer: ReturnType<typeof setInterval> | null = null;
+let hideTimer: ReturnType<typeof setTimeout> | null = null;
+let shownAt = 0;
+const MIN_VISIBLE_MS = 1400;
 
 function ensure(): HTMLDivElement {
   if (overlay) return overlay;
@@ -123,6 +127,7 @@ function stopTips(): void {
 /** Show the overlay; resolves once it has painted (safe to start blocking work). */
 export function showLoading(label?: string): Promise<void> {
   const el = ensure();
+  if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
   if (label) el.querySelector('.ph-track')!.textContent = label;
   el.querySelectorAll<SVGPathElement>('.ph-draw').forEach((p) => { // replay draw-on
     p.style.animation = 'none';
@@ -130,6 +135,7 @@ export function showLoading(label?: string): Promise<void> {
     p.style.animation = '';
   });
   startTips(el);
+  shownAt = performance.now();
   el.classList.remove('ph-hidden');
   return new Promise((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
@@ -138,6 +144,12 @@ export function showLoading(label?: string): Promise<void> {
 
 /** Fade the overlay out (kept in the DOM for reuse on round restarts). */
 export function hideLoading(): void {
-  overlay?.classList.add('ph-hidden');
-  stopTips();
+  if (!overlay) return;
+  if (hideTimer) clearTimeout(hideTimer);
+  const wait = Math.max(0, MIN_VISIBLE_MS - (performance.now() - shownAt));
+  hideTimer = setTimeout(() => {
+    overlay?.classList.add('ph-hidden');
+    stopTips();
+    hideTimer = null;
+  }, wait);
 }
