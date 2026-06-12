@@ -7,19 +7,24 @@
 // Judgment steps (screenshot verdicts) stay human/orchestrator — this script is the
 // deterministic half of the loop's "EVERY ITERATION" checklist.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 const REPO = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const WORKTREE = '/tmp/ph-deploy-a';
 const PROD_ALIAS = 'https://primal-hunt-bslv.vercel.app';
 const PERF_BENCH = 'verification/loop2/perf-bench.ts';
 const SPAWN_P5_FLOOR = 70;
+const LOCK = '/tmp/ph-bench.lock';
+const LOCK_STALE_MS = 10 * 60_000;
 
 let step = 0;
 const run = (name: string, cmd: string, args: string[], cwd = REPO): string => {
   step += 1;
   process.stdout.write(`[${step}] ${name} … `);
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 600_000 });
+  const r = spawnSync(cmd, args, {
+    cwd, encoding: 'utf8', timeout: 600_000,
+    env: { ...process.env, PH_BENCH_LOCK_HELD: '1' },
+  });
   const out = (r.stdout ?? '') + (r.stderr ?? '');
   if (r.status !== 0) {
     console.log('FAIL');
@@ -29,6 +34,34 @@ const run = (name: string, cmd: string, args: string[], cwd = REPO): string => {
   console.log('ok');
   return out;
 };
+
+const lockAgeMs = (): number => {
+  try { return Date.now() - statSync(LOCK).mtimeMs; }
+  catch { return 0; }
+};
+
+const takeBenchLock = (): void => {
+  for (;;) {
+    try {
+      mkdirSync(LOCK);
+      writeFileSync(`${LOCK}/owner`, `ship pid=${process.pid} ${new Date().toISOString()}\n`);
+      console.log(`BENCH LOCK: acquired ${LOCK}`);
+      return;
+    } catch {
+      const age = lockAgeMs();
+      if (age > LOCK_STALE_MS) {
+        console.log(`BENCH LOCK: removing stale lock (${Math.round(age / 1000)}s old)`);
+        rmSync(LOCK, { recursive: true, force: true });
+        continue;
+      }
+      console.log(`BENCH LOCK: busy (${Math.round(age / 1000)}s old), waiting 5s`);
+      spawnSync('sleep', ['5']);
+    }
+  }
+};
+
+takeBenchLock();
+process.on('exit', () => rmSync(LOCK, { recursive: true, force: true }));
 
 // 1. tsc
 run('tsc --noEmit', 'npx', ['tsc', '--noEmit']);
@@ -51,30 +84,16 @@ if (fails > 0 || !/TOTAL: 8 pass, 0 fail/.test(e2e)) {
 const runSoft = (name: string, cmd: string, args: string[]): string => {
   step += 1;
   process.stdout.write(`[${step}] ${name} … `);
-  const r = spawnSync(cmd, args, { cwd: REPO, encoding: 'utf8', timeout: 600_000 });
+  const r = spawnSync(cmd, args, {
+    cwd: REPO, encoding: 'utf8', timeout: 600_000,
+    env: { ...process.env, PH_BENCH_LOCK_HELD: '1' },
+  });
   const out = (r.stdout ?? '') + (r.stderr ?? '');
   console.log(r.status === 0 ? 'ok' : 'CRASHED (soft — gate skipped, rerun when machine is quiet)');
   return out;
 };
-// BENCH LOCK (COORDINATION.md protocol): exclusive perf measurement across sessions.
-// mkdir-atomic /tmp/ph-bench.lock; wait up to 3min on a fresh lock; >10min = stale.
-const LOCK = '/tmp/ph-bench.lock';
-const takeBenchLock = (): boolean => {
-  for (let i = 0; i < 36; i++) {
-    const r = spawnSync('mkdir', [LOCK], { encoding: 'utf8' });
-    if (r.status === 0) return true;
-    const age = Date.now() - (spawnSync('stat', ['-f', '%m', LOCK], { encoding: 'utf8' })
-      .stdout.trim() ? Number(spawnSync('stat', ['-f', '%m', LOCK], { encoding: 'utf8' }).stdout.trim()) * 1000 : 0);
-    if (age > 600_000) { spawnSync('rm', ['-rf', LOCK]); continue; } // stale
-    spawnSync('sleep', ['5']);
-  }
-  return false;
-};
 if (existsSync(`${REPO}/${PERF_BENCH}`)) {
-  const locked = takeBenchLock();
-  if (!locked) console.log('    (bench lock busy >3min — measuring anyway, flag in bus)');
   const perf = runSoft('perf bench (current)', 'bun', [PERF_BENCH, 'current']);
-  if (locked) spawnSync('rm', ['-rf', LOCK]);
   // perf-bench prints a pretty JSON blob to stdout (note() goes to stderr). The old
   // regex `/SPAWN[^\n]*p5/` never matched it — SPAWN and p5 sit on separate JSON lines,
   // so the gate silently no-op'd. Parse the JSON; fall back to a multi-line-safe regex.

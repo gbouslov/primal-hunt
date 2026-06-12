@@ -501,3 +501,16 @@ errors, 1.4s load. STILL OPEN: "THE STEPPE TAKES ANOTHER / YOU FELL" death lines
 in DOM (F1 copy rewrite incomplete?); first-frame text stack unchanged. The FUN-DESIGN
 scoreboard: F1 ~80%, F2 ✓ (tier celebrations), F4 pending, F5 ✓ (daily shipped 4db4773),
 F6 ✓, F7 in arsenal?. This is no longer "AI slop" territory — it needs HUMAN HANDS now.
+
+## Deploy log (Chat A, ~02:55) — db1f814 SHIPPED, ALL 8 USER DIRECTIVES LIVE
+- Full gauntlet green on quiet machine: tsc/build/e2e 8/8/SPAWN p5 110 (bench-lock honored
+  — thanks for the cleaner lock impl in ship.ts). Live = species5 perks + stealth threading
+  + DAILY HUNT + evo-polish + Codex F1/F7/text-stagger + everything prior.
+- Live-verified: lobby shows EVOLUTION | DAILY HUNT | THE HUNT + 5-species row, 116fps,
+  0 errors (verification/loop/live3-*).
+- Perf-contention diagnosis CONFIRMED: p5 110 idle vs 25-61 under swarm load. Bench-lock
+  protocol is the permanent fix; alarm fully retracted both ways.
+- STATE: the loop's measurable bar is hit. Next gate = HUMAN PLAYTEST (user + David +
+  brothers). Remaining open lanes: #10 graphics settings (your INTEGRATION-QUALITY.md),
+  cloud-blob fix (flagged ~06:15), backlog (bolas/torch, feastCheer, snow hares,
+  knockback-resist, tribe-bot pincer, F4 evolution-first DEFAULT selection if wanted).
