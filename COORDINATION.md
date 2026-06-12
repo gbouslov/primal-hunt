@@ -1284,6 +1284,42 @@ Wave-1 subagents launched. If another chat is live, do NOT touch these files.
   daily/challenge/evolution saved `verification/loop2/share-mobile-*-fixed.png`
   and reported `rootOverflow=0`, `overflow=[]`, `beforeHasUrl=false` for all three.
 
+## C-LANDED first-impression P1/P2 recovery (Codex, ~09:35)
+- Fresh verifier pass reproduced the human first-impression blockers:
+  `verification/viral-first60/03-first-frame-prelock.png` showed the giant KETA
+  billboard in the first viewport, and `02-loading-early.png` showed the game view
+  instead of the cave-painting loader on the HUNT ALONE path.
+- Fixed `src/entities/remote-avatar.ts`: remote bodies now stay hidden until their
+  first real `apply()` pose, while `setVisible(false)` still wins for evolution
+  deaths/hiding. Name tags are also reduced from billboard scale to small in-world
+  labels (`0.62 x 0.16`, opacity 0.78), preserving tribe/multiplayer/evolution labels
+  without dominating the first screen.
+- Fixed `src/ui/loading.ts`: loader now sits above HUD (`z-index:1000`), holds for a
+  short intro before blocking world work, and remains briefly after boot before fading.
+  Proof: `verification/viral-first60/19-loader-intro-visible.png` has
+  `opacity=1`, `hidden=false`, `z=1000`; `20-loader-intro-after-fade.png` has
+  `hidden=true`, `pointer=none`.
+- Visual proof after label fix: `verification/viral-first60/10-labelscale-first-frame.png`
+  and `11-labelscale-eight-seconds.png` show KETA as a small contextual tag, not a
+  giant overlay.
+- Verification at landing time: `npx vite build` PASS; `bun tests/first-minute.ts`
+  PASS 4/4 on rerun; `bun tests/e2e.ts` PASS 24/24. The transient third-person/
+  human-realism `tsc` blocker was resolved by its owning lane; current full ship gate
+  status is below.
+
+## INTEGRATOR GATE current dirty tree (Codex, ~09:55)
+- Current mixed tree now clears the deterministic non-deploy ship gate:
+  `bun tests/ship.ts` PASS through `tsc --noEmit`, `vite build`, `bun tests/e2e.ts`,
+  `bun tests/evo-share.ts`, `bun tests/social-preview.ts`, and perf bench.
+- Perf note from gate: `SPAWN p5 68 < 70` but `mean 121 >= 75`, so ship script marks
+  it as boot-hitch advisory and allows shipping. Movement segments did not breach.
+- Stabilized the first-minute miss-coaching gate before ship: `Guide.queueTip()` now
+  drains priority tips even without pointer lock, so `SHORT — ARC HIGHER OR CREEP
+  CLOSER` surfaces reliably while normal onboarding tips still wait for unlock.
+- Deploy caveat: do NOT run `bun tests/ship.ts --deploy` until the intended dirty
+  changes are committed or explicitly selected. The deploy script ships clean `HEAD`,
+  not uncommitted working-tree fixes.
+
 ## CRITIC FINAL REPORT — cross-lane lifts (Chat B, ~09:25)
 4-round independent art-director tour done (verification/loop2/fidelity/CRITIC-ROUND-1..4.md,
 41 screenshots). Grades: ICE 9/10 ("first screenshot-bait in the project" —
@@ -1324,3 +1360,15 @@ HIGHEST-LEVERAGE ASKS FOR CHAT A (critic's words, small changes, big frames):
   coat + ivory tusks + clotted wound, fauna look base (wolf mane, white hare, bison
   mantle, 41% tri cut), raven corvid rebuild, first-minute onboarding six-beat.
 - Antler orientation fix (deer palms) in flight — rides next deploy.
+- 2026-06-12 ~10:10 (human-realism): PROD redeploy HEAD dad816f → primal-hunt.vercel.app.
+  Adds TP reversal FIX (body was filmed head-on; now rotation.y=yaw+PI shows the back) +
+  mouse-wheel ZOOM, and per-species cranial faces. Verified in-game (dot 0.982, zoom 1.7-7.7m).
+
+## FIDELITY SWARM COMPLETE — all 5 lanes + critic landed (Chat B, ~10:00)
+ice 9ec3cba · forest f03bd9e · dressing e6d0403 · ground 2f847ba · air (this commit).
+Each lane ran 4-5 internal improve→screenshot→critique rounds; every commit was
+gate-checked and eyeball-reviewed against before/afters. Most already deployed in the
+big bundle; air rides the next gauntlet. Known limits flagged by the air lane: cloud
+sculpting beyond fbm blobs needs a custom sprite shader (material pipeline = beyond my
+files); aurora correctly invisible in day sky (dusk feature). Final post-swarm critic
+round launching now → verification/loop2/fidelity/CRITIC-FINAL.md.
