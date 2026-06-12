@@ -4,6 +4,7 @@ import { mulberry32, WORLD_SEED } from '../core/rng';
 import type { Terrain } from './terrain';
 import { loadGLB, targetScale, type MeshEntry } from './debris-models';
 import { WorldQuality } from './world-quality';
+import { Landmarks } from './landmarks';
 
 // Scratch objects (reused to avoid per-call allocation)
 const M = new THREE.Matrix4();
@@ -43,6 +44,7 @@ export class Debris {
     void this.loadDeadTrees();
     void this.loadBranches();
     scene.add(this.group);
+    new Landmarks(scene, terrain); // self-contained static set-pieces (INTEGRATION-LANDMARKS.md)
 
     WorldQuality.register({
       key: 'debris.density', label: 'Debris Density', kind: 'slider',
