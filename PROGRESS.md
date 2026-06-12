@@ -15,6 +15,14 @@
   max 10 experiments); (b) bundle 3.3MB gzip vs 1.5MB rubric — ez-tree data-URI textures
   suspected, P7 task; (c) favicon 404.
 
+## Scope additions (user, 2026-06-11 evening)
+- Weapon variety: atlatl+darts, sling+stones, thrown rocks (+ existing spear) — weapons agent
+- Movement physics: crouch, coyote-time jump, stamina, slope rules, fall damage — movement agent
+- Hunting competition: Megaloceros deer herd + wolf pack that hunts the same prey — fauna agent
+- Host-authoritative animal sync + guest hit reporting — net-sync agent
+- DONE since last update: herd+spear integrated & committed (2ec6c44); herd-ai agent
+  found+fixed an FSM provocation bug, 9/9 headless tests.
+
 ## Agents in flight
 - visual-tuner (owns: grass*, trees, vegetation, terrain tunables, terrain-material, sky,
   exposure) → verification/p1/tuned-*.png + notes in INTEGRATION-postfx.md
@@ -37,6 +45,10 @@
 - 2026-06-11 — full stack untuned — verification/p1/full-stack-spawn.png, 120fps,
   defects listed above
 - 2026-06-11 — lobby UI — verification/p5/lobby.png (species cards, party buttons render)
+- 2026-06-11 — animal net-sync built — src/net/sync.ts (HostSync/GuestSync/WireBuffer),
+  `hit` channel + HitMsg in room/protocol, herd.applyWire ("guest-mode net apply"),
+  exact main.ts wiring in INTEGRATION-SYNC.md. tsc clean. main.ts wiring NOT yet
+  applied (integrator-owned) — guests' animals stay frozen until §1–5 of that doc land.
 
 ## Human flags
 (none)

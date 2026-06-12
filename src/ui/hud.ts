@@ -1,0 +1,249 @@
+// In-game HUD — stone & bone, matches lobby.css palette. Self-injects its own
+// <style> (no css file). Pointer-events none except the round-end overlay.
+
+import type { HuntSession, RoundResult, SessionSnapshot } from '../game/session';
+
+const PTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const CELL = 34; // px per 45° of compass tape
+const COMPASS_W = 170;
+
+const CSS = `
+.ph-hud{position:fixed;inset:0;z-index:900;pointer-events:none;font-family:'Avenir Next Condensed','Arial Narrow','Helvetica Neue',sans-serif;letter-spacing:.04em;color:#ddd3c0;user-select:none}
+.ph-hud-label{font-size:10px;letter-spacing:.32em;color:#8d9aa6;margin-bottom:3px}
+.ph-hud-vitals{position:absolute;left:22px;bottom:20px;width:230px}
+.ph-hud-bar{position:relative;height:13px;background:rgba(10,12,15,.75);border:1px solid rgba(221,211,192,.22);box-shadow:inset 0 2px 6px rgba(0,0,0,.6);margin-bottom:8px}
+.ph-hud-fill{position:absolute;top:1px;bottom:1px;left:1px;width:100%;transition:width 160ms ease-out}
+.ph-hud-hp .ph-hud-fill{background:linear-gradient(180deg,#a03a2a,#641f12)}
+.ph-hud-st .ph-hud-fill{background:linear-gradient(180deg,#e0a35c,#9c6526)}
+.ph-hud-gear{position:absolute;right:22px;bottom:20px;text-align:right}
+.ph-hud-pips{margin-bottom:10px}
+.ph-hud-pip{display:inline-block;width:4px;height:24px;margin-left:8px;background:#3a4149;transform:rotate(14deg);clip-path:polygon(50% 0,100% 16%,72% 16%,72% 100%,28% 100%,28% 16%,0 16%)}
+.ph-hud-pip.is-on{background:linear-gradient(180deg,#e0a35c 0 22%,#8a7a5c 22% 100%)}
+.ph-hud-meat{font-size:21px;font-weight:700;letter-spacing:.12em;color:#ece4d2;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+.ph-hud-top{position:absolute;top:16px;left:50%;transform:translateX(-50%);width:340px;text-align:center}
+.ph-hud-hunger{position:relative;height:16px;background:rgba(10,12,15,.75);border:1px solid rgba(221,211,192,.25);box-shadow:inset 0 2px 8px rgba(0,0,0,.65)}
+.ph-hud-hunger .ph-hud-fill{background:repeating-linear-gradient(90deg,#ece4d2 0 13px,#cfc4ab 13px 15px,#e6dcc7 15px 17px);box-shadow:inset 0 -5px 8px rgba(120,100,70,.45)}
+.ph-hud-hunger.is-low .ph-hud-fill{background:repeating-linear-gradient(90deg,#d9774f 0 13px,#a04a2c 13px 15px,#c96a44 15px 17px);animation:phPulse 1s infinite}
+@keyframes phPulse{50%{opacity:.55}}
+.ph-hud-timer{margin-top:5px;font-size:19px;font-weight:700;letter-spacing:.3em;color:#ece4d2;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+.ph-hud-compass{position:absolute;top:18px;right:22px;width:${COMPASS_W}px;height:24px;overflow:hidden;background:rgba(10,12,15,.6);border:1px solid rgba(221,211,192,.18)}
+.ph-hud-tape{position:absolute;top:0;left:0;height:100%;white-space:nowrap;will-change:transform}
+.ph-hud-pt{display:inline-block;width:${CELL}px;text-align:center;line-height:24px;font-size:11px;letter-spacing:.18em;color:#9aa3ab}
+.ph-hud-pt.is-card{color:#ece4d2;font-weight:700}
+.ph-hud-tick{position:absolute;left:50%;top:0;width:1px;height:100%;background:#e0a35c}
+.ph-hud-prompt{position:absolute;left:50%;top:58%;transform:translateX(-50%);min-width:220px;text-align:center;font-size:15px;letter-spacing:.3em;color:#ece4d2;text-shadow:0 2px 8px rgba(0,0,0,.85)}
+.ph-hud-promptbar{height:2px;margin:7px auto 0;width:0%;background:#e0a35c}
+.ph-hud-toasts{position:absolute;top:84px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
+.ph-hud-toast{padding:7px 18px;background:rgba(15,18,22,.85);border:1px solid rgba(224,163,92,.4);font-size:13px;letter-spacing:.28em;color:#ece4d2;opacity:0;transition:opacity .25s}
+.ph-hud-toast.is-in{opacity:1}
+.ph-hud-feed{position:absolute;top:54px;left:22px;display:flex;flex-direction:column;gap:4px;max-width:300px}
+.ph-hud-kill{font-size:12px;letter-spacing:.16em;color:#c9bfa9;background:rgba(10,12,15,.55);border-left:2px solid #b8742f;padding:4px 10px;transition:opacity .6s}
+.ph-hud-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 42%,rgba(140,22,10,.6));opacity:0;transition:opacity .55s}
+.ph-hud-vignette.is-hit{opacity:1;transition:opacity .05s}
+.ph-hud-overlay{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ph-hud-death{background:radial-gradient(ellipse at center,rgba(40,10,6,.5),rgba(5,4,4,.86))}
+.ph-hud-kicker{font-size:12px;letter-spacing:.42em;color:#8d9aa6;margin-bottom:10px}
+.ph-hud-title{margin:0;font-size:clamp(34px,6vw,52px);line-height:.95;font-weight:700;letter-spacing:.06em;color:#ece4d2;text-shadow:0 2px 0 #1a1410,0 6px 18px rgba(0,0,0,.8)}
+.ph-hud-title.is-lose{color:#d9774f}
+.ph-hud-sub{margin-top:14px;font-size:13px;letter-spacing:.3em;color:#9aa3ab}
+.ph-hud-end{background:rgba(5,7,9,.78);pointer-events:auto}
+.ph-hud-panel{width:min(560px,calc(100vw - 48px));padding:38px 40px 30px;background:linear-gradient(165deg,rgba(34,39,46,.95),rgba(20,23,28,.96));border:1px solid rgba(221,211,192,.18);outline:1px solid rgba(0,0,0,.6);outline-offset:4px;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+.ph-hud-rule{height:2px;margin:18px auto;width:72%;background:linear-gradient(90deg,transparent,#b8742f 18%,#e0a35c 50%,#b8742f 82%,transparent)}
+.ph-hud-score{display:flex;justify-content:space-between;max-width:340px;margin:6px auto;font-size:15px;letter-spacing:.18em}
+.ph-hud-score b{color:#e0a35c;font-weight:700}
+.ph-hud-btn{margin-top:24px;padding:13px 26px;background:linear-gradient(180deg,#b8742f,#8f5520);border:1px solid #e0a35c;color:#1a1208;font:inherit;font-size:15px;font-weight:600;letter-spacing:.22em;cursor:pointer}
+.ph-hud-btn:hover{background:linear-gradient(180deg,#d18a3e,#a06226)}
+`;
+
+const el = <K extends keyof HTMLElementTagNameMap>(
+  tag: K, cls?: string, text?: string,
+): HTMLElementTagNameMap[K] => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+};
+
+const bar = (cls: string, label: string): [HTMLDivElement, HTMLDivElement] => {
+  const wrap = el('div');
+  wrap.append(el('div', 'ph-hud-label', label));
+  const b = el('div', `ph-hud-bar ${cls}`);
+  const fill = el('div', 'ph-hud-fill');
+  b.append(fill);
+  wrap.append(b);
+  return [wrap, fill];
+};
+
+const fmtTime = (t: number): string =>
+  `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+export class HUD {
+  private readonly root = el('div', 'ph-hud');
+  private readonly hpFill: HTMLDivElement;
+  private readonly stFill: HTMLDivElement;
+  private readonly hungerWrap: HTMLDivElement;
+  private readonly hungerFill: HTMLDivElement;
+  private readonly timer: HTMLDivElement;
+  private readonly pips: HTMLSpanElement[] = [];
+  private readonly meat: HTMLDivElement;
+  private readonly tape: HTMLDivElement;
+  private readonly promptEl: HTMLDivElement;
+  private readonly promptText: HTMLDivElement;
+  private readonly promptBar: HTMLDivElement;
+  private readonly toasts: HTMLDivElement;
+  private readonly killFeed: HTMLDivElement;
+  private readonly vignette: HTMLDivElement;
+  private readonly death: HTMLDivElement;
+  private readonly deathSub: HTMLDivElement;
+
+  constructor() {
+    if (!document.getElementById('ph-hud-style')) {
+      const s = el('style');
+      s.id = 'ph-hud-style';
+      s.textContent = CSS;
+      document.head.append(s);
+    }
+    const vitals = el('div', 'ph-hud-vitals');
+    const [hpWrap, hpFill] = bar('ph-hud-hp', 'HEALTH');
+    const [stWrap, stFill] = bar('ph-hud-st', 'STAMINA');
+    this.hpFill = hpFill;
+    this.stFill = stFill;
+    vitals.append(hpWrap, stWrap);
+
+    const gear = el('div', 'ph-hud-gear');
+    const pipRow = el('div', 'ph-hud-pips');
+    for (let i = 0; i < 3; i++) {
+      const p = el('span', 'ph-hud-pip is-on');
+      this.pips.push(p);
+      pipRow.append(p);
+    }
+    this.meat = el('div', 'ph-hud-meat', 'MEAT × 0');
+    gear.append(el('div', 'ph-hud-label', 'SPEARS'), pipRow, this.meat);
+
+    const top = el('div', 'ph-hud-top');
+    top.append(el('div', 'ph-hud-label', 'TRIBE HUNGER'));
+    this.hungerWrap = el('div', 'ph-hud-hunger');
+    this.hungerFill = el('div', 'ph-hud-fill');
+    this.hungerWrap.append(this.hungerFill);
+    this.timer = el('div', 'ph-hud-timer', '12:00');
+    top.append(this.hungerWrap, this.timer);
+
+    const compass = el('div', 'ph-hud-compass');
+    this.tape = el('div', 'ph-hud-tape');
+    for (let i = 0; i < 24; i++) {
+      const label = PTS[i % 8];
+      this.tape.append(el('span', `ph-hud-pt${label.length === 1 ? ' is-card' : ''}`, label));
+    }
+    compass.append(this.tape, el('div', 'ph-hud-tick'));
+
+    this.promptEl = el('div', 'ph-hud-prompt');
+    this.promptText = el('div');
+    this.promptBar = el('div', 'ph-hud-promptbar');
+    this.promptEl.append(this.promptText, this.promptBar);
+    this.promptEl.style.display = 'none';
+
+    this.toasts = el('div', 'ph-hud-toasts');
+    this.killFeed = el('div', 'ph-hud-feed');
+    this.vignette = el('div', 'ph-hud-vignette');
+
+    this.death = el('div', 'ph-hud-overlay ph-hud-death');
+    this.death.style.display = 'none';
+    const dp = el('div');
+    dp.append(el('div', 'ph-hud-kicker', 'THE STEPPE TAKES ANOTHER'));
+    dp.append(el('h1', 'ph-hud-title is-lose', 'YOU FELL'));
+    this.deathSub = el('div', 'ph-hud-sub', 'RESPAWNING AT CAMP…');
+    dp.append(this.deathSub);
+    this.death.append(dp);
+
+    this.root.append(vitals, gear, top, compass, this.promptEl, this.toasts,
+      this.killFeed, this.vignette, this.death);
+    document.body.append(this.root);
+  }
+
+  /** Mirrors session state every tick; shows/hides the death overlay. */
+  bind(session: HuntSession): void {
+    session.on('update', (s) => this.apply(s));
+    session.on('death', () => { this.death.style.display = ''; this.flashDamage(); });
+    session.on('respawn', () => { this.death.style.display = 'none'; });
+  }
+
+  private apply(s: SessionSnapshot): void {
+    this.hpFill.style.width = `${s.hp}%`;
+    this.stFill.style.width = `${s.stamina}%`;
+    this.hungerFill.style.width = `${s.hunger}%`;
+    this.hungerWrap.classList.toggle('is-low', s.hunger < 25);
+    this.timer.textContent = fmtTime(s.timeLeft);
+    this.meat.textContent = `MEAT × ${s.meat}`;
+    this.pips.forEach((p, i) => p.classList.toggle('is-on', i < s.spears));
+    this.promptBar.style.width = `${Math.round(s.butcherProgress * 100)}%`;
+    if (s.dead) this.deathSub.textContent = `RESPAWNING AT CAMP — ${Math.ceil(s.respawnIn)}`;
+  }
+
+  /** yaw in radians, three.js convention (0 faces −Z = north, +yaw turns left). */
+  setCompass(yaw: number): void {
+    const deg = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
+    const x = COMPASS_W / 2 - (8 + deg / 45) * CELL - CELL / 2;
+    this.tape.style.transform = `translateX(${x.toFixed(1)}px)`;
+  }
+
+  prompt(text: string | null): void {
+    this.promptEl.style.display = text ? '' : 'none';
+    if (text) this.promptText.textContent = text;
+  }
+
+  toast(text: string, ms = 2600): void {
+    const t = el('div', 'ph-hud-toast', text);
+    this.toasts.append(t);
+    requestAnimationFrame(() => t.classList.add('is-in'));
+    window.setTimeout(() => {
+      t.classList.remove('is-in');
+      window.setTimeout(() => t.remove(), 300);
+    }, ms);
+  }
+
+  /** Kill feed, top-left. Newest on top, max 5, fades after 6s. */
+  addKill(text: string): void {
+    const k = el('div', 'ph-hud-kill', text);
+    this.killFeed.prepend(k);
+    while (this.killFeed.children.length > 5) this.killFeed.lastChild?.remove();
+    window.setTimeout(() => { k.style.opacity = '0'; window.setTimeout(() => k.remove(), 700); }, 6000);
+  }
+
+  flashDamage(): void {
+    this.vignette.classList.add('is-hit');
+    window.setTimeout(() => this.vignette.classList.remove('is-hit'), 90);
+  }
+
+  showRoundEnd(r: RoundResult, onRestart: () => void): void {
+    const o = el('div', 'ph-hud-overlay ph-hud-end');
+    const p = el('div', 'ph-hud-panel');
+    p.append(el('div', 'ph-hud-kicker', 'THE HUNT ENDS'));
+    const title = r.mode === 'coop'
+      ? (r.win ? 'THE TRIBE SURVIVES' : 'THE TRIBE STARVES')
+      : r.winner === 'tie' ? 'NEITHER TRIBE PREVAILS'
+      : `${r.winner === 'sapiens' ? 'HOMO SAPIENS' : 'NEANDERTHALS'} PREVAIL`;
+    p.append(el('h1', `ph-hud-title${r.win ? '' : ' is-lose'}`, title));
+    p.append(el('div', 'ph-hud-rule'));
+    if (r.mode === 'versus') {
+      for (const [name, n] of [['HOMO SAPIENS', r.scores.sapiens], ['NEANDERTHAL', r.scores.neanderthal]] as const) {
+        const row = el('div', 'ph-hud-score');
+        row.append(el('span', undefined, name), el('b', undefined, `MEAT × ${n}`));
+        p.append(row);
+      }
+    } else {
+      const row = el('div', 'ph-hud-score');
+      row.append(el('span', undefined, 'MEAT GATHERED'),
+        el('b', undefined, `× ${r.scores.sapiens + r.scores.neanderthal}`));
+      const row2 = el('div', 'ph-hud-score');
+      row2.append(el('span', undefined, 'TIME SURVIVED'), el('b', undefined, fmtTime(r.survivedS)));
+      p.append(row, row2);
+    }
+    const btn = el('button', 'ph-hud-btn', 'RETURN TO CAMP');
+    btn.onclick = onRestart;
+    p.append(btn);
+    o.append(p);
+    this.root.append(o);
+  }
+
+  dispose(): void { this.root.remove(); }
+}

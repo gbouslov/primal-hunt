@@ -48,7 +48,19 @@ export type AnimalWire = [number, number, number, number, number, number, number
 export type GameEvent =
   | { type: 'hit'; animalId: number; byPlayer: string; damage: number }
   | { type: 'kill'; animalId: number; byPlayer: string }
-  | { type: 'meat'; byPlayer: string; amount: number };
+  | { type: 'meat'; byPlayer: string; amount: number }
+  | { type: 'trample'; memberIndex: number; x: number; z: number }
+  | { type: 'alert'; memberIndex: number; x: number; z: number };
+
+/** Guest → host spear-hit claim (cold path, readable on purpose).
+ *  dirX/dirZ = attack travel direction (attacker → animal), drives flee vector. */
+export type HitMsg = {
+  animalId: number;
+  zone: 'head' | 'body';
+  kind: AnimalKind;
+  dirX: number;
+  dirZ: number;
+};
 
 /** Host → clients, 15Hz. `t` is the host's sim clock in seconds. */
 export type Snapshot = {

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primal Hunt — Audio Audition</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { background: #0a0e12; color: #e8e2d4; font-family: ui-monospace, monospace; }
+    body { padding: 24px; }
+    h1 { font-size: 16px; margin-bottom: 4px; }
+    p { font-size: 12px; opacity: 0.7; margin-bottom: 16px; }
+    h2 { font-size: 12px; margin: 18px 0 8px; opacity: 0.8; text-transform: uppercase; }
+    .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: #1c2733; color: #e8e2d4; border: 1px solid #34465a; border-radius: 6px;
+      padding: 10px 14px; font: inherit; font-size: 13px; cursor: pointer;
+    }
+    button:hover { background: #2a3a4d; }
+    button.on { background: #3d5a3d; border-color: #5d8a5d; }
+  </style>
+</head>
+<body>
+  <h1>Primal Hunt — synthesized audio audition</h1>
+  <p>First click initializes the AudioContext. Positional buttons place the source relative to a listener at origin facing -Z.</p>
+  <div id="app"></div>
+  <script type="module" src="/src/dev/audio-demo.ts"></script>
+</body>
+</html>

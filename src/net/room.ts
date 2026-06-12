@@ -7,7 +7,8 @@ import { joinRoom, selfId } from 'trystero';
 import type { MessageAction, Room } from 'trystero';
 import {
   decodeInput, encodeInput,
-  type InputCmd, type InputWire, type LobbyMsg, type PingMsg, type PlayerState, type Snapshot,
+  type HitMsg, type InputCmd, type InputWire, type LobbyMsg, type PingMsg,
+  type PlayerState, type Snapshot,
 } from './protocol';
 
 const APP_ID = 'primal-hunt-v1';
@@ -30,6 +31,7 @@ export class NetRoom {
   private readonly snapAct: MessageAction<Snapshot>;
   private readonly lobbyAct: MessageAction<LobbyMsg>;
   private readonly pingAct: MessageAction<PingMsg>;
+  private readonly hitAct: MessageAction<HitMsg>;
 
   constructor(code: string) {
     this.code = code.toUpperCase();
@@ -38,6 +40,7 @@ export class NetRoom {
     this.snapAct = this.room.makeAction<Snapshot>('snap');
     this.lobbyAct = this.room.makeAction<LobbyMsg>('lobby');
     this.pingAct = this.room.makeAction<PingMsg>('ping');
+    this.hitAct = this.room.makeAction<HitMsg>('hit');
 
     this.room.onPeerJoin = (peerId) => {
       this.peerSet.add(peerId);
@@ -80,6 +83,15 @@ export class NetRoom {
 
   onLobby(cb: (msg: LobbyMsg, from: string) => void): void {
     this.lobbyAct.onMessage = (data, { peerId }) => cb(data, peerId);
+  }
+
+  /** Guest → host spear-hit claim. No-op while host (apply damage directly). */
+  sendHit(hit: HitMsg): void {
+    if (!this.isHost) void this.hitAct.send(hit, { target: this.hostId });
+  }
+
+  onHit(cb: (hit: HitMsg, from: string) => void): void {
+    this.hitAct.onMessage = (data, { peerId }) => cb(data, peerId);
   }
 
   sendPing(ping: PingMsg): void { void this.pingAct.send(ping); }

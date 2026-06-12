@@ -2,30 +2,90 @@ import * as THREE from 'three';
 import { Input } from '../core/input';
 import { Terrain, WORLD_SIZE } from '../world/terrain';
 
-const EYE = 1.7;
-const WALK = 5.2;
+// ---- movement tunables ------------------------------------------------------
+const EYE_STAND = 1.7;
+const EYE_CROUCH = 1.05;
+const CROUCH_LERP = 8; // eye-height ease rate (1/s)
+const FULL_CROUCH_EYE = EYE_CROUCH + 0.1; // below this = "fully crouched", no jump
+const WALK = 5.2; // m/s
 const SPRINT = 8.6;
+const CROUCH_SPEED = 2.2;
 const ACCEL = 38;
-const FRICTION = 11;
+const AIR_CONTROL = 0.3; // accel fraction while airborne (no air friction)
+const FRICTION = 11; // grounded only
 const GRAVITY = 24;
 const JUMP = 7.6;
+const COYOTE_TIME = 0.12; // s of jump grace after leaving the ground
+const JUMP_BUFFER = 0.15; // s a jump press is remembered before landing
+const GROUND_SNAP = 0.6; // m we stay glued to ground walking downhill
+const DIP_FALL_SPEED = 6; // landing dip triggers above this fall speed (m/s)
+const DIP_AMOUNT = 0.06; // m
+const DIP_TIME = 0.18; // s
+const HARD_LANDING = 12; // m/s -> onHardLanding fires
+const SEVERE_LANDING = 19; // m/s -> severe flag
+const STAMINA_MAX = 100;
+const SPRINT_DRAIN = 12; // stamina/s
+const JUMP_COST = 8;
+const REGEN_REST = 16; // stamina/s when idle, after REST_DELAY
+const REGEN_WALK = 8; // stamina/s while walking
+const REST_DELAY = 1; // s
+const SPRINT_MIN = 10; // stamina required to *start* sprinting
+const EXHAUST_RECOVER = 20; // stamina needed to leave exhausted (forced-walk) state
+const LOW_STAMINA = 25; // 'low' state + breathing-sway threshold
+const UPHILL_PENALTY = 0.55; // speed *= 1 - penalty*grade
+const DOWNHILL_BOOST = 0.18; // speed *= 1 + boost*grade
+const UNWALKABLE = 0.85; // terrain.slope() above this -> forced slide
+const SLIDE_SPEED = 6; // m/s downhill while sliding
+const SLIDE_INPUT_DAMP = 0.15; // input accel multiplier while sliding
+const SLIDE_STEER = 6; // 1/s pull toward downhill slide velocity
+const STEP_AHEAD = 0.35; // m ground lookahead in move dir (kills grid stair-step)
+const STEP_SMOOTH = 14; // 1/s ground-height ease rate
+const BOB_WALK = 0.05;
+const BOB_SPRINT = 0.075;
+const BREATH_SWAY = 0.018; // m camera sway at zero stamina
 const BOUND = WORLD_SIZE / 2 - 12;
 
-/** First-person movement clamped to the terrain heightfield. */
+export type StaminaState = 'ok' | 'low' | 'exhausted';
+
+/** Quake-lineage FP controller: crouch, coyote jump, stamina, slopes, fall impacts. */
 export class PlayerControls {
   position = new THREE.Vector3(0, 0, 8);
+  /** True while crouch is intended (KeyC toggle or ControlLeft hold); eye may still be easing. */
+  isCrouched = false;
+  /** 0..100 — read for the HUD bar. */
+  stamina = STAMINA_MAX;
+  /** Fires on ok/low/exhausted transitions — wire HUD + breathing audio here. */
+  onStaminaState?: (state: StaminaState) => void;
+  /** Fires on landings above 12 m/s; severe above 19 m/s. Damage table is main.ts's business. */
+  onHardLanding?: (impactSpeed: number, severe: boolean) => void;
+
   private velocity = new THREE.Vector3();
   private yaw = Math.PI;
   private pitch = 0;
   private grounded = true;
+  private sprinting = false;
+  private sliding = false;
+  private exhausted = false;
+  private staminaState: StaminaState = 'ok';
+  private eyeHeight = EYE_STAND;
+  private crouchToggled = false;
+  private prevKeyC = false;
+  private prevSpace = false;
+  private coyoteT = 0;
+  private jumpBufferT = 0;
+  private restT = REST_DELAY;
+  private dipT = -1; // <0 = no dip active
   private bobPhase = 0;
+  private breathPhase = 0;
+  private smoothGround: number;
 
   constructor(
     private camera: THREE.PerspectiveCamera,
     private input: Input,
     private terrain: Terrain,
   ) {
-    this.position.y = terrain.height(this.position.x, this.position.z) + EYE;
+    this.smoothGround = terrain.height(this.position.x, this.position.z);
+    this.position.y = this.smoothGround + EYE_STAND;
   }
 
   get viewYaw(): number {
@@ -41,56 +101,199 @@ export class PlayerControls {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
+  /** 0 or +6 — add to base FOV in main.ts (camera fov is owned there, lerp it). */
+  get targetFovBias(): number {
+    return this.sprinting && this.groundSpeed > 4 ? 6 : 0;
+  }
+
   update(dt: number): void {
     const [mdx, mdy] = this.input.consumeMouse();
     this.yaw -= mdx * 0.0022;
     this.pitch = THREE.MathUtils.clamp(this.pitch - mdy * 0.0022, -1.45, 1.45);
 
+    this.updateCrouch(dt);
+
     // wish direction in yaw space
     const f = (this.input.down('KeyW') ? 1 : 0) - (this.input.down('KeyS') ? 1 : 0);
     const s = (this.input.down('KeyD') ? 1 : 0) - (this.input.down('KeyA') ? 1 : 0);
+    const hasInput = !!(f || s);
     const sinY = Math.sin(this.yaw), cosY = Math.cos(this.yaw);
-    const wishX = (-sinY * f + cosY * s);
-    const wishZ = (-cosY * f - sinY * s);
-    const wishLen = Math.hypot(wishX, wishZ) || 1;
-    const max = this.input.down('ShiftLeft') || this.input.down('ShiftRight') ? SPRINT : WALK;
+    const wishLen = Math.hypot(f, s) || 1;
+    const wishX = (-sinY * f + cosY * s) / wishLen;
+    const wishZ = (-cosY * f - sinY * s) / wishLen;
 
-    this.velocity.x += (wishX / wishLen) * ACCEL * dt * (f || s ? 1 : 0);
-    this.velocity.z += (wishZ / wishLen) * ACCEL * dt * (f || s ? 1 : 0);
-    const speed = Math.hypot(this.velocity.x, this.velocity.z);
-    if (speed > max) {
-      this.velocity.x *= max / speed;
-      this.velocity.z *= max / speed;
-    }
-    if (!f && !s && this.grounded) {
-      const drop = Math.max(1 - FRICTION * dt, 0);
-      this.velocity.x *= drop;
-      this.velocity.z *= drop;
-    }
+    this.updateSprint(hasInput);
+    this.accelerate(wishX, wishZ, hasInput, dt);
+    this.updateJump(dt);
 
-    if (this.grounded && this.input.down('Space')) {
-      this.velocity.y = JUMP;
-      this.grounded = false;
-    }
     this.velocity.y -= GRAVITY * dt;
-
     this.position.addScaledVector(this.velocity, dt);
     this.position.x = THREE.MathUtils.clamp(this.position.x, -BOUND, BOUND);
     this.position.z = THREE.MathUtils.clamp(this.position.z, -BOUND, BOUND);
 
-    const ground = this.terrain.height(this.position.x, this.position.z) + EYE;
-    if (this.position.y <= ground) {
-      this.position.y = ground;
-      this.velocity.y = 0;
+    this.collideGround(dt);
+    this.updateStamina(hasInput, dt);
+    this.applyCamera(dt);
+  }
+
+  private updateCrouch(dt: number): void {
+    const key = this.input.down('KeyC');
+    if (key && !this.prevKeyC) this.crouchToggled = !this.crouchToggled;
+    this.prevKeyC = key;
+    this.isCrouched = this.crouchToggled || this.input.down('ControlLeft');
+    const target = this.isCrouched ? EYE_CROUCH : EYE_STAND; // stand-up always allowed
+    this.eyeHeight += (target - this.eyeHeight) * Math.min(1, CROUCH_LERP * dt);
+  }
+
+  private updateSprint(hasInput: boolean): void {
+    const held = this.input.down('ShiftLeft') || this.input.down('ShiftRight');
+    const want = held && hasInput && !this.isCrouched && !this.exhausted;
+    const floor = this.sprinting ? 0 : SPRINT_MIN; // needs >10 to start, drains to 0 once going
+    this.sprinting = want && this.stamina > floor;
+  }
+
+  private accelerate(wishX: number, wishZ: number, hasInput: boolean, dt: number): void {
+    let cap = this.isCrouched ? CROUCH_SPEED : this.sprinting ? SPRINT : WALK;
+    if (this.grounded && hasInput) {
+      const g = this.gradeAlong(wishX, wishZ);
+      cap *= g > 0 ? 1 - UPHILL_PENALTY * Math.min(g, 1) : 1 + DOWNHILL_BOOST * Math.min(-g, 1);
+    }
+    const ctrl = this.grounded ? (this.sliding ? SLIDE_INPUT_DAMP : 1) : AIR_CONTROL;
+    if (hasInput) {
+      this.velocity.x += wishX * ACCEL * ctrl * dt;
+      this.velocity.z += wishZ * ACCEL * ctrl * dt;
+    }
+    const sp = this.groundSpeed;
+    const limit = this.sliding ? Math.max(cap, SLIDE_SPEED + 1) : cap;
+    if (sp > limit) { // hard cap airborne too — no bunny-hop speed gain
+      this.velocity.x *= limit / sp;
+      this.velocity.z *= limit / sp;
+    }
+    if (!hasInput && this.grounded && !this.sliding) {
+      const drop = Math.max(1 - FRICTION * dt, 0); // no friction airborne
+      this.velocity.x *= drop;
+      this.velocity.z *= drop;
+    }
+    if (this.sliding) this.steerSlide(dt);
+  }
+
+  /** Signed grade (rise/run) of the terrain along a unit horizontal direction. */
+  private gradeAlong(dx: number, dz: number): number {
+    const e = 0.6;
+    const h0 = this.terrain.height(this.position.x, this.position.z);
+    const h1 = this.terrain.height(this.position.x + dx * e, this.position.z + dz * e);
+    return (h1 - h0) / e;
+  }
+
+  /** Unwalkable slope: pull velocity toward straight downhill at SLIDE_SPEED. */
+  private steerSlide(dt: number): void {
+    const e = 1.5, x = this.position.x, z = this.position.z;
+    const gx = (this.terrain.height(x + e, z) - this.terrain.height(x - e, z)) / (2 * e);
+    const gz = (this.terrain.height(x, z + e) - this.terrain.height(x, z - e)) / (2 * e);
+    const len = Math.hypot(gx, gz) || 1;
+    const k = Math.min(1, SLIDE_STEER * dt);
+    this.velocity.x += ((-gx / len) * SLIDE_SPEED - this.velocity.x) * k;
+    this.velocity.z += ((-gz / len) * SLIDE_SPEED - this.velocity.z) * k;
+  }
+
+  private updateJump(dt: number): void {
+    const space = this.input.down('Space');
+    if (space && !this.prevSpace) this.jumpBufferT = JUMP_BUFFER;
+    this.prevSpace = space;
+    this.jumpBufferT -= dt;
+    this.coyoteT = this.grounded ? COYOTE_TIME : this.coyoteT - dt;
+    const fullyCrouched = this.eyeHeight <= FULL_CROUCH_EYE;
+    if (this.jumpBufferT > 0 && this.coyoteT > 0 && !fullyCrouched && !this.sliding) {
+      this.velocity.y = JUMP;
+      this.grounded = false;
+      this.coyoteT = 0;
+      this.jumpBufferT = 0;
+      this.stamina = Math.max(0, this.stamina - JUMP_COST);
+      this.restT = 0;
+    }
+  }
+
+  private collideGround(dt: number): void {
+    const x = this.position.x, z = this.position.z;
+    const groundY = this.terrain.height(x, z);
+    const feet = this.position.y - this.eyeHeight;
+    const falling = this.velocity.y <= 0;
+
+    if (falling && feet <= groundY) {
+      if (!this.grounded) this.land(-this.velocity.y, groundY);
       this.grounded = true;
+      this.velocity.y = 0;
+    } else if (this.grounded && falling && feet <= groundY + GROUND_SNAP) {
+      this.velocity.y = 0; // stay glued walking downhill — no airborne flicker
+    } else if (feet > groundY) {
+      this.grounded = false;
     }
 
-    // subtle head-bob while moving on the ground
-    const moving = this.grounded && speed > 0.5;
-    this.bobPhase = moving ? this.bobPhase + dt * (speed > WALK + 0.5 ? 11 : 8) : 0;
-    const bob = moving ? Math.sin(this.bobPhase) * 0.05 : 0;
+    this.sliding = this.grounded && this.terrain.slope(x, z) > UNWALKABLE;
+    if (this.grounded) this.followGround(groundY, dt);
+  }
 
-    this.camera.position.copy(this.position).y += bob;
+  /** Micro-step smoothing: ease toward ground sampled ahead to kill grid stair-step. */
+  private followGround(groundY: number, dt: number): void {
+    let target = groundY;
+    const sp = this.groundSpeed;
+    if (sp > 0.5) {
+      const ax = this.position.x + (this.velocity.x / sp) * STEP_AHEAD;
+      const az = this.position.z + (this.velocity.z / sp) * STEP_AHEAD;
+      target = (groundY + this.terrain.height(ax, az)) * 0.5;
+    }
+    this.smoothGround += (target - this.smoothGround) * Math.min(1, STEP_SMOOTH * dt);
+    this.smoothGround = THREE.MathUtils.clamp(this.smoothGround, groundY - 0.45, groundY + 0.45);
+    this.position.y = this.smoothGround + this.eyeHeight;
+  }
+
+  private land(impactSpeed: number, groundY: number): void {
+    this.smoothGround = groundY;
+    if (impactSpeed > DIP_FALL_SPEED) this.dipT = 0;
+    if (impactSpeed > HARD_LANDING) this.onHardLanding?.(impactSpeed, impactSpeed > SEVERE_LANDING);
+  }
+
+  private updateStamina(hasInput: boolean, dt: number): void {
+    const draining = this.sprinting && this.grounded && this.groundSpeed > 0.5;
+    if (draining) {
+      this.stamina -= SPRINT_DRAIN * dt;
+      this.restT = 0;
+    } else {
+      this.restT += dt;
+      if (hasInput && this.groundSpeed > 0.5) this.stamina += REGEN_WALK * dt;
+      else if (this.restT >= REST_DELAY) this.stamina += REGEN_REST * dt;
+    }
+    this.stamina = THREE.MathUtils.clamp(this.stamina, 0, STAMINA_MAX);
+    if (this.stamina <= 0) this.exhausted = true; // forced walk until recovered
+    else if (this.stamina >= EXHAUST_RECOVER) this.exhausted = false;
+    const state: StaminaState =
+      this.exhausted ? 'exhausted' : this.stamina < LOW_STAMINA ? 'low' : 'ok';
+    if (state !== this.staminaState) {
+      this.staminaState = state;
+      this.onStaminaState?.(state);
+    }
+  }
+
+  private applyCamera(dt: number): void {
+    const moving = this.grounded && this.groundSpeed > 0.5;
+    const standF = THREE.MathUtils.clamp(
+      (this.eyeHeight - EYE_CROUCH) / (EYE_STAND - EYE_CROUCH), 0, 1); // 0 = crouched, no bob
+    this.bobPhase = moving ? this.bobPhase + dt * (this.sprinting ? 11.5 : 8) : 0;
+    const amp = (this.sprinting ? BOB_SPRINT : BOB_WALK) * standF;
+    const bob = moving ? Math.sin(this.bobPhase) * amp : 0;
+
+    let dip = 0;
+    if (this.dipT >= 0) {
+      this.dipT += dt;
+      if (this.dipT >= DIP_TIME) this.dipT = -1;
+      else dip = -DIP_AMOUNT * Math.sin((Math.PI * this.dipT) / DIP_TIME);
+    }
+
+    this.breathPhase += dt * 2.6; // winded breathing sway below LOW_STAMINA
+    const winded = this.stamina < LOW_STAMINA ? 1 - this.stamina / LOW_STAMINA : 0;
+    const breath = Math.sin(this.breathPhase) * BREATH_SWAY * winded;
+
+    this.camera.position.copy(this.position).y += bob + dip + breath;
     this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
   }
 }
