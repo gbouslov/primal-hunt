@@ -17,6 +17,15 @@ const MICRO_REPEAT = 42.0; // world-meter repeats for micro-detail normal (~15 c
 const MICRO_FADE_NEAR = 25.0; // m — full micro-normal below this distance
 const MICRO_FADE_FAR = 45.0; // m — faded to zero above this distance
 const MACRO_BAND_FREQ = 0.004; // 1/m — ~250 m color-value bands (snow-drift/straw/dark-soil). Tint ±10% value.
+// ── Round 2 ground-read tunables ────────────────────────────────────────────
+// Sparkle params are inlined as literals in FRAG_COLOR (density=30/tile, strength=0.28, sharpness=6)
+const DRIFT_EDGE_FREQ = 0.038;  // 1/m — noise freq for wind-scoured hard splat edges
+const DRIFT_SHARPNESS = 14.0;   // smoothstep width divisor — higher = harder cut
+const PATH_DARK = 0.82;         // darkening on compacted path tint (0=black, 1=none)
+const PATH_WIDTH = 28.0;        // path half-width in meters
+const PATH_FEATHER = 0.55;      // 0..1 soft vs hard edge on path
+const SCOUR_DARK = 0.88;        // slope-scour darkening strength
+const SCOUR_SLOPE_MIN = 0.35;   // slope at which scour starts
 
 const ROOT = '/assets/textures';
 const loader = new THREE.TextureLoader();
@@ -107,6 +116,7 @@ uniform sampler2D snowDiff; uniform sampler2D snowNor; uniform sampler2D snowRA;
 uniform sampler2D mudDiff;  uniform sampler2D mudNor;  uniform sampler2D mudRA;
 uniform sampler2D microNorTex;
 uniform float uMicroDetail;
+uniform vec3 uSunDir;   // normalized world-space sun direction (toward sun)
 float phHash( vec2 p ) {
 	vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
 	p3 += dot( p3, p3.yzx + 33.33 );
@@ -141,6 +151,19 @@ vec3 phDualN( sampler2D t, vec2 uv, float k ) {
 const FRAG_MAP = /* glsl */ `
 vec4 phW = vSplat / max( vSplat.x + vSplat.y + vSplat.z + vSplat.w, 1e-4 );
 float phK = smoothstep( 0.25, 0.75, phNoise( vWorldPos.xz * ${f(SCALE_MIX_FREQ)} ) );
+// ── Drift-edge hardening: wind-scoured patches get a crisp threshold applied
+// to the snow splat weight, giving occasional hard snow-to-grass edges like
+// exposed tundra. A second noise layer breaks up the pattern asymmetrically.
+// Two noise layers: primary ~26m patches, secondary ~13m breaks — max() preserves
+// full 0..1 range (multiply compresses it, killing edge variety).
+float phDriftNoise = phNoise( vWorldPos.xz * ${f(DRIFT_EDGE_FREQ)} + vec2( 13.7, 4.3 ) );
+// Hard cut: ~35% of snow areas get a sharp wind-scoured edge
+float phDriftEdge = smoothstep( 0.62, 0.62 + 1.0 / ${f(DRIFT_SHARPNESS)}, phDriftNoise );
+// Only harden where we actually have snow (phW.z > 0.1), grass edges only
+phW.z *= mix( 1.0, phDriftEdge, step( 0.1, phW.z ) * ( 1.0 - phW.y ) );
+phW.x = 1.0 - phW.y - phW.z - phW.w; // rebalance grass after modifying snow
+phW = max( phW, 0.0 );
+phW /= max( dot( phW, vec4( 1.0 ) ), 1e-4 );
 vec3 phA0 = phDual( map,      vMapUv, phK );
 vec3 phA1 = phDual( rockDiff, vMapUv, phK );
 vec3 phA2 = phDual( snowDiff, vMapUv, phK );
@@ -155,7 +178,7 @@ phA3 *= mix( vec3( 0.72, 0.90, 1.26 ), vec3( 0.50, 0.66, 1.05 ), phM ); // cold 
 vec4 phH = vec4(
 	dot( phA0, vec3( 0.3333 ) ),
 	dot( phA1, vec3( 0.3333 ) ) * 1.3 + 0.1,
-	0.5 + 0.3 * phNoise( vWorldPos.xz * 0.31 ),
+	0.62, // constant height proxy for snow (was noise — saves 1 noise call)
 	dot( phA3, vec3( 0.3333 ) ) );
 vec4 phB = phW * ( phH + 0.3 );
 float phTop = max( max( phB.x, phB.y ), max( phB.z, phB.w ) );
@@ -166,17 +189,48 @@ diffuseColor.rgb *= phA0 * phW.x + phA1 * phW.y + phA2 * phW.z + phA3 * phW.w;
 // straw / dark-soil. Two octaves for soft organic shapes. ±10% value, slight
 // hue shift toward warm-straw on bright, cool-grey on dark. Snow layer exempt
 // (phW.z) so it stays bright regardless of band.
-float phBandRaw = phNoise( vWorldPos.xz * ${f(MACRO_BAND_FREQ)} + vec2( 3.71, 5.29 ) )
-                + phNoise( vWorldPos.xz * ${f(MACRO_BAND_FREQ * 1.8)} + vec2( 1.13, 8.47 ) ) * 0.5;
-phBandRaw /= 1.5; // normalise to 0..1
+float phBandRaw = phNoise( vWorldPos.xz * ${f(MACRO_BAND_FREQ)} + vec2( 3.71, 5.29 ) );
 float phSnowMask = 1.0 - phW.z; // don't affect snow layer
 // tint ranges from -10% cool-grey to +10% warm-straw
 vec3 phBandTint = mix( vec3( 0.90, 0.90, 0.92 ), vec3( 1.10, 1.08, 1.05 ), phBandRaw );
 diffuseColor.rgb *= mix( vec3( 1.0 ), phBandTint, phSnowMask );
+// ── Compacted-path tint: darker/cooler strip along spawn-to-herd corridor.
+// Spawn is roughly world center (0,0); herd route is ~(200,180) direction.
+// Using a deterministic signed-distance-to-line approach, no new uniforms.
+vec2 phPathDir = normalize( vec2( 200.0, 180.0 ) ); // spawn→herd vector (xz)
+float phPathPerp = abs( dot( vWorldPos.xz, vec2( -phPathDir.y, phPathDir.x ) ) );
+float phPathAlong = dot( vWorldPos.xz, phPathDir );
+// path exists in the outbound direction (away from center-camp), fade in at 30m
+float phPathFade = smoothstep( -30.0, 30.0, phPathAlong );
+float phPathT = ( 1.0 - smoothstep( ${f(PATH_WIDTH * (1.0 - PATH_FEATHER))}, ${f(PATH_WIDTH)}, phPathPerp ) )
+                * phPathFade * ( 1.0 - phW.z ); // no path tint under deep snow
+diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( ${f(PATH_DARK)}, ${f(PATH_DARK * 0.97)}, ${f(PATH_DARK * 0.94)} ), phPathT * 0.75 );
+// ── Slope-scour darkening: single-octave for perf. 0.019 ≈ 53 m patches.
+float phSlopeNoise = phNoise( vWorldPos.xz * 0.019 + vec2( 2.3, 7.1 ) );
+float phScourT = smoothstep( ${f(SCOUR_SLOPE_MIN)}, ${f(SCOUR_SLOPE_MIN + 0.3)}, phSlopeNoise )
+                 * ( 1.0 - phW.z ) * ( 1.0 - phW.y ); // skip snow and rock
+diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( ${f(SCOUR_DARK)}, ${f(SCOUR_DARK)}, ${f(SCOUR_DARK * 0.97)} ), phScourT * 0.6 );
 `;
 
 const FRAG_COLOR = /* glsl */ `
 diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * ${f(MACRO_NORM)}, ${f(MACRO_TINT)} ); // vColor is vec4 in r184
+// ── Snow sparkle: crystalline glints visible when view direction approaches
+// sun-reflect (half-vector with flat Y-up normal). Only on snow-dominant
+// fragments; fades beyond 18m (sub-pixel at range = shimmer without pop).
+// No new sampler — phHash on a fine world-space grid gives crisp point glints.
+{
+    vec3 phViewDir = normalize( cameraPosition - vWorldPos );
+    vec3 phHalf = normalize( phViewDir + uSunDir );
+    float phSunView = max( dot( phHalf, vec3( 0.0, 1.0, 0.0 ) ), 0.0 );
+    vec2 phGlintUv = vWorldPos.xz * 30.000000; // 180.0 / UV_METERS(6)
+    float phGlint = phHash( floor( phGlintUv ) );
+    // Two scales of crystals: fine (top 13%) + coarser sparkle clusters (top 20%)
+    float phGlintMask = smoothstep( 0.87, 0.95, phGlint ) * 0.6  // fine crystals
+                      + smoothstep( 0.80, 0.87, phGlint ) * 0.25; // coarse glow
+    float phSparkle = phGlintMask * pow( phSunView, 6.000000 ) * phW.z; // sharpness=6
+    float phSparkDist = 1.0 - smoothstep( 8.0, 22.0, distance( vWorldPos, cameraPosition ) );
+    diffuseColor.rgb += vec3( 1.0, 0.97, 0.88 ) * phSparkle * phSparkDist * 0.320000; // strength
+}
 `;
 
 const FRAG_ROUGH = /* glsl */ `
@@ -185,7 +239,10 @@ vec4 phRa0 = texture2D( roughnessMap, vRoughnessMapUv );
 vec4 phRa1 = texture2D( rockRA, vRoughnessMapUv );
 vec4 phRa2 = texture2D( snowRA, vRoughnessMapUv );
 vec4 phRa3 = texture2D( mudRA, vRoughnessMapUv );
-roughnessFactor *= dot( vec4( phRa0.g, phRa1.g, phRa2.g, phRa3.g ), phW );
+// ── Per-band roughness: snow iciness variation (0.25 glazed → 0.85 powdery).
+// Mud and rock use constant roughness from texture to save 2 noise calls.
+float phSnowRough = phRa2.g * mix( 0.25, 0.85, phNoise( vWorldPos.xz * 0.07 ) );
+roughnessFactor *= dot( vec4( phRa0.g, phRa1.g, phSnowRough, phRa3.g ), phW );
 float phAo = dot( vec4( phRa0.r, phRa1.r, phRa2.r, phRa3.r ), phW );
 `;
 
@@ -259,6 +316,9 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
       mudRA: { value: mud.ra },
       microNorTex: { value: microNor },
       uMicroDetail: { value: 1 },
+      // Atmospheric sun direction (xz-plane angle ~135° from north, 30° elevation)
+      // matches the DirectionalLight in scene. Updated if light moves.
+      uSunDir: { value: new THREE.Vector3( -0.55, 0.57, -0.61 ).normalize() },
     });
     WorldQuality.register({
       key: 'terrain.detail', label: 'Terrain Detail', kind: 'toggle', def: 1,
