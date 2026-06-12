@@ -108,10 +108,32 @@ type EvoAwards = {
   rival: Standing | undefined;
 };
 
+type EvoBeat = {
+  key: string;
+  label: string;
+  line: string;
+};
+
 const awardsFor = (champ: Standing | undefined, standings: Standing[]): EvoAwards => ({
   top: [...standings].sort((a, b) => b.kills - a.kills || b.rung - a.rung || a.name.localeCompare(b.name))[0],
   rival: standings.find((s) => s.id !== champ?.id),
 });
+
+const beatFor = (champ: Standing | undefined, awards: EvoAwards): EvoBeat => {
+  if ((champ?.deaths ?? 0) === 0) {
+    return { key: 'clean', label: 'NO-DEATH ASCENT', line: 'No clubs. No respawn. Just the climb.' };
+  }
+  if ((champ?.kills ?? 0) >= 10) {
+    return { key: 'blood', label: 'BLOOD KING', line: 'Ten bodies fed the ladder.' };
+  }
+  if ((awards.rival?.rung ?? 0) >= RUNG_COUNT - 1) {
+    return { key: 'duel', label: 'FINAL-FORM DUEL', line: 'The last rung had witnesses.' };
+  }
+  if ((champ?.deaths ?? 0) >= 3) {
+    return { key: 'comeback', label: 'COMEBACK CLIMB', line: 'Clubbed back. Climbed anyway.' };
+  }
+  return { key: 'survivor', label: 'LAST ONE STANDING', line: 'The ladder chose a survivor.' };
+};
 
 export class EvoHUD {
   private readonly root = el('div', 'ph-evo');
@@ -260,10 +282,12 @@ export class EvoHUD {
     walk.append(walker);
     p.append(el('div', 'ph-evo-rule'), walk);
     const awards = awardsFor(winner, standings);
+    const beat = beatFor(winner, awards);
     const awardGrid = el('div', 'ph-evo-awards');
     const awardRows: Array<[string, string]> = [
       ['APEX PREDATOR', `${awards.top?.name ?? 'UNKNOWN'} · ${awards.top?.kills ?? 0} KILLS`],
       ['CLOSEST RIVAL', awards.rival ? `${awards.rival.name} · RUNG ${awards.rival.rung} · ${awards.rival.kills} KILLS` : 'NONE'],
+      ['MATCH BEAT', beat.label],
     ];
     for (const [label, value] of awardRows) {
       const a = el('div', 'ph-evo-award');
@@ -311,6 +335,7 @@ export class EvoHUD {
     const champ = winner ?? standings[0];
     const me = mine ?? champ;
     const awards = awardsFor(champ, standings);
+    const beat = beatFor(champ, awards);
     const date = new Date().toISOString().slice(0, 10);
     const params = new URLSearchParams({
       winner: champ?.name ?? 'Unknown',
@@ -326,6 +351,7 @@ export class EvoHUD {
       rival: awards.rival?.name ?? '',
       rivalRung: String(awards.rival?.rung ?? 0),
       rivalKills: String(awards.rival?.kills ?? 0),
+      beat: beat.key,
       date,
     });
     const challenge = new URL(`/share/evolution.html?${params}`, location.origin);
@@ -335,6 +361,7 @@ export class EvoHUD {
       me && me.id !== champ?.id ? `My climb: ${me.kills} kills / rung ${me.rung}` : '',
       awards.top ? `Apex predator: ${awards.top.name} (${awards.top.kills} kills)` : '',
       awards.rival ? `Closest rival: ${awards.rival.name} at rung ${awards.rival.rung}` : '',
+      `Match beat: ${beat.label} - ${beat.line}`,
       'Climb from ape to archer. Get clubbed, go back to ape.',
       challenge.href,
     ].filter(Boolean).join('\n');

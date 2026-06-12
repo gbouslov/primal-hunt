@@ -234,6 +234,8 @@ export class Lobby {
       if (s.mode === 'hunt' || s.mode === 'evolution' || s.mode === 'daily') this.gameMode = s.mode;
       if (typeof s.name === 'string') this.hunterName = s.name.slice(0, 14);
     } catch { /* fresh defaults */ }
+    const mode = new URLSearchParams(location.search).get('mode');
+    if (mode === 'hunt' || mode === 'evolution' || mode === 'daily') this.gameMode = mode;
   }
 
   private saveLook(): void {

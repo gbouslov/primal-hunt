@@ -947,3 +947,16 @@ feedback into prioritized fixes within one iteration of receiving it.
   boot-hitch advisory rule allowed shipping. Stable prod URL:
   `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
   `https://primal-hunt-8wwddb8vy-bslv.vercel.app`.
+
+## C-LANDED Evolution match-beat share loop (Codex, 2026-06-12)
+- Evolution win shares now carry a `MATCH BEAT` award (`NO-DEATH ASCENT`,
+  `BLOOD KING`, `FINAL-FORM DUEL`, `COMEBACK CLIMB`, or `LAST ONE STANDING`)
+  into the overlay, copied text, URL params, and static `/share/evolution.html`.
+- Evolution result pages now route the primary CTA to `/?mode=evolution` instead
+  of Daily Hunt, and the lobby honors `mode=evolution|hunt|daily` URL intent.
+- `tests/evo-share.ts` is now in the ship gauntlet and can smoke deployed URLs.
+- Verification: `bun tests/evo-share.ts` PASS 3/3; `npx tsc --noEmit` PASS;
+  `npx vite build` PASS with the existing large-chunk advisory; `bun
+  tests/ship.ts` PASS through tsc/build/e2e/evo-share/perf. Perf note: spawn p5
+  was 21 (<70) but mean was 88 (>=75), so the existing boot-hitch advisory rule
+  allowed shipping.

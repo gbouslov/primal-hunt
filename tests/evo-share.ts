@@ -7,7 +7,8 @@ import puppeteer, { type Browser } from 'puppeteer-core';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 5417;
 const ROOT = new URL('..', import.meta.url).pathname;
-const URL_ROOT = `http://127.0.0.1:${PORT}/`;
+const argRoot = process.argv.find((a) => /^https?:\/\//.test(a));
+const URL_ROOT = argRoot ? new URL(argRoot.endsWith('/') ? argRoot : `${argRoot}/`).href : `http://127.0.0.1:${PORT}/`;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 const results: { name: string; pass: boolean; detail: string }[] = [];
@@ -31,8 +32,8 @@ async function startDevServer(): Promise<Subprocess> {
 }
 
 async function main(): Promise<number> {
-  const server = await startDevServer();
-  console.log(`vite up on ${URL_ROOT}`);
+  const server = argRoot ? null : await startDevServer();
+  console.log(`${argRoot ? 'checking' : 'vite up on'} ${URL_ROOT}`);
   let browser: Browser | null = null;
   try {
     browser = await puppeteer.launch({
@@ -42,49 +43,53 @@ async function main(): Promise<number> {
       args: ['--autoplay-policy=no-user-gesture-required', '--window-size=390,760'],
     });
     const page = await browser.newPage();
-    await page.goto(URL_ROOT, { waitUntil: 'domcontentloaded' });
+    if (!argRoot) {
+      await page.goto(URL_ROOT, { waitUntil: 'domcontentloaded' });
 
-    const overlay = await page.evaluate(async (base) => {
-      const { EvoHUD } = await import(`${base}src/ui/evo-hud.ts`);
-      const hud = new EvoHUD();
-      hud.setLocalId('me');
-      const standings = [
-        { id: 'me', name: 'Gabe', isBot: false, rung: 5, kills: 9, deaths: 2, alive: true, rungKills: 2 },
-        { id: 'bot-0', name: 'Og', isBot: true, rung: 3, kills: 5, deaths: 4, alive: true, rungKills: 1 },
-        { id: 'bot-1', name: 'Asha', isBot: true, rung: 2, kills: 3, deaths: 5, alive: false, rungKills: 0 },
-      ];
-      hud.showWin('me', standings as any, () => {});
-      await new Promise((r) => requestAnimationFrame(r));
-      return {
-        title: document.querySelector('.ph-evo-end .ph-evo-title')?.textContent ?? '',
-        buttons: [...document.querySelectorAll('.ph-evo-end .ph-evo-btn')]
-          .map((b) => b.textContent?.trim() ?? ''),
-        href: document.querySelector<HTMLAnchorElement>('.ph-evo-end a[href*="/share/evolution.html"]')?.href ?? '',
-        awards: [...document.querySelectorAll('.ph-evo-award')]
-          .map((n) => n.textContent?.trim() ?? ''),
-        overflow: [...document.querySelectorAll('.ph-evo-end *')]
-          .filter((el) => el.scrollWidth > el.clientWidth + 1).length,
-      };
-    }, URL_ROOT);
-    check('evo win overlay exposes viral actions',
-      /GABE STANDS ALONE/.test(overlay.title)
-      && overlay.buttons.includes('COPY EVOLUTION')
-      && overlay.buttons.includes('CHALLENGE')
-      && overlay.buttons.includes('EVOLVE AGAIN')
-      && overlay.href.includes('/share/evolution.html')
-      && overlay.href.includes('winner=Gabe')
-      && overlay.href.includes('kills=9')
-      && overlay.href.includes('top=Gabe')
-      && overlay.href.includes('topKills=9')
-      && overlay.href.includes('rival=Og')
-      && overlay.href.includes('rivalRung=3')
-      && overlay.href.includes('rivalKills=5')
-      && overlay.awards.some((a) => /APEX PREDATORGABE · 9 KILLS/.test(a))
-      && overlay.awards.some((a) => /CLOSEST RIVALOG · RUNG 3 · 5 KILLS/.test(a))
-      && overlay.overflow === 0,
-      `${overlay.title} buttons=${overlay.buttons.join('|')} awards=${overlay.awards.join('|')} href=${overlay.href} overflow=${overlay.overflow}`);
+      const overlay = await page.evaluate(async (base) => {
+        const { EvoHUD } = await import(`${base}src/ui/evo-hud.ts`);
+        const hud = new EvoHUD();
+        hud.setLocalId('me');
+        const standings = [
+          { id: 'me', name: 'Gabe', isBot: false, rung: 5, kills: 9, deaths: 2, alive: true, rungKills: 2 },
+          { id: 'bot-0', name: 'Og', isBot: true, rung: 4, kills: 5, deaths: 4, alive: true, rungKills: 1 },
+          { id: 'bot-1', name: 'Asha', isBot: true, rung: 2, kills: 3, deaths: 5, alive: false, rungKills: 0 },
+        ];
+        hud.showWin('me', standings as any, () => {});
+        await new Promise((r) => requestAnimationFrame(r));
+        return {
+          title: document.querySelector('.ph-evo-end .ph-evo-title')?.textContent ?? '',
+          buttons: [...document.querySelectorAll('.ph-evo-end .ph-evo-btn')]
+            .map((b) => b.textContent?.trim() ?? ''),
+          href: document.querySelector<HTMLAnchorElement>('.ph-evo-end a[href*="/share/evolution.html"]')?.href ?? '',
+          awards: [...document.querySelectorAll('.ph-evo-award')]
+            .map((n) => n.textContent?.trim() ?? ''),
+          overflow: [...document.querySelectorAll('.ph-evo-end *')]
+            .filter((el) => el.scrollWidth > el.clientWidth + 1).length,
+        };
+      }, URL_ROOT);
+      check('evo win overlay exposes viral actions',
+        /GABE STANDS ALONE/.test(overlay.title)
+        && overlay.buttons.includes('COPY EVOLUTION')
+        && overlay.buttons.includes('CHALLENGE')
+        && overlay.buttons.includes('EVOLVE AGAIN')
+        && overlay.href.includes('/share/evolution.html')
+        && overlay.href.includes('winner=Gabe')
+        && overlay.href.includes('kills=9')
+        && overlay.href.includes('top=Gabe')
+        && overlay.href.includes('topKills=9')
+        && overlay.href.includes('rival=Og')
+        && overlay.href.includes('rivalRung=4')
+        && overlay.href.includes('rivalKills=5')
+        && overlay.href.includes('beat=duel')
+        && overlay.awards.some((a) => /APEX PREDATORGABE · 9 KILLS/.test(a))
+        && overlay.awards.some((a) => /CLOSEST RIVALOG · RUNG 4 · 5 KILLS/.test(a))
+        && overlay.awards.some((a) => /MATCH BEATFINAL-FORM DUEL/.test(a))
+        && overlay.overflow === 0,
+        `${overlay.title} buttons=${overlay.buttons.join('|')} awards=${overlay.awards.join('|')} href=${overlay.href} overflow=${overlay.overflow}`);
+    }
 
-    await page.goto(`${URL_ROOT}share/evolution.html?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=3&players=12&top=Gabe&topKills=9&rival=Og&rivalRung=3&rivalKills=5&date=2026-06-12`, {
+    await page.goto(`${URL_ROOT}share/evolution.html?winner=Gabe&kills=9&deaths=2&rung=5&me=Og&myKills=5&myRung=4&players=12&top=Gabe&topKills=9&rival=Og&rivalRung=4&rivalKills=5&beat=duel&date=2026-06-12`, {
       waitUntil: 'networkidle0',
     });
     const card = await page.evaluate(() => ({
@@ -94,25 +99,43 @@ async function main(): Promise<number> {
       mine: document.querySelector('#mine')?.textContent ?? '',
       topAward: document.querySelector('#top-award')?.textContent ?? '',
       rivalAward: document.querySelector('#rival-award')?.textContent ?? '',
-      line: document.querySelector('.line')?.textContent ?? '',
+      beatAward: document.querySelector('#beat-award')?.textContent ?? '',
+      line: document.querySelector('#beat-line')?.textContent ?? '',
+      play: {
+        text: document.querySelector<HTMLAnchorElement>('#play-link')?.textContent ?? '',
+        href: document.querySelector<HTMLAnchorElement>('#play-link')?.href ?? '',
+      },
       overflow: [...document.querySelectorAll('*')].filter((el) => el.scrollWidth > el.clientWidth + 1).length,
     }));
     check('static evolution share card renders mobile-safe',
       card.title === 'GABE STANDS ALONE'
       && card.kills === '9'
       && card.rung === '5'
-      && /OG: 5 KILLS \/ RUNG 3/.test(card.mine)
+      && /OG: 5 KILLS \/ RUNG 4/.test(card.mine)
       && card.topAward === 'GABE · 9 KILLS'
-      && card.rivalAward === 'OG · RUNG 3 · 5 KILLS'
-      && /Climb from ape to archer/i.test(card.line)
+      && card.rivalAward === 'OG · RUNG 4 · 5 KILLS'
+      && card.beatAward === 'FINAL-FORM DUEL'
+      && /last rung had witnesses/i.test(card.line)
+      && card.play.text === 'PLAY EVOLUTION'
+      && card.play.href.includes('/?mode=evolution')
+      && !card.play.href.includes('/daily/')
       && card.overflow === 0,
       `${JSON.stringify(card)}`);
+
+    await page.goto(`${URL_ROOT}?mode=evolution`, { waitUntil: 'domcontentloaded' });
+    const deepLink = await page.evaluate(() => ({
+      primary: document.querySelector('.ph-btn-primary')?.textContent ?? '',
+      picked: [...document.querySelectorAll('.ph-card.is-picked')].map((n) => n.textContent ?? '').join(' '),
+    }));
+    check('mode=evolution deep link lands on evolution lobby',
+      /BEGIN EVOLUTION/.test(deepLink.primary) && /EVOLUTION/.test(deepLink.picked),
+      JSON.stringify(deepLink));
 
     await page.close();
   } finally {
     await browser?.close().catch(() => {});
-    server.kill();
-    spawn(['bash', '-c', `lsof -ti:${PORT} | xargs kill -9 2>/dev/null || true`], { cwd: ROOT });
+    server?.kill();
+    if (!argRoot) spawn(['bash', '-c', `lsof -ti:${PORT} | xargs kill -9 2>/dev/null || true`], { cwd: ROOT });
   }
   const failed = results.filter((r) => !r.pass);
   console.log(`\n${results.length - failed.length}/${results.length} evolution share checks passed`);

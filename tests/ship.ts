@@ -3,7 +3,8 @@
 //   bun tests/ship.ts --deploy   → gates, then clean-worktree build + prod deploy + live check
 // Gates (first failure stops the run):
 //   1. tsc --noEmit clean        2. vite build clean
-//   3. bun tests/e2e.ts 15/15    4. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
+//   3. bun tests/e2e.ts 15/15    4. bun tests/evo-share.ts
+//   5. perf: spawn p5 >= 70 fps (Chat B bench, COORDINATION.md)
 // Judgment steps (screenshot verdicts) stay human/orchestrator — this script is the
 // deterministic half of the loop's "EVERY ITERATION" checklist.
 import { spawnSync } from 'node:child_process';
@@ -81,7 +82,10 @@ if (fails > 0 || !total || Number(total[2]) > 0 || Number(total[1]) < E2E_MIN) {
   process.exit(1);
 }
 
-// 4. perf gate (Chat B harness; skip with warning if absent). A bench CRASH is a
+// 4. evolution share loop
+run('evolution share loop', 'bun', ['tests/evo-share.ts']);
+
+// 5. perf gate (Chat B harness; skip with warning if absent). A bench CRASH is a
 // warning, not a gate failure — only a parsed-and-breached p5 blocks the ship.
 const runSoft = (name: string, cmd: string, args: string[]): string => {
   step += 1;
