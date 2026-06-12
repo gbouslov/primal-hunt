@@ -1,0 +1,15 @@
+spawn: player(0,8) herd centroid 172m away, 7 mammoths, fps=0
+pointer lock: true
+throw: pips 3→2, detected ~1508ms after release-poll-start
+after 6s sprint: nearest mammoth 97m, fps=111, stamina=18
+glide after W release: 0.34m over 241ms (groundSpeed was 5.2)
+attempting to provoke mammoth charge / death in hunt mode...
+after volley: {"herd":[{"x":129.48,"z":-99.83,"hp":100},{"x":142.01,"z":-97.35,"hp":100},{"x":155.85,"z":-102.82,"hp":100},{"x":106.61,"z":-104.55,"hp":100},{"x":119.52,"z":-101.23,"hp":100},{"x":150.13,"z":-97.91,
+after sitting in herd 8s: selfHp=undefined
+evolution lobby button: EVOLUTIONFFA · BOTS FILL TO 12Gun-game ladder: climb five species, two kills a rung. A bow ends it.
+evo booted: true
+evo: bots=11, fps=120, hasEvo=true, ladder=true
+evo pointer lock: true
+evo after ~3min: kills=0
+evo end hp/rung: {}
+console errors captured: 0

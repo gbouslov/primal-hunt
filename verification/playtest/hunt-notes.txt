@@ -1,0 +1,22 @@
+lock=true
+leg0: nearest mammoth 156m (hp 100)
+leg1: nearest mammoth 139m (hp 100)
+leg2: nearest mammoth 124m (hp 100)
+leg3: nearest mammoth 113m (hp 100)
+leg4: nearest mammoth 99m (hp 100)
+leg5: nearest mammoth 92m (hp 100)
+leg6: nearest mammoth 88m (hp 100)
+leg7: nearest mammoth 91m (hp 100)
+leg8: nearest mammoth 101m (hp 100)
+leg9: nearest mammoth 113m (hp 100)
+final approach: 130m hp100
+throw 0: aimed at 130m, hp 100→100 miss
+throw 1: aimed at 130m, hp 100→100 miss
+throw 2: aimed at 130m, hp 100→100 miss
+throw 3: aimed at 130m, hp 100→100 miss
+throw 4: aimed at 131m, hp 100→100 miss
+throw 5: aimed at 131m, hp 100→100 miss
+first connecting-throw hp-drop latency ~-1ms (rAF-measured)
+dead mammoths after sustained hunt: 0
+NO carcass to butcher — kill never landed
+hunt-pass console errors: 0

@@ -173,6 +173,11 @@ export class EvoHUD {
       'The ladder is slick with blood. Climb again.', true);
   }
 
+  showKillProgress(kills: number, needed = PIPS): void {
+    this.showBanner('RUNG KILL', `${Math.min(kills, needed)}/${needed}`,
+      kills + 1 >= needed ? 'One more body climbs the ladder.' : 'Blood remembers. Keep climbing.', false);
+  }
+
   private showBanner(kicker: string, title: string, flavor: string, down: boolean): void {
     this.bKicker.textContent = kicker;
     this.bTitle.textContent = title;

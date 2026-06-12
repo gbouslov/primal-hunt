@@ -1,9 +1,24 @@
-// Hunt session — round rules, vitals, hunger, scoring. Pure logic: no three.js,
-// no DOM. Drive with update(dt); consume via on('update'|'death'|'respawn'|'roundEnd').
+// Hunt session — round rules, vitals, FEAST, scoring, saga stats. Pure logic:
+// no three.js, no DOM. Drive with update(dt); consume via
+// on('update'|'death'|'respawn'|'roundEnd'|'feastTier'|'harvest'|'fed').
+//
+// THE FEAST FLIP (GAME-DESIGN.md §1, 2026-06-12): hunger no longer drains toward
+// death. The tribe bar is now the FEAST METER — it starts at 0 and only goes UP as
+// meat is fed to the fire (Q). The round goal is the BIGGEST feast before sundown
+// (the round timer). Nobody dies of a timer; failure is just a lean feast. Death/
+// respawn stays (mammoths are dangerous). Eating grants WELL-FED (60s/meat) — a buff
+// the orchestrator wires to +speed/+stamina-regen/+throw-power (see INTEGRATION).
+//
+// WIRE COMPATIBILITY: the field is still named `hunger` on the net wire + sync paths
+// (GameEvent 'hunger', setHunger/addHunger/getHunger, applyRemote) so guests on the
+// old build stay compatible — only the SEMANTICS flipped (fill-up, no drain). The
+// snapshot exposes both `feast` (canonical) and `hunger` (alias) during the HUD
+// relabel hand-off.
+//
 // Net roles (host-authoritative shared state, net-gaps 2026-06-11):
 //   'local' (solo/host) — full authority; butcherHold self-grants + emits 'harvest',
 //     feed emits 'fed' (HostSync.attachSession broadcasts both as GameEvents).
-//   'guest' — butcherHold/feed are requests; hunger/scores/butcher-counts mirror
+//   'guest' — butcherHold/feed are requests; feast/scores/butcher-counts mirror
 //     the host via applyRemote(). hp/stamina/spears/timer stay per-peer.
 
 import type { AnimalKind, GameEvent, Species } from '../net/protocol';
@@ -13,12 +28,13 @@ export type NetRole = 'local' | 'guest';
 export type TribeScores = { sapiens: number; neanderthal: number };
 
 export const CAMP = { x: 0, z: 8 };
-export const ROUND_SECONDS = 720; // 12 min
-// Retuned 2026-06-11 after playtest: 1.4/s starved the tribe in 71s ("ruins the fun").
-// 0.32/s: full bar lasts ~5.2 min; one butchered mammoth (18 meat × +18) feeds the
-// tribe through a 12-min round; ~3 timely feeds minimum keeps pressure without panic.
-export const HUNGER_DRAIN = 0.32; // per second
-export const FEED_HUNGER = 18; // hunger restored per meat eaten
+export const ROUND_SECONDS = 720; // 12 min — "sundown"
+// FEAST FLIP: feeding one meat adds this to the feast meter (0..100). ~6 timely feeds
+// reach a LEGENDARY FEAST; one butchered mammoth (3×6 meat) carries a tribe most of
+// the way. No drain — the meter only climbs.
+export const FEAST_PER_MEAT = 14;
+/** @deprecated semantics flipped — kept as an alias so net/sync.ts feed grants compile. */
+export const FEED_HUNGER = FEAST_PER_MEAT;
 export const TRAMPLE_DAMAGE = 35;
 export const HEAL_DELAY_S = 8; // seconds without damage before regen starts
 export const HEAL_RATE = 2; // hp per second
@@ -27,6 +43,10 @@ export const BUTCHER_RANGE = 3; // metres, horizontal (caller checks)
 export const BUTCHER_HOLD_S = 2.5;
 export const MEAT_PER_BUTCHER = 6;
 export const MAX_BUTCHERS_PER_CARCASS = 3;
+/** WELL-FED buff duration granted per meat fed to the fire (GAME-DESIGN §1.2). */
+export const WELL_FED_S = 60;
+/** Feast-meter thresholds that fire a celebration ('feastTier') as they're crossed. */
+export const FEAST_THRESHOLDS = [25, 50, 75, 100] as const;
 const SPRINT_DRAIN = 12; // stamina per second
 const STAMINA_REGEN = 14;
 
@@ -38,13 +58,46 @@ export const CARCASS_YIELD: Record<AnimalKind, { meat: number; max: number }> = 
   wolf: { meat: 1, max: 1 },
 };
 
+/** Feast tier reached by a given feast-meter value (0..100). The round-end framing
+ *  ("THE TRIBE FEASTS") and saga card read off this. Tier 0 = Lean Night. */
+export type FeastTier = { tier: 0 | 1 | 2 | 3 | 4; label: string };
+// Indexed by how many thresholds (25/50/75/100) the feast has crossed.
+const TIER_BY_CROSSINGS: FeastTier[] = [
+  { tier: 0, label: 'LEAN NIGHT' },     // <25
+  { tier: 1, label: 'GOOD FIRE' },      // ≥25
+  { tier: 2, label: 'GREAT HUNT' },     // ≥50
+  { tier: 3, label: 'GREAT HUNT' },     // ≥75 (still a great hunt; 100 = legendary)
+  { tier: 4, label: 'LEGENDARY FEAST' },// ≥100
+];
+export const feastTierFor = (feast: number): FeastTier => {
+  let crossings = 0;
+  for (const t of FEAST_THRESHOLDS) if (feast >= t) crossings++;
+  return TIER_BY_CROSSINGS[crossings];
+};
+
+/** Saga stats — the bragging artifact (GAME-DESIGN §4). Accumulated inside the
+ *  session from gameplay calls; the saga card reads this verbatim. */
+export type SagaStats = {
+  mammoths: number;
+  deer: number;
+  wolves: number;
+  throws: number;
+  hits: number;
+  spearsLost: number; // thrown spears never recovered (set < grant tally)
+  bestThrowM: number; // best landed-throw distance, metres
+  longestChaseS: number; // longest continuous sprint, seconds
+  feast: number; // final feast-meter value
+};
+
 export type RoundResult = {
   mode: SessionMode;
   win: boolean; // did the local player's tribe win
   winner: Species | 'tie' | null; // versus only; null in coop
-  starved: boolean; // true when hunger hit zero
+  starved: boolean; // legacy field — always false post-flip (no starvation)
+  feastTier: FeastTier; // the harvest framing
   scores: TribeScores;
   survivedS: number;
+  saga: SagaStats; // saga-card recap stats
 };
 
 export type SessionSnapshot = {
@@ -54,7 +107,11 @@ export type SessionSnapshot = {
   stamina: number;
   spears: number;
   meat: number;
-  hunger: number;
+  feast: number; // 0..100, fills as meat is fed (canonical name post-flip)
+  hunger: number; // alias of feast for the in-flight HUD relabel (= feast)
+  feastTier: FeastTier;
+  wellFed: boolean; // any WELL-FED time remaining
+  wellFedT: number; // seconds of WELL-FED remaining (0..WELL_FED_S+)
   timeLeft: number;
   scores: TribeScores;
   dead: boolean;
@@ -68,6 +125,8 @@ type SessionEvents = {
   death: void;
   respawn: { x: number; z: number };
   roundEnd: RoundResult;
+  /** Feast meter crossed a 25/50/75/100 threshold → celebration (flare/audio). */
+  feastTier: FeastTier;
   /** Local-role butcher completed (self-granted). Host bridge → 'meat' GameEvent. */
   harvest: { carcass: number; count: number; amount: number };
   /** Local-role feed applied. Host bridge → 'feed' + 'hunger' GameEvents. */
@@ -83,11 +142,14 @@ export class HuntSession {
   private stamina = 100;
   private spears = 3;
   private meat = 0;
-  private hunger = 100;
+  private feast = 0; // FEAST FLIP: starts empty, fills toward 100
+  private feastCrossed = 0; // highest threshold count already celebrated
+  private wellFedT = 0; // WELL-FED seconds remaining
   private timeLeft: number;
   private readonly scores: TribeScores = { sapiens: 0, neanderthal: 0 };
   private sinceDamage = 1e9;
   private sprinting = false;
+  private chaseS = 0; // current continuous-sprint timer (saga: longestChase)
   private dead = false;
   private respawnIn = 0;
   private ended = false;
@@ -95,8 +157,12 @@ export class HuntSession {
   private holdS = 0;
   private role: NetRole = 'local';
   private readonly butchered = new Map<number, number>(); // carcassIdx → harvest count
+  private readonly saga: SagaStats = {
+    mammoths: 0, deer: 0, wolves: 0, throws: 0, hits: 0,
+    spearsLost: 0, bestThrowM: 0, longestChaseS: 0, feast: 0,
+  };
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
-    { update: [], death: [], respawn: [], roundEnd: [], harvest: [], fed: [] };
+    { update: [], death: [], respawn: [], roundEnd: [], feastTier: [], harvest: [], fed: [] };
 
   constructor(opts: SessionOpts) {
     this.mode = opts.mode ?? 'coop';
@@ -118,21 +184,67 @@ export class HuntSession {
   /** Mirror SpearSystem.carried (onThrow / onPickup / grantSpear). */
   setSpears(n: number): void { this.spears = Math.max(0, Math.round(n)); }
   setSprinting(b: boolean): void { this.sprinting = b; }
-  /** Guests mirror the host's authoritative hunger here when P3 snapshots land. */
-  setHunger(v: number): void { this.hunger = Math.min(100, Math.max(0, v)); }
+  /** Guests mirror the host's authoritative feast here when P3 snapshots land.
+   *  (Wire name stays `setHunger` — value is the feast meter post-flip.) */
+  setHunger(v: number): void { this.setFeast(v); }
+  /** Canonical setter — feast meter, clamped 0..100. */
+  setFeast(v: number): void {
+    this.feast = Math.min(100, Math.max(0, v));
+    this.checkFeastTiers();
+  }
   /** Remote 'meat' GameEvents — score only, no personal meat. */
   addTribeMeat(tribe: Species, amount: number): void {
     if (!this.ended) this.scores[tribe] += amount;
   }
 
+  // ---- WELL-FED buff (GAME-DESIGN §1.2) — orchestrator reads these for +speed etc. ----
+
+  /** True while any WELL-FED time remains. Hot read for the controls/weapons buff. */
+  get wellFed(): boolean { return this.wellFedT > 0; }
+  /** Seconds of WELL-FED remaining (for a HUD timer / fade). */
+  getWellFed(): number { return this.wellFedT; }
+
+  // ---- saga stats (GAME-DESIGN §4) — extend the session's own counters ----
+
+  /** Record a thrown spear/dart (saga: throw count + spears-lost accounting). */
+  noteThrow(): void { if (!this.ended) this.saga.throws++; }
+  /** Record a landed projectile hit at `distM` metres from the thrower. */
+  noteHit(distM: number): void {
+    if (this.ended) return;
+    this.saga.hits++;
+    if (distM > this.saga.bestThrowM) this.saga.bestThrowM = distM;
+  }
+  /** Record a kill the local player landed (drives the saga tally + cheer). */
+  noteKill(kind: AnimalKind): void {
+    if (this.ended) return;
+    if (kind === 'mammoth') this.saga.mammoths++;
+    else if (kind === 'deer') this.saga.deer++;
+    else this.saga.wolves++;
+  }
+  /** Read-only snapshot of the running saga (final value baked at roundEnd). */
+  sagaStats(): SagaStats { return { ...this.saga, feast: this.feast }; }
+
   // ---- host-authoritative shared state (net-gaps 2026-06-11) ----
 
   /** 'guest' = mirror mode: butcher/feed become requests, applyRemote() applies grants. */
   setNetRole(role: NetRole): void { this.role = role; }
-  getHunger(): number { return this.hunger; }
-  /** HOST: apply a guest's feed request (the guest consumed its own meat). */
+  /** Wire name stays `getHunger` — returns the feast meter post-flip. */
+  getHunger(): number { return this.feast; }
+  getFeast(): number { return this.feast; }
+  feastTier(): FeastTier { return feastTierFor(this.feast); }
+  /** HOST: apply a guest's feed request (the guest fed its own meat to the fire). */
   addHunger(v: number): void {
-    if (!this.ended) this.hunger = Math.min(100, this.hunger + v);
+    if (!this.ended) this.setFeast(this.feast + v);
+  }
+
+  /** Crossing 25/50/75/100 fires a one-shot 'feastTier' celebration per threshold. */
+  private checkFeastTiers(): void {
+    let crossings = 0;
+    for (const t of FEAST_THRESHOLDS) if (this.feast >= t) crossings++;
+    while (this.feastCrossed < crossings) {
+      this.feastCrossed++;
+      this.emit('feastTier', TIER_BY_CROSSINGS[this.feastCrossed]);
+    }
   }
 
   /** HOST: grant a validated guest butcher request against the authoritative
@@ -150,7 +262,7 @@ export class HuntSession {
   applyRemote(e: GameEvent, selfId: string): void {
     if (this.role !== 'guest' || this.ended) return;
     if (e.type === 'hunger') {
-      this.setHunger(e.v);
+      this.setFeast(e.v); // wire 'hunger' = feast meter post-flip
     } else if (e.type === 'meat') {
       this.butchered.set(e.carcass, Math.max(this.butchered.get(e.carcass) ?? 0, e.count));
       this.scores[e.tribe] += e.amount;
@@ -163,12 +275,16 @@ export class HuntSession {
   update(dt: number): void {
     if (this.ended) return;
     this.timeLeft -= dt;
-    this.hunger = Math.max(0, this.hunger - HUNGER_DRAIN * dt);
+    // FEAST FLIP: no hunger drain. The meter only moves on feed().
+    if (this.wellFedT > 0) this.wellFedT = Math.max(0, this.wellFedT - dt);
 
     if (this.sprinting && !this.dead) {
       this.stamina = Math.max(0, this.stamina - SPRINT_DRAIN * dt);
+      this.chaseS += dt;
     } else {
       this.stamina = Math.min(100, this.stamina + STAMINA_REGEN * dt);
+      if (this.chaseS > this.saga.longestChaseS) this.saga.longestChaseS = this.chaseS;
+      this.chaseS = 0;
     }
 
     this.sinceDamage += dt;
@@ -188,18 +304,19 @@ export class HuntSession {
       }
     }
 
-    if (this.hunger <= 0) this.end(true);
-    else if (this.timeLeft <= 0) this.end(false);
+    // FEAST FLIP: sundown ends the round — never a starvation fail.
+    if (this.timeLeft <= 0) this.end();
     this.emit('update', this.snapshot());
   }
 
-  /** Eat one meat → tribe hunger. Anywhere for now (camp-only is a later tune).
-   *  Guest role: the hunger bump is optimistic — the caller sends {act:'feed'}
-   *  and the host's next 'hunger' event snaps to the authoritative value. */
+  /** Feed one meat → fire. Grows the FEAST METER + grants WELL-FED. Anywhere for now.
+   *  Guest role: the feast bump is optimistic — the caller sends {act:'feed'} and the
+   *  host's next 'hunger' event snaps to the authoritative value. */
   feed(): boolean {
     if (this.ended || this.dead || this.meat <= 0) return false;
     this.meat -= 1;
-    this.hunger = Math.min(100, this.hunger + FEED_HUNGER);
+    this.setFeast(this.feast + FEAST_PER_MEAT);
+    this.wellFedT = WELL_FED_S; // refresh (not stack) — a warm glow at the fire
     if (this.role === 'local') this.emit('fed', undefined);
     return true;
   }
@@ -253,29 +370,43 @@ export class HuntSession {
   /** Call when KeyE releases or the player walks out of range. */
   butcherStop(): void { this.holdIdx = -1; this.holdS = 0; }
 
-  private end(starved: boolean): void {
+  /** Sundown — bake the final feast tier + saga and announce the harvest. */
+  private end(): void {
     if (this.ended) return;
     this.ended = true;
+    if (this.chaseS > this.saga.longestChaseS) this.saga.longestChaseS = this.chaseS;
+    this.saga.feast = this.feast;
+    const tier = feastTierFor(this.feast);
     const other: Species = this.tribe === 'sapiens' ? 'neanderthal' : 'sapiens';
     let result: RoundResult;
     if (this.mode === 'coop') {
-      result = { mode: 'coop', win: !starved, winner: null, starved,
-        scores: { ...this.scores }, survivedS: ROUND_SECONDS - Math.max(0, this.timeLeft) };
+      // FEAST FLIP: co-op always "wins" — the round is a harvest, win = any feast at all.
+      result = {
+        mode: 'coop', win: tier.tier >= 1, winner: null, starved: false, feastTier: tier,
+        scores: { ...this.scores }, survivedS: ROUND_SECONDS - Math.max(0, this.timeLeft),
+        saga: this.sagaStats(),
+      };
     } else {
-      const winner: Species | 'tie' = starved ? other
-        : this.scores[this.tribe] > this.scores[other] ? this.tribe
+      const winner: Species | 'tie' =
+        this.scores[this.tribe] > this.scores[other] ? this.tribe
         : this.scores[other] > this.scores[this.tribe] ? other : 'tie';
-      result = { mode: 'versus', win: winner === this.tribe, winner, starved,
-        scores: { ...this.scores }, survivedS: ROUND_SECONDS - Math.max(0, this.timeLeft) };
+      result = {
+        mode: 'versus', win: winner === this.tribe, winner, starved: false, feastTier: tier,
+        scores: { ...this.scores }, survivedS: ROUND_SECONDS - Math.max(0, this.timeLeft),
+        saga: this.sagaStats(),
+      };
     }
     this.emit('roundEnd', result);
   }
 
   snapshot(): SessionSnapshot {
+    const tier = feastTierFor(this.feast);
     return {
       mode: this.mode, tribe: this.tribe,
       hp: this.hp, stamina: this.stamina, spears: this.spears, meat: this.meat,
-      hunger: this.hunger, timeLeft: Math.max(0, this.timeLeft),
+      feast: this.feast, hunger: this.feast, feastTier: tier,
+      wellFed: this.wellFedT > 0, wellFedT: this.wellFedT,
+      timeLeft: Math.max(0, this.timeLeft),
       scores: { ...this.scores },
       dead: this.dead, respawnIn: Math.max(0, this.respawnIn),
       butcherProgress: this.holdIdx >= 0 ? this.holdS / BUTCHER_HOLD_S : 0,
