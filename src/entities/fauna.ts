@@ -8,9 +8,13 @@ import { SteppeBison, BISON_PROFILE, makeBisonSim, stepBison, enterBisonBolt, ty
 import { Wolf, stepWolfPack, makeMeatChunk, type CarcassInfo, type PackCtx, type WolfSim } from './wolf';
 import { Scavengers } from './scavengers';
 import {
-  applySteer, carcassStep, makeCritter, moveCritter, pushBounds, sense, separate,
+  applySteer, makeCritter, moveCritter, pushBounds, sense, separate,
   type Critter, type FaunaThreat,
 } from './quadruped';
+import {
+  applyFlinch, carcassFall, LYING_DROP, startFlinch,
+  type CritterKind, type DeathPosable,
+} from './quadruped-gait';
 import { makeSnareVfx } from './snare-vfx';
 
 export type { FaunaThreat } from './quadruped';
@@ -189,7 +193,7 @@ export class Fauna {
     if (alive > 0) { cx /= alive; cz /= alive; }
 
     for (const m of this.deerM) {
-      if (m.mode === 'DEAD') { carcassStep(m, m.deer.group, dt); continue; }
+      if (m.mode === 'DEAD') { this.fall(m, m.deer.group, dt); continue; }
       if (m.isStampede) {
         this.stepStampede(m, dt, time);
         continue;
@@ -220,6 +224,7 @@ export class Fauna {
       if (m.isBison) {
         (m.deer as SteppeBison).update(dt, time, m.speed01, m.mode === 'WATCH' || m.mode === 'BOLT' ? 1 : 0, m.mode === 'GRAZE' ? 1 : 0);
       } else m.deer.update(dt, time, m.speed01, m.mode === 'ALERT' ? 1 : 0);
+      this.flinch(m, dt); // additive hit-reaction over the gait
     }
 
     this.stepWolves(dt, time, threats, herdState, cx, cz, alive);
@@ -277,13 +282,14 @@ export class Fauna {
     stepWolfPack(ctx, dt, time);
     for (const m of this.wolfM) {
       m.meatChunk.visible = m.hasMeat; // jaw-gripped chunk while dragging a steal home
-      if (m.mode === 'DEAD') { carcassStep(m, m.wolf.group, dt); continue; }
+      if (m.mode === 'DEAD') { this.fall(m, m.wolf.group, dt); continue; }
       separate(m, this.wolfM, 2.5, 1.5);
       pushBounds(m);
       applySteer(m, dt);
       moveCritter(m, m.wolf.group, dt, this.terrain, WOLF_MS, 3.5);
       this.updateSnare(m, time);
       m.wolf.update(dt, time, m.speed01, m.creep01);
+      this.flinch(m, dt); // additive hit-reaction over the gait
     }
   }
 
@@ -325,10 +331,10 @@ export class Fauna {
     const d = this.deerM[deerIdx];
     if (d.mode === 'DEAD') return;
     d.hp = Math.max(0, d.hp - 10);
-    enterDeerFlee(d);
-    if (d.hp > 0) return;
+    if (d.hp > 0) { startFlinch(d); enterDeerFlee(d); return; }
     d.mode = 'DEAD';
     d.deadT = 0;
+    d.deathMomentum = d.speed01;
     this.emit({ type: 'deerkill', deerId: deerIdx, wolfId: WOLF_ID + wolfIdx, x: d.x, z: d.z });
     for (let i = 0; i < this.wolfM.length; i++) { // the pack settles in to feed
       const w = this.wolfM[i];
@@ -352,12 +358,14 @@ export class Fauna {
     if (m.hp <= 0) {
       m.mode = 'DEAD';
       m.deadT = 0;
+      m.deathMomentum = m.speed01; // latch ground speed for the momentum tumble
       m.speed01 = 0;
       this.emit({ type: 'kill', id, kind: isDeer ? 'deer' : 'wolf', x: m.x, z: m.z,
         small: isDeer && this.deerM[id]?.isHare ? 'hare' : undefined });
-    } else if (isDeer && this.deerM[id]?.isBison) enterBisonBolt(m as BisonMember);
-    else if (isDeer) enterDeerFlee(m);
+    } else if (isDeer && this.deerM[id]?.isBison) { startFlinch(m); enterBisonBolt(m as BisonMember); }
+    else if (isDeer) { startFlinch(m); enterDeerFlee(m); }
     else {
+      startFlinch(m);
       const n = this.routWoundedPack(id - WOLF_ID, fromDir);
       if (n > 0) this.emit({ type: 'wolfRouted', wolfId: id, x: m.x, z: m.z, n });
     }
@@ -439,14 +447,20 @@ export class Fauna {
     if (!m) return;
     const isDeer = id < WOLF_ID;
     const g = isDeer ? this.deerM[id].deer.group : this.wolfM[id - WOLF_ID].wolf.group;
+    const prevSpeed = m.speed01, prevHp = m.hp;
     m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
     if ((m as DeerMember).isStampede) {
       g.visible = hp > 0 && (speed01 > 0.2 || x > STAMPEDE_X0 + 30);
     }
-    if (hp <= 0 && m.mode !== 'DEAD') { m.mode = 'DEAD'; m.deadT = 0; m.speed01 = 0; }
+    // Guest derives flinch/death locally: a live hp drop jerks the body; a fatal
+    // one latches the last-known ground speed for the momentum tumble.
+    if (hp > 0 && hp < prevHp && m.mode !== 'DEAD') startFlinch(m);
+    if (hp <= 0 && m.mode !== 'DEAD') {
+      m.mode = 'DEAD'; m.deadT = 0; m.deathMomentum = prevSpeed; m.speed01 = 0;
+    }
     m.entangleT = Math.max(0, m.entangleT - dt);
     g.position.set(x, this.terrain.height(x, z), z);
-    if (m.mode === 'DEAD') { carcassStep(m, g, dt); this.updateSnare(m, time); return; }
+    if (m.mode === 'DEAD') { this.fall(m as DeerMember | WolfMember, g, dt); this.updateSnare(m, time); return; }
     const fx = Math.sin(yaw) * 1.4, fz = Math.cos(yaw) * 1.4;
     const rise = this.terrain.height(x + fx, z + fz) - this.terrain.height(x - fx, z - fz);
     const tp = THREE.MathUtils.clamp(-Math.atan2(rise, 2.8) * 0.6, -0.35, 0.35);
@@ -455,6 +469,7 @@ export class Fauna {
     if (isDeer && this.deerM[id].isBison) (this.deerM[id].deer as SteppeBison).update(dt, time, m.speed01, 0, 0);
     else if (isDeer) this.deerM[id].deer.update(dt, time, m.speed01, 0);
     else this.wolfM[id - WOLF_ID].wolf.update(dt, time, m.speed01, 0);
+    this.flinch(m as DeerMember | WolfMember, dt); // guest-derived hit-reaction
     this.updateSnare(m, time);
   }
 
@@ -518,6 +533,34 @@ export class Fauna {
     return id < WOLF_ID ? this.deerM[id] : this.wolfM[id - WOLF_ID];
   }
 
+  /** Species death-pose body for a member (Deer/SnowHare/SteppeBison/Wolf all
+   *  implement DeathPosable). */
+  private bodyOf(m: DeerMember | WolfMember): DeathPosable {
+    return (m as WolfMember).wolf ?? (m as DeerMember).deer;
+  }
+
+  /** Which LYING_DROP profile this member uses (origin-correct lying height). */
+  private dropKind(m: DeerMember | WolfMember): CritterKind {
+    if ((m as WolfMember).wolf) return 'wolf';
+    if ((m as DeerMember).isHare) return 'hare';
+    if ((m as DeerMember).isBison) return 'bison';
+    return 'deer';
+  }
+
+  /** Advance one carcass: fold the body, drop + roll + momentum-slide the group. */
+  private fall(m: DeerMember | WolfMember, group: THREE.Object3D, dt: number): void {
+    const baseY = this.terrain.height(m.x, m.z);
+    carcassFall(m, group, this.bodyOf(m), dt, baseY, LYING_DROP[this.dropKind(m)], m.deathMomentum);
+  }
+
+  /** Layer a live hit-reaction over the gait. Impact came from -flee (the away
+   *  vector points threat→animal); we project it into the body's right axis. */
+  private flinch(m: DeerMember | WolfMember, dt: number): void {
+    if (m.flinchT <= 0) return;
+    const localX = Math.cos(m.yaw) * -m.fleeX - Math.sin(m.yaw) * -m.fleeZ; // right-axis dot
+    applyFlinch(m, this.bodyOf(m), dt, localX);
+  }
+
   private maybeStartStampede(time: number): void {
     if (this.stampedeStarted || this.stampedeDone || time < this.stampedeAt) return;
     this.startStampede();
@@ -540,7 +583,7 @@ export class Fauna {
   }
 
   private stepStampede(m: DeerMember, dt: number, time: number): void {
-    if (m.mode === 'DEAD') { carcassStep(m, m.deer.group, dt); return; }
+    if (m.mode === 'DEAD') { this.fall(m, m.deer.group, dt); return; }
     if (!this.stampedeStarted || this.stampedeDone) {
       m.target01 = 0;
       m.speed01 = 0;

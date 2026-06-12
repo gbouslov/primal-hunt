@@ -29,6 +29,12 @@ export interface Critter {
   tdist: number; tx: number; tz: number; // nearest-threat cache
   entangleT: number; // bolas snare countdown (s), clamps target speed while active
   deadT: number;
+  /** Local-only hit-reaction timer (s). NEVER serialized — guests re-derive flinch
+   *  from their own HitMsg arrivals. Drives the additive flinch/stumble pose. */
+  flinchT: number;
+  /** Latched ground speed at the instant of death (0..1), for the momentum tumble.
+   *  Local-only; guests set it from the last wire speed01 before hp crossed 0. */
+  deathMomentum: number;
 }
 
 export function makeCritter(
@@ -40,6 +46,7 @@ export function makeCritter(
     dirX: 0, dirZ: 0, target01: 0, turn: 2,
     fleeX: Math.sin(yaw), fleeZ: Math.cos(yaw),
     tdist: Infinity, tx: 0, tz: 0, entangleT: 0, deadT: 0,
+    flinchT: 0, deathMomentum: 0,
   };
 }
 
@@ -105,15 +112,6 @@ export function moveCritter(
   const tp = clamp(-Math.atan2(rise, 2.8) * 0.6, -0.35, 0.35);
   c.pitch += (tp - c.pitch) * Math.min(1, dt * 4);
   group.rotation.set(c.pitch, c.yaw, 0);
-}
-
-/** Carcass: gait frozen, body rolls onto its side over ~1.5 s, stays in scene. */
-export function carcassStep(c: Critter, group: THREE.Object3D, dt: number): void {
-  c.deadT += dt;
-  c.speed01 = 0;
-  const t = Math.min(1, c.deadT / 1.5);
-  const k = t * t * (3 - 2 * t);
-  group.rotation.set(c.pitch * (1 - k), c.yaw, 1.25 * k);
 }
 
 /** Slim two-radius leg segment, pivot at local origin extending down -Y. */

@@ -2,8 +2,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Deer } from '../entities/deer';
 import { Wolf } from '../entities/wolf';
+import { SnowHare } from '../entities/hare';
+import { SteppeBison } from '../entities/bison';
+import { carcassFall, applyFlinch, startFlinch, LYING_DROP } from '../entities/quadruped-gait';
+import { makeCritter } from '../entities/quadruped';
 
-/** Isolated preview: /fauna.html — Megaloceros pair + wolves, gaits cycling. */
+/**
+ * /fauna.html — AAA life-and-death harness: deer · wolf · hare · bison in a row.
+ * Auto-cycles idle→walk→trot→gallop. Keys drive species beats; window.__fauna
+ * lets the verifier pose gait/flinch/death deterministically and step the clock.
+ */
 const app = document.getElementById('app')!;
 const info = document.getElementById('info')!;
 
@@ -12,91 +20,120 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+renderer.toneMappingExposure = 0.95;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb8cfe6);
-scene.fog = new THREE.Fog(0xb8cfe6, 60, 220);
+scene.fog = new THREE.Fog(0xb8cfe6, 80, 260);
 
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 500);
-camera.position.set(7.5, 3.2, 9);
+const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.1, 500);
+camera.position.set(1, 5.2, 16);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 1.4, 0);
+controls.target.set(1, 1.0, 0);
 controls.enableDamping = true;
-controls.maxDistance = 60;
+controls.maxDistance = 80;
 controls.update();
 
 scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x6b6053, 0.85));
-const sun = new THREE.DirectionalLight(0xfff0da, 2.4);
-sun.position.set(35, 50, 20);
+const sun = new THREE.DirectionalLight(0xfff0da, 2.6);
+sun.position.set(28, 46, 22);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = sun.shadow.camera.bottom = -12;
-sun.shadow.camera.right = sun.shadow.camera.top = 12;
+sun.shadow.camera.left = sun.shadow.camera.bottom = -16;
+sun.shadow.camera.right = sun.shadow.camera.top = 16;
 sun.shadow.camera.far = 120;
 sun.shadow.bias = -0.0006;
 scene.add(sun);
 
 const ground = new THREE.Mesh(
-  new THREE.CircleGeometry(120, 48).rotateX(-Math.PI / 2),
-  new THREE.MeshStandardMaterial({ color: 0x77705a, roughness: 1 }),
+  new THREE.CircleGeometry(140, 48).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x6e7a5c, roughness: 1 }),
 );
 ground.receiveShadow = true;
 scene.add(ground);
 
-const stag = new Deer(true);
-stag.group.position.set(-1.8, 0, 0);
-scene.add(stag.group);
-const hind = new Deer(false);
-hind.group.position.set(-4.6, 0, 1.6);
-hind.group.rotation.y = 0.4;
-scene.add(hind.group);
-const wolfA = new Wolf();
-wolfA.group.position.set(2.6, 0, 0.6);
-scene.add(wolfA.group);
-const wolfB = new Wolf();
-wolfB.group.position.set(4.2, 0, -1.2);
-wolfB.group.rotation.y = -0.3;
-scene.add(wolfB.group);
-
-function triCount(root: THREE.Object3D): number {
-  let tris = 0;
-  root.traverse((o) => {
-    if (!(o as THREE.Mesh).isMesh) return;
-    const g = (o as THREE.Mesh).geometry;
-    tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
-  });
-  return Math.round(tris);
+// One driver per species: render obj + a Critter to carry phase/death/flinch state.
+type Kind = 'deer' | 'wolf' | 'hare' | 'bison';
+interface Spec {
+  kind: Kind; obj: { group: THREE.Group; update: (dt: number, t: number, s: number, a?: number, g?: number) => void };
+  c: ReturnType<typeof makeCritter>; x: number; dead: boolean; killSpeed: number; phaseT: number;
 }
+function mk(kind: Kind, x: number, yaw: number): Spec {
+  const obj = kind === 'deer' ? new Deer(true)
+    : kind === 'wolf' ? new Wolf()
+    : kind === 'hare' ? new SnowHare()
+    : new SteppeBison(8341);
+  const c = makeCritter(x, 0, yaw, 30, Math.random() * 6.28, 'GRAZE');
+  c.x = x; c.z = 0;
+  obj.group.rotation.order = 'YXZ';
+  obj.group.position.set(x, 0, 0);
+  obj.group.rotation.y = yaw;
+  scene.add(obj.group);
+  return { kind, obj, c, x, dead: false, killSpeed: 1, phaseT: 0 };
+}
+const specs: Spec[] = [
+  mk('deer', -4.5, 0.25),
+  mk('wolf', -0.5, 0.0),
+  mk('hare', 2.5, -0.2),
+  mk('bison', 6.5, 0.15),
+];
 
 let auto = true;
 let speed = 0.3;
 let creep = 0;
 let alert = 0;
+
+function kill(s: Spec, killSpeed: number): void {
+  s.dead = true;
+  s.c.deadT = 0;
+  s.c.deathMomentum = killSpeed;
+  s.c.flinchT = 0;
+}
+function revive(s: Spec): void {
+  s.dead = false;
+  s.c.deadT = 0;
+  s.obj.group.rotation.set(0, s.c.yaw, 0);
+  s.obj.group.position.set(s.x, 0, 0);
+}
+
+// Verifier control surface — deterministic, frame-stepped.
+(window as unknown as { __fauna: unknown }).__fauna = {
+  setSpeed(v: number) { auto = false; speed = THREE.MathUtils.clamp(v, 0, 1); },
+  setCreep(v: number) { creep = v; },
+  setAlert(v: number) { alert = v; },
+  killAll(killSpeed = 1) { for (const s of specs) kill(s, killSpeed); },
+  kill(kind: Kind, killSpeed = 1) { const s = specs.find((q) => q.kind === kind); if (s) kill(s, killSpeed); },
+  flinchAll() { for (const s of specs) startFlinch(s.c); },
+  reviveAll() { for (const s of specs) revive(s); },
+  deadT(kind: Kind) { return specs.find((q) => q.kind === kind)?.c.deadT ?? -1; },
+  dbg() {
+    return specs.map((s) => ({
+      kind: s.kind, dead: s.dead,
+      pos: s.obj.group.position.toArray().map((v) => +v.toFixed(2)),
+      rot: s.obj.group.rotation.toArray().slice(0, 3).map((v) => +(v as number).toFixed(2)),
+    }));
+  },
+};
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'ArrowUp') { auto = false; speed = Math.min(1, speed + 0.1); }
   if (e.code === 'ArrowDown') { auto = false; speed = Math.max(0, speed - 0.1); }
   if (e.code === 'KeyG') auto = !auto;
   if (e.code === 'KeyC') creep = creep > 0.5 ? 0 : 1;
   if (e.code === 'KeyA') alert = alert > 0.5 ? 0 : 1;
-  refreshInfo();
+  if (e.code === 'KeyK') (window as unknown as { __fauna: { killAll(s: number): void } }).__fauna.killAll(speed);
+  if (e.code === 'KeyF') (window as unknown as { __fauna: { flinchAll(): void } }).__fauna.flinchAll();
+  if (e.code === 'KeyR') (window as unknown as { __fauna: { reviveAll(): void } }).__fauna.reviveAll();
 });
 
-function gaitName(s: number): string {
+function gait(s: number): string {
   if (s < 0.05) return 'idle';
-  return s < 0.55 ? 'walk/trot' : 'gallop/run';
+  if (s < 0.22) return 'walk';
+  if (s < 0.55) return 'trot/lope';
+  return 'gallop/bound';
 }
-
-function refreshInfo(): void {
-  info.textContent =
-    `fauna preview — Megaloceros stag + hind, 2 wolves. drag orbit / wheel zoom\n` +
-    `stag ${triCount(stag.group)} tris | hind ${triCount(hind.group)} tris | wolf ${triCount(wolfA.group)} tris\n` +
-    `G auto-cycle gaits: ${auto ? 'on' : 'off'} | ArrowUp/Down manual speed01: ${speed.toFixed(2)} (${gaitName(speed)})\n` +
-    `C wolf creep (stalk slink): ${creep} | A deer alert (head-up freeze): ${alert}`;
-}
-refreshInfo();
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -111,14 +148,24 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   time += dt;
-  if (auto) { // idle -> walk -> gallop -> back, ~14 s loop
-    speed = THREE.MathUtils.clamp(0.5 - 0.62 * Math.cos(time * (Math.PI * 2 / 14)), 0, 1);
-    if (Math.floor(time * 4) % 8 === 0) refreshInfo();
+  if (auto) speed = THREE.MathUtils.clamp(0.5 - 0.62 * Math.cos(time * (Math.PI * 2 / 16)), 0, 1);
+
+  for (const s of specs) {
+    if (s.dead) {
+      carcassFall(s.c, s.obj.group, s.obj as never, dt, 0, LYING_DROP[s.kind], s.c.deathMomentum);
+      continue;
+    }
+    if (s.kind === 'bison') s.obj.update(dt, time + s.phaseT, speed, alert, speed < 0.05 ? 1 : 0);
+    else if (s.kind === 'wolf') s.obj.update(dt, time + s.phaseT, speed, creep);
+    else s.obj.update(dt, time + s.phaseT, speed, alert);
+    // additive flinch (impact from the animal's left for a visible jerk)
+    if (s.c.flinchT > 0) applyFlinch(s.c, s.obj as never, dt, -1);
   }
-  stag.update(dt, time, speed, alert);
-  hind.update(dt, time + 1.7, speed, alert);
-  wolfA.update(dt, time, speed, creep);
-  wolfB.update(dt, time + 0.9, speed, creep);
+
+  info.textContent =
+    `FAUNA AAA harness — deer · wolf · hare · bison\n`
+    + `G auto:${auto ? 'on' : 'off'} | ↑/↓ speed01=${speed.toFixed(2)} (${gait(speed)}) | C creep:${creep} A alert:${alert}\n`
+    + `K kill-at-speed | F flinch | R revive | drag orbit / wheel zoom`;
   controls.update();
   renderer.render(scene, camera);
 });

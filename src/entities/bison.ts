@@ -4,6 +4,7 @@ import {
   addEyeCatch, addRuff, makeCoat, makeCritter, slimLeg,
   type Critter,
 } from './quadruped';
+import type { DeathPosable } from './quadruped-gait';
 
 // Bison priscus: Ice Age steppe bison, shorter than mammoth but visually heavy.
 // Same local convention as the other procedural animals: origin at ground center,
@@ -101,7 +102,7 @@ interface BisonLeg {
   cfg: LegCfg;
 }
 
-export class SteppeBison {
+export class SteppeBison implements DeathPosable {
   static readonly HEIGHT = BISON_PROFILE.shoulderHeight;
   static readonly PROFILE = BISON_PROFILE;
 
@@ -116,6 +117,7 @@ export class SteppeBison {
   private phase = 0;
   private alert = 0;
   private graze = 0;
+  private flinchY = 0;
 
   constructor(seed = 8341) {
     const coat = makeCoat(seed, '#5c4533', ['#6e543d', '#453326', '#84684d', '#2f241c']);
@@ -255,9 +257,11 @@ export class SteppeBison {
     this.body.rotation.x = run * 0.07 * Math.sin(ph + 1.2);
     this.body.rotation.z = move * (1 - run) * 0.025 * Math.sin(ph);
 
+    this.flinchY *= Math.max(0, 1 - dt * 7);
     this.head.rotation.x = 0.72 * this.graze - 0.26 * this.alert - 0.08 * run
       + (1 - move) * (1 - this.alert) * 0.045 * Math.sin(time * 0.48);
-    this.head.rotation.y = (1 - move) * (1 - this.alert) * 0.08 * Math.sin(time * 0.33 + 1.7);
+    this.head.rotation.y = (1 - move) * (1 - this.alert) * 0.08 * Math.sin(time * 0.33 + 1.7)
+      + this.flinchY;
     this.tail.rotation.z = 0.12 * Math.sin(time * 2.0) * (1 - 0.4 * move);
     this.tail.rotation.x = 0.12 + 0.25 * run;
 
@@ -266,6 +270,28 @@ export class SteppeBison {
       this.ears[i].rotation.z = -0.55 * side - 0.16 * side * this.alert
         + side * 0.06 * Math.sin(time * 1.4 + i * 2.1) * (1 - move);
     }
+  }
+
+  /** Carcass fold: the heavy steppe bison buckles at the knees and rolls onto its
+   *  flank, head and beard settling to the ground. */
+  poseDeath(collapse: number, kick: number, sideSign: number): void {
+    this.body.position.y = 0;
+    this.body.rotation.set(0, 0, 0);
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i];
+      const fold = (leg.cfg.hind ? 1.35 : -1.05) * collapse;
+      const twitch = i === (sideSign > 0 ? 0 : 2) ? kick * 0.5 : 0;
+      leg.root.rotation.x = fold + twitch;
+      leg.lower.rotation.x = (leg.cfg.hind ? 1.4 : 1.1) * collapse + Math.abs(twitch) * 0.4;
+      leg.root.rotation.z = leg.cfg.x > 0 ? 0.16 * collapse : -0.16 * collapse;
+    }
+    this.head.rotation.x = 0.5 * collapse;
+    this.head.rotation.y = 0.4 * collapse * sideSign + kick * 0.2 * sideSign;
+  }
+
+  /** Live non-lethal hit: a head jerk away from the impact (heavy beast, small jerk). */
+  poseFlinch(amt: number, dirLocalX: number): void {
+    this.flinchY = -Math.sign(dirLocalX || 1) * amt * 0.16;
   }
 }
 

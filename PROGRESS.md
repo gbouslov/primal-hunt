@@ -36,6 +36,35 @@ Two /loop sessions run in parallel. **Read COORDINATION.md before any work.**
 Chat A (bc8a2623) = builder, owns all src/. Chat B (60101773) = verifier+deploy+
 creative director, owns verification/loop2/ + Vercel deploys, touches no src/.
 
+## FAUNA AAA life & death pass (2026-06-12, fauna animator) — DONE (uncommitted)
+Killed the "shit animations, animals don't fall when they die" verdict. Root bug: old
+quadruped.ts `carcassStep` was a 1.25-rad roll at STANDING height — deer/wolves/hares
+never buckled or dropped. Now they collapse and lie on the ground.
+- NEW src/entities/quadruped-gait.ts (112 lines): shared DeathPosable interface +
+  `carcassFall` (buckle envelope → legs fold, body rolls ~77° onto flank, group y SET
+  absolutely to baseY-settle [not decremented → no underground sink], momentum slide +
+  forward pitch if killed at speed, 2 diminishing leg-kick throes) + `applyFlinch`/
+  `startFlinch` (local hit-reaction). All temps hoisted, zero per-frame alloc.
+- Critter gained `flinchT` + `deathMomentum` — LOCAL-ONLY, never serialized (wire 7-tuple
+  FROZEN; guests re-derive flinch from hp-drop + momentum from last wire speed in applyWire).
+- GAITS upgraded per species (pose math only): DEER walk→trot→GALLOP w/ suspension rise +
+  neck/antler counter-sway + graze head-dip; WOLF walk→LOPE w/ spine flex (back arches/
+  extends, torso.z stretch) + low stalk head; HARE BOUND (hind pair together, arc hop, ears
+  flatten at speed, sit-up scan idle). Bison kept base gait + got flinch/death.
+- Deer/Wolf/SnowHare/SteppeBison each implement poseDeath()+poseFlinch(). fauna.ts routes
+  all 5 carcass sites through carcassFall via `fall()`/`bodyOf()`/`dropKind()` helpers;
+  flinch applied after each species update() (host live, wolf live, guest applyWire).
+  takeDamage/wolfBitesDeer latch deathMomentum + startFlinch on non-lethal hits.
+- VERIFY: tsc clean, vite build clean. `bun tests/e2e.ts` = 24/24 (animals deer-kind 26/
+  bison 5/hares 5/wolves 4, snow-hares 5/≥5, multiplayer m0-divergence 0.0m = WIRE INTACT).
+  120 fps solo / 71-75 fps MP. Evidence: verification/fauna-aaa/ (CONTACT-SHEET.md +
+  gait walk/trot/gallop, flinch, 4-frame death buckle→drop→kick→still). Harness:
+  tests/fauna-aaa-verify.ts (:5406, static-build to dodge concurrent-agent HMR resets) +
+  tests/fauna-build.config.ts (throwaway, adds fauna.html as build input).
+- NOTE: wolf.ts 403 / bison 376 / deer 350 over the 300 guideline (wolf/bison already over
+  pre-pass; gait+death are species-cohesive, shared math already extracted to
+  quadruped-gait.ts). fauna-demo.ts rewritten to a 4-up pose/gait/death control harness.
+
 ## FULL HUNT ARSENAL pass (2026-06-11 night, arsenal builder) — DONE (uncommitted, LIVE)
 - Hunt was 3 weapons in the lobby; WeaponSystem already had 9. Now THE HUNT exposes
   **8 switchable weapons** (Digit1-8 + mousewheel): spear, atlatl, sling, club, rock,

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../core/rng';
 import { bakeTint, loft, makeTube, updateTube, type Station } from './mammoth-geo';
 import { addEyeCatch, addRuff, makeCoat, slimLeg, type Critter, type FaunaThreat } from './quadruped';
+import type { DeathPosable } from './quadruped-gait';
 
 // Ice-age grey wolf — ~0.85 m at the shoulder. Same conventions as Mammoth/Deer:
 // origin at ground between the feet, +Z forward, Group-hierarchy articulation.
@@ -39,7 +40,7 @@ const LEGS: LegCfg[] = [ // tph = trot (diagonal pairs), rph = bound-ish run
 const clamp = THREE.MathUtils.clamp;
 const sstep = THREE.MathUtils.smoothstep;
 
-export class Wolf {
+export class Wolf implements DeathPosable {
   static readonly HEIGHT = 0.85;
   readonly group = new THREE.Group();
   private body = new THREE.Group();
@@ -49,6 +50,7 @@ export class Wolf {
   private legs: { root: THREE.Group; lower: THREE.Group; cfg: LegCfg }[] = [];
   private phase = 0;
   private creep = 0;
+  private flinchY = 0; // additive head jerk on a live hit
 
   constructor() {
     const coat = makeCoat(8012, '#6e6a64', ['#8a857c', '#55514b', '#9c978d', '#3f3c37']);
@@ -123,36 +125,68 @@ export class Wolf {
   }
 
   /**
-   * @param speed01 0 idle, ~0.3 trot, 1 full run.
+   * Wolf gait: WALK → LOPE (diagonal couplets) with a flexing SPINE — the back
+   * visibly arches on the gather and extends on the reach, the signature lope read.
+   * creep01 sinks the body low with a level, forward predatory head for the stalk.
+   * @param speed01 0 idle, ~0.3 trot/walk, 1 full lope.
    * @param creep01 1 = stalking slink: body low, head level/forward, slow careful steps.
    */
   update(dt: number, time: number, speed01: number, creep01 = 0): void {
     const s = clamp(speed01, 0, 1);
     const move = sstep(s, 0.02, 0.1);
-    const run = sstep(s, 0.5, 0.85);
+    const run = sstep(s, 0.45, 0.85);
     this.creep += (clamp(creep01, 0, 1) - this.creep) * Math.min(1, dt * 4);
     const cr = this.creep;
-    this.phase += dt * Math.PI * 2 * (2 + 1.6 * run) * (1 - 0.55 * cr) * move;
+    this.flinchY *= Math.max(0, 1 - dt * 8);
+    this.phase += dt * Math.PI * 2 * (2 + 1.7 * run) * (1 - 0.55 * cr) * move;
     const ph = this.phase;
 
-    const swing = move * (0.5 + 0.4 * run) * (1 - 0.45 * cr);
+    const swing = move * (0.5 + 0.45 * run) * (1 - 0.45 * cr);
     const knee = move * (0.8 + 0.5 * run) * (1 - 0.4 * cr);
     for (const leg of this.legs) {
       const p = ph + leg.cfg.tph + (leg.cfg.rph - leg.cfg.tph) * run;
       leg.root.rotation.x = -Math.sin(p) * swing;
-      leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee;
+      leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee
+        + run * 0.45 * Math.max(0, -Math.sin(p)); // deep tuck on the gather
     }
 
     const breathe = 1 + 0.018 * Math.sin(time * 1.5) * (1 - 0.6 * move);
     this.torso.scale.set(breathe, breathe, 1);
-    this.body.position.y = -0.17 * cr + move * 0.015 * Math.sin(ph * 2) * (1 - run)
-      + run * 0.07 * Math.max(0, Math.sin(ph + 0.5));
-    this.body.rotation.x = 0.06 * cr + run * 0.1 * Math.sin(ph + 1.4);
-    this.head.rotation.x = 0.35 * cr - 0.08 * run
-      + (1 - move) * 0.05 * Math.sin(time * 0.6);
-    this.head.rotation.y = (1 - move) * 0.15 * Math.sin(time * 0.43 + 1); // scanning
-    this.tail.rotation.x = -0.2 - 0.55 * cr + 0.45 * run;
+    // SPINE FLEX: the lope bound rises on the reach, and the back pitches between
+    // arched (gather) and extended (reach) — torso.scale.z stretches with it.
+    const bound = run * 0.12 * Math.max(0, Math.sin(ph + 0.5));
+    this.body.position.y = -0.17 * cr + move * 0.015 * Math.sin(ph * 2) * (1 - run) + bound;
+    this.body.rotation.x = 0.06 * cr + run * 0.22 * Math.sin(ph + 1.4); // arch ↔ extend
+    this.torso.scale.z = 1 + run * 0.05 * Math.sin(ph + 1.4); // spine stretch/compress
+    // Predatory low head when stalking; head bobs gently scanning at rest.
+    this.head.rotation.x = 0.42 * cr - 0.1 * run + (1 - move) * 0.05 * Math.sin(time * 0.6);
+    this.head.rotation.y = (1 - move) * 0.15 * Math.sin(time * 0.43 + 1) + this.flinchY;
+    this.tail.rotation.x = -0.2 - 0.55 * cr + 0.5 * run;
     this.tail.rotation.z = 0.18 * Math.sin(time * 2.3) * (1 - cr);
+  }
+
+  /** Carcass fold: legs collapse, body slumps, head lolls — a downed wolf on its flank. */
+  poseDeath(collapse: number, kick: number, sideSign: number): void {
+    this.body.position.y = -0.1 * collapse;
+    this.body.rotation.set(0, 0, 0);
+    this.torso.scale.z = 1;
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i];
+      const hind = leg.cfg.z < 0;
+      const fold = (hind ? 1.4 : -1.1) * collapse;
+      const twitch = i === (sideSign > 0 ? 0 : 2) ? kick * 0.8 : 0;
+      leg.root.rotation.x = fold + twitch;
+      leg.lower.rotation.x = (hind ? 1.5 : 1.2) * collapse + Math.abs(twitch) * 0.5;
+      leg.root.rotation.z = leg.cfg.x > 0 ? 0.2 * collapse : -0.2 * collapse;
+    }
+    this.head.rotation.x = 0.5 * collapse;
+    this.head.rotation.y = 0.6 * collapse * sideSign + kick * 0.3 * sideSign;
+    this.tail.rotation.x = -0.2 + 0.3 * collapse;
+  }
+
+  /** Live non-lethal hit: a quick head jerk away from the impact. */
+  poseFlinch(amt: number, dirLocalX: number): void {
+    this.flinchY = -Math.sign(dirLocalX || 1) * amt * 0.28;
   }
 }
 

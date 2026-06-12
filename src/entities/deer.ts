@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { loft, makeTube, updateTube, scaleUV, bakeTint, type Station } from './mammoth-geo';
 import { addEyeCatch, makeCoat, slimLeg, type Critter } from './quadruped';
+import type { DeathPosable } from './quadruped-gait';
 import { mulberry32 } from '../core/rng';
 
 // Megaloceros giganteus (giant elk) — ~2.1 m at the withers; males carry huge
@@ -76,7 +77,7 @@ function makeAntlerMaterial(): THREE.MeshStandardMaterial {
 
 interface Leg { root: THREE.Group; lower: THREE.Group; cfg: LegCfg }
 
-export class Deer {
+export class Deer implements DeathPosable {
   static readonly HEIGHT = 2.1; // shoulder, meters
   readonly group = new THREE.Group();
 
@@ -88,6 +89,7 @@ export class Deer {
   private legs: Leg[] = [];
   private phase = 0;
   private alert = 0;
+  private flinchY = 0; // additive head/neck lateral on a live hit
 
   constructor(male = true) {
     // Winter pelage: grey-brown base; two-tone + markings baked as vertex tints.
@@ -206,45 +208,96 @@ export class Deer {
   }
 
   /**
-   * @param speed01 0 idle, ~0.3 walk (4-beat), 1 bounding gallop (airborne hops).
+   * Weight-correct Megaloceros gait: WALK (4-beat) → TROT (diagonal couplets) →
+   * GALLOP with a real suspension phase (all four feet leave the ground, the body
+   * rises and falls, the neck and heavy antlers counter-sway against the bound).
+   * @param speed01 0 idle · ~0.18 walk · ~0.5 trot · 1 gallop.
    * @param alert01 1 = head-up frozen stare (ALERT pose), smoothed internally.
    */
   update(dt: number, time: number, speed01: number, alert01 = 0): void {
     const s = clamp(speed01, 0, 1);
-    const move = sstep(s, 0.02, 0.12);
-    const run = sstep(s, 0.45, 0.8);
-    this.phase += dt * Math.PI * 2 * (1.5 + 1.5 * run) * move;
+    const move = sstep(s, 0.02, 0.1);
+    const trot = sstep(s, 0.22, 0.5); // 4-beat walk → diagonal-couplet trot
+    const run = sstep(s, 0.55, 0.92); // trot → suspension gallop
+    this.flinchY *= Math.max(0, 1 - dt * 7);
+    // Cadence climbs with speed; gallop strides are long and powerful, not frantic.
+    this.phase += dt * Math.PI * 2 * (1.3 + 0.7 * trot + 1.1 * run) * move;
     const ph = this.phase;
     this.alert += (clamp(alert01, 0, 1) - this.alert) * Math.min(1, dt * 6);
 
-    const swing = move * (0.42 + 0.46 * run);
-    const knee = move * (0.7 + 0.5 * run);
+    // Gallop = transverse bound: front pair lead, hind pair gather then drive. We
+    // blend each leg's phase from its walk slot to its gallop slot as speed rises.
+    const swing = move * (0.40 + 0.18 * trot + 0.40 * run);
+    const knee = move * (0.6 + 0.3 * trot + 0.55 * run);
     for (const leg of this.legs) {
       const p = ph + leg.cfg.wph + (leg.cfg.rph - leg.cfg.wph) * run;
-      leg.root.rotation.x = -Math.sin(p) * swing * (leg.cfg.hind ? 1.08 : 1);
-      leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee * (leg.cfg.hind ? 0.75 : 1);
+      const f = leg.cfg.hind ? 1.08 : 1;
+      leg.root.rotation.x = -Math.sin(p) * swing * f;
+      // Knee tucks hard on the gather (gallop reach), light flex at the walk.
+      leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee * (leg.cfg.hind ? 0.78 : 1)
+        + run * 0.5 * Math.max(0, -Math.sin(p)) * (leg.cfg.hind ? 1 : 0.5);
     }
 
-    // gallop = bound: vertical hop + pitch rock at stride frequency (both airborne beats)
-    this.body.position.y = move * 0.025 * Math.sin(ph * 2) * (1 - run)
-      + run * 0.16 * Math.max(0, Math.sin(ph + 0.6));
-    this.body.rotation.x = run * 0.16 * Math.sin(ph + 1.6);
-    this.body.rotation.z = move * (1 - run) * 0.03 * Math.sin(ph);
+    // SUSPENSION: at the gallop the whole body rises on the drive beat and drops on
+    // the gather — a clear up/down float that reads "airborne" from the stands.
+    const suspend = run * 0.22 * Math.max(0, Math.sin(ph + 0.6));
+    this.body.position.y = move * 0.02 * Math.sin(ph * 2) * (1 - run)
+      + trot * (1 - run) * 0.05 * Math.abs(Math.sin(ph)) + suspend;
+    this.body.rotation.x = trot * 0.05 * Math.sin(ph + 1.2) + run * 0.20 * Math.sin(ph + 1.6);
+    this.body.rotation.z = move * (1 - trot) * 0.035 * Math.sin(ph); // walk roll only
     const breathe = 1 + 0.015 * Math.sin(time * 1.1) * (1 - 0.6 * move);
     this.torso.scale.set(breathe, breathe, 1);
 
-    this.neck.rotation.x = -0.5 * this.alert // head snaps high when alarmed
-      + move * 0.06 * Math.sin(ph * 2 + 1)
-      + run * 0.30 // neck stretches flat into the gallop
-      + (1 - move) * (1 - this.alert) * (0.10 + 0.06 * Math.sin(time * 0.5));
-    this.neck.rotation.y = (1 - move) * 0.06 * Math.sin(time * 0.37 + 2);
+    // Neck stretches FLAT into the gallop; the heavy head/antlers counter-sway
+    // against the body's pitch (lead the bob, pull the opposite way) for real mass.
+    const graze = (1 - move) * (1 - this.alert);
+    this.neck.rotation.x = -0.5 * this.alert
+      + trot * 0.10 * Math.sin(ph * 2 + 1)
+      + run * (0.34 - 0.12 * Math.sin(ph + 1.6)) // flat + counter-pitch the suspension
+      + graze * (0.10 + 0.06 * Math.sin(time * 0.5)) // idle head-dip graze
+      - graze * 0.34 * sstep(Math.sin(time * 0.22), 0.6, 1); // periodic deep graze reach
+    this.neck.rotation.y = graze * 0.06 * Math.sin(time * 0.37 + 2)
+      + run * 0.05 * Math.sin(ph) + this.flinchY; // antler counter-sway + hit jerk
+    this.neck.rotation.z = run * 0.04 * Math.sin(ph + 0.8);
 
     for (let i = 0; i < this.ears.length; i++) {
       const side = i === 0 ? 1 : -1;
       this.ears[i].rotation.z = 0.7 * side - 0.35 * side * this.alert
-        + side * 0.1 * Math.sin(time * 1.7 + i * 2.4) * (1 - move);
+        - side * 0.25 * run // ears pin back at the gallop
+        + side * 0.1 * Math.sin(time * 1.7 + i * 2.4) * graze;
     }
     this.tail.rotation.z = 0.3 * Math.sin(time * 2.1) * (1 - 0.5 * move);
+    this.tail.rotation.x = Math.PI * 0.85 - run * 0.5; // tail flags up when bolting
+  }
+
+  /** Carcass fold: legs buckle at the hips, neck and head sag to the ground, the
+   *  body settles. The GROUP roll/drop is applied by carcassFall(); here we only
+   *  fold the deer's own joints so it reads as a collapsed animal, not a tipped toy. */
+  poseDeath(collapse: number, kick: number, sideSign: number): void {
+    this.body.position.y = 0;
+    this.body.rotation.set(0, 0, 0);
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i];
+      const hind = leg.cfg.hind;
+      // Legs fold loosely along the body, not rigid spokes: hinds tuck up, fronts
+      // reach forward; one near leg twitches the diminishing death-throe kick.
+      const fold = (hind ? 1.15 : -0.9) * collapse;
+      const twitch = i === (sideSign > 0 ? 0 : 2) ? kick * 0.7 : 0;
+      leg.root.rotation.x = fold + twitch;
+      leg.lower.rotation.x = (hind ? 1.4 : 1.05) * collapse + Math.abs(twitch) * 0.6;
+      leg.root.rotation.z = (leg.cfg.x > 0 ? 0.1 : -0.1) * collapse; // slight splay only
+    }
+    // Neck drops, head lolls to the rolled-onto side; antlers settle on the ground.
+    this.neck.rotation.x = 0.55 * collapse;
+    this.neck.rotation.y = 0.5 * collapse * sideSign + kick * 0.3 * sideSign;
+    this.neck.rotation.z = 0.2 * collapse * sideSign;
+    const breathe = 1 - 0.02 * collapse; // chest deflates
+    this.torso.scale.set(breathe, breathe, 1);
+  }
+
+  /** Live non-lethal hit: a quick head/neck jerk away from the impact. */
+  poseFlinch(amt: number, dirLocalX: number): void {
+    this.flinchY = -Math.sign(dirLocalX || 1) * amt * 0.22;
   }
 }
 
