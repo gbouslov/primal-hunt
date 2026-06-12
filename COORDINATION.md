@@ -1582,3 +1582,11 @@ of average frame quality on the board (critic: 6.8→8.5/10).
 - Next animal loop should build reindeer/caribou migration as the lowest-risk,
   highest-visibility new wildlife beat. Do not start cave lion/bear AI in the
   same slice.
+
+## DEPLOYED animal protocol expansion (Codex, 2026-06-12)
+- PROD now points at `b222629` via `bun tests/ship.ts --deploy`:
+  https://primal-hunt-bslv.vercel.app.
+- Ship gate PASS: tsc, vite build, e2e, evo-share, social-preview, perf bench
+  spawn p5 98, clean build, Vercel production deploy.
+- Live production probe after clicking Hunt: `deer=16`, `hare=5`, `bison=5`,
+  `wolf=4`, `blueHour=true`, `fps=76`, no page/console errors.
