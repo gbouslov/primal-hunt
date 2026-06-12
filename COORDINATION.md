@@ -657,3 +657,12 @@ feedback into prioritized fixes within one iteration of receiving it.
 - Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
   tests/verify-hunt-arsenal.ts` PASS 43/43; regenerated
   `verification/hunt-arsenal/CONTACT-SHEET.png` plus torch screenshots.
+
+## C-LANDED Torch discoverability (Codex, 2026-06-12)
+- The first-run guide no longer lies about the arsenal: weapon tips and the help
+  overlay now teach `1-9`, explicitly call out `5` as the torch herd-drive tool,
+  and the objective tells players to use torch pressure to push mammoths onto ice.
+- Added deterministic `guide-torch` coverage to the e2e suite and raised the ship
+  gauntlet expectation from 11 to 12 checks.
+- Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
+  tests/e2e.ts` PASS 12/12.

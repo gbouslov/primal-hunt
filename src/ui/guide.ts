@@ -16,7 +16,7 @@ const FIRST_TIP_DELAY_MS = CARD_MS + 900; // let the objective card clear first
 
 // [BRACKETS] render as ember key-caps via setRich().
 const TIPS: Record<GuideEvent, string> = {
-  weaponReady: '[1] – [4] — CHOOSE YOUR WEAPON',
+  weaponReady: '[1] – [9] — WEAPONS; [5] TORCH DRIVES HERDS',
   killAnimal: "IT'S DOWN — WALK TO THE CARCASS AND [HOLD E] TO BUTCHER",
   meatGained: 'MEAT +6 — PRESS [Q] TO FEED THE FIRE',
   lowStamina: "YOU'RE WINDED — STOP SPRINTING",
@@ -33,8 +33,8 @@ const AIM_TIP = 'HOLD [F] OR [RMB] TO AIM — RELEASE [LMB] TO THROW';
 const OBJECTIVE: Record<SessionMode, string> = {
   coop: 'BUILD THE FEAST — the FEAST METER (top) starts empty and only climbs. '
     + 'Hunt animals → BUTCHER carcasses [HOLD E] for MEAT → press [Q] to feed the '
-    + 'fire. Drive mammoths onto frozen lakes for cracked-ice kills. Each meat earns '
-    + 'WELL-FED. Grow the biggest feast before SUNDOWN.',
+    + 'fire. Use the torch [5] to drive mammoths onto frozen lakes for cracked-ice '
+    + 'kills. Each meat earns WELL-FED. Grow the biggest feast before SUNDOWN.',
   versus: 'FEAST RACE — your tribe against theirs. Hunt animals → BUTCHER '
     + 'carcasses [HOLD E] for MEAT → feed your fire [Q]. Biggest feast when the '
     + 'horn sounds at sundown wins.',
@@ -47,12 +47,14 @@ const KEYS_MOVE: Array<[string, string]> = [
   ['W A S D', 'MOVE'], ['SHIFT', 'SPRINT'], ['C / CTRL', 'CROUCH'], ['SPACE', 'JUMP'],
 ];
 const KEYS_HUNT: Array<[string, string]> = [
-  ['F / RMB', 'AIM'], ['LMB HOLD → RELEASE', 'THROW'], ['1 – 4', 'WEAPONS'],
+  ['F / RMB', 'AIM'], ['LMB HOLD → RELEASE', 'THROW'], ['1 – 9', 'WEAPONS'],
+  ['5', 'TORCH HERD DRIVE'],
   ['E (HOLD)', 'BUTCHER CARCASS'], ['Q', 'FEED THE FIRE'], ['H', 'THIS GUIDE'],
 ];
 const LEGEND: Array<[string, string]> = [
   ['MEAT', 'food cut from carcasses — butcher kills to earn it'],
   ['FEAST', 'tribe feast meter (top bar) — fills as you feed; biggest by sundown wins'],
+  ['TORCH', 'held light — mammoths flee hard from it; use it to shape the drive'],
   ['WELL-FED', 'feed the fire for a warm-glow buff: faster, stronger throws'],
   ['STAMINA', 'sprint fuel — stop sprinting and it returns'],
 ];

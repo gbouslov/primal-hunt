@@ -19,16 +19,17 @@ async function main(): Promise<number> {
     const solo = await testBootAndSolo(browser); // tests 1–2 (returns world page or null)
     if (solo) {
       await testAnimals(solo); // 3
-      await testSnowHares(solo); // 4
-      await testMovement(solo); // 5
-      await testThrow(solo); // 6
+      await testGuideTorch(solo); // 4
+      await testSnowHares(solo); // 5
+      await testMovement(solo); // 6
+      await testThrow(solo); // 7
       await solo.close();
     } else {
-      for (const n of ['animals', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'guide-torch', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
-    await testEvolutionMode(browser); // 7 (cheap, before MP relay traffic)
-    await testMultiplayer(browser); // 6 — FLAKY-tolerant, 2 retries
-    await testEvolutionParty(browser); // 8 — FLAKY-tolerant (trystero relays)
+    await testEvolutionMode(browser); // 8 (cheap, before MP relay traffic)
+    await testMultiplayer(browser); // 9 — FLAKY-tolerant, 2 retries
+    await testEvolutionParty(browser); // 10 — FLAKY-tolerant (trystero relays)
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
@@ -118,6 +119,26 @@ async function testAnimals(page: Page): Promise<void> {
   const ok = aliveM.length >= 6 && deer.length >= 8 && wolves.length >= 4 && campDist <= 400;
   record('animals', ok ? 'PASS' : 'FAIL',
     `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥8 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+}
+
+async function testGuideTorch(page: Page): Promise<void> {
+  await page.keyboard.press('KeyH');
+  await sleep(180);
+  const guide = await page.evaluate(() => {
+    const help = document.querySelector('.ph-guide-help') as HTMLElement | null;
+    return {
+      open: !!help && getComputedStyle(help).display !== 'none',
+      text: help?.textContent ?? '',
+    };
+  });
+  await page.keyboard.press('KeyH');
+  const ok = guide.open
+    && /1\s*[–-]\s*9/.test(guide.text)
+    && /TORCH/i.test(guide.text)
+    && /HERD DRIVE|drive mammoths|mammoths flee/i.test(guide.text);
+  record('guide-torch', ok ? 'PASS' : 'FAIL',
+    ok ? 'guide teaches 1-9 weapons + Digit5 torch herd drive'
+      : `open=${guide.open} text=${guide.text.slice(0, 120)}`);
 }
 
 async function testSnowHares(page: Page): Promise<void> {
