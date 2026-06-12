@@ -188,6 +188,11 @@ export class GameWiring {
       hud.killBurst('STAMPEDE', `${e.n} DEER CROSS THE STEPPE`);
       hud.toast('RED DEER STAMPEDE — MOVE OR RIDE THE CHAOS', 3200);
       audio.play('deerSnort', { x: e.x, z: e.z });
+    } else if (e.type === 'wolfRouted') {
+      hud.addKill(e.n > 1 ? 'WOLF PACK BROKE' : 'WOLF BROKE OFF');
+      hud.killBurst('PACK BREAKS', e.n > 1 ? `${e.n} WOLVES BACK OFF` : 'THE WOLF BACKS OFF');
+      hud.toast(e.n > 1 ? 'WOLVES RESPECT THE WOUND' : 'WOLF RESPECTS THE WOUND', 2200);
+      audio.play('wolfBark', { x: e.x, z: e.z });
     }
   }
 
@@ -209,6 +214,8 @@ export class GameWiring {
         ? { type: 'bite', targetId: e.targetId, dmg: e.dmg, x: e.x, z: e.z }
         : e.type === 'meatSteal'
           ? { type: 'meatSteal', carcass: e.carcass, x: e.x, z: e.z }
+          : e.type === 'wolfRouted'
+            ? { type: 'wolfRouted', x: e.x, z: e.z, n: e.n }
           : e.type === 'kill'
             ? { type: 'faunakill', animalId: e.id, kind: e.kind, byPlayer: '', x: e.x, z: e.z }
             : e.type === 'stampede'

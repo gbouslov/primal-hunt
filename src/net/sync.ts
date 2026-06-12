@@ -70,6 +70,8 @@ export class HostSync {
           ? { type: 'bite', targetId: e.targetId, dmg: e.dmg, x: e.x, z: e.z }
           : e.type === 'meatSteal'
             ? { type: 'meatSteal', carcass: e.carcass, x: e.x, z: e.z }
+            : e.type === 'wolfRouted'
+              ? { type: 'wolfRouted', x: e.x, z: e.z, n: e.n }
             : e.type === 'kill'
               ? { type: 'faunakill', animalId: e.id, kind: e.kind, x: e.x, z: e.z,
                   byPlayer: this.lastAttacker.get(FAUNA_ID_OFFSET + e.id) ?? '' }

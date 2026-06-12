@@ -19,6 +19,7 @@ export type FaunaEvent =
   | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number; small?: 'hare' }
   | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number }
   | { type: 'stampede'; x: number; z: number; n: number }
+  | { type: 'wolfRouted'; wolfId: number; x: number; z: number; n: number }
   /** A wolf tore a chunk off an undefended carcass. carcass = session butcher key
    *  (mammoth member index | FAUNA_ID_OFFSET + fauna id); the orchestrator decrements
    *  that carcass's remaining butcher yield and toasts "WOLVES TOOK MEAT". */
@@ -334,8 +335,40 @@ export class Fauna {
       this.emit({ type: 'kill', id, kind: isDeer ? 'deer' : 'wolf', x: m.x, z: m.z,
         small: isDeer && this.deerM[id]?.isHare ? 'hare' : undefined });
     } else if (isDeer) enterDeerFlee(m);
-    else { m.mode = 'FLEE'; m.modeT = 0; m.cd = 6; } // wounded wolf breaks off
+    else {
+      const n = this.routWoundedPack(id - WOLF_ID, fromDir);
+      if (n > 0) this.emit({ type: 'wolfRouted', wolfId: id, x: m.x, z: m.z, n });
+    }
     return m.hp;
+  }
+
+  private routWoundedPack(woundedIdx: number, fromDir?: { x: number; z: number }): number {
+    const hit = this.wolfM[woundedIdx];
+    if (!hit) return 0;
+    let fx = hit.fleeX, fz = hit.fleeZ;
+    const l = fromDir ? Math.hypot(fromDir.x, fromDir.z) : 0;
+    if (fromDir && l > 1e-4) {
+      fx = fromDir.x / l; fz = fromDir.z / l;
+    } else {
+      const dh = Math.hypot(hit.x - DEN.x, hit.z - DEN.z);
+      fx = (hit.x - DEN.x) / Math.max(dh, 1e-3);
+      fz = (hit.z - DEN.z) / Math.max(dh, 1e-3);
+    }
+    let n = 0;
+    for (let i = 0; i < this.wolfM.length; i++) {
+      const w = this.wolfM[i];
+      if (w.mode === 'DEAD') continue;
+      if (Math.hypot(w.x - hit.x, w.z - hit.z) > 75) continue;
+      const fan = (i % 2 === 0 ? 1 : -1) * (i === woundedIdx ? 0 : 0.22);
+      const rx = fx - fz * fan, rz = fz + fx * fan;
+      const rl = Math.hypot(rx, rz) || 1;
+      w.fleeX = rx / rl; w.fleeZ = rz / rl;
+      w.mode = 'FLEE';
+      w.modeT = 0;
+      w.cd = Math.max(w.cd, i === woundedIdx ? 8 : 4.5);
+      n++;
+    }
+    return n;
   }
 
   /** Bolas snare: no damage, but forces prey/predators into a short stumbling slow. */
@@ -510,6 +543,12 @@ export class Fauna {
       minX: Math.min(...s.map((m) => m.x)),
       maxX: Math.max(...s.map((m) => m.x)),
     };
+  }
+
+  devWolfState(): { id: number; mode: string; cd: number; hp: number; hasMeat: boolean; x: number; z: number }[] {
+    return this.wolfM.map((m, i) => ({
+      id: WOLF_ID + i, mode: m.mode, cd: m.cd, hp: m.hp, hasMeat: m.hasMeat, x: m.x, z: m.z,
+    }));
   }
 
   private updateSnare(m: DeerMember | WolfMember | Critter, time: number): void {

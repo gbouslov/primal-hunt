@@ -19,20 +19,21 @@ async function main(): Promise<number> {
     const solo = await testBootAndSolo(browser); // tests 1–2 (returns world page or null)
     if (solo) {
       await testAnimals(solo); // 3
-      await testRedDeerStampede(solo); // 4
-      await testGuideTorch(solo); // 5
-      await testNoiseDrive(solo); // 6
-      await testBolasEntangle(solo); // 7
-      await testSnowHares(solo); // 8
-      await testMovement(solo); // 9
-      await testThrow(solo); // 10
+      await testWolfRespect(solo); // 4
+      await testRedDeerStampede(solo); // 5
+      await testGuideTorch(solo); // 6
+      await testNoiseDrive(solo); // 7
+      await testBolasEntangle(solo); // 8
+      await testSnowHares(solo); // 9
+      await testMovement(solo); // 10
+      await testThrow(solo); // 11
       await solo.close();
     } else {
-      for (const n of ['animals', 'red-deer-stampede', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'wolf-respect', 'red-deer-stampede', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
-    await testEvolutionMode(browser); // 11 (cheap, before MP relay traffic)
-    await testMultiplayer(browser); // 12 — FLAKY-tolerant, 2 retries
-    await testEvolutionParty(browser); // 13 — FLAKY-tolerant (trystero relays)
+    await testEvolutionMode(browser); // 12 (cheap, before MP relay traffic)
+    await testMultiplayer(browser); // 13 — FLAKY-tolerant, 2 retries
+    await testEvolutionParty(browser); // 14 — FLAKY-tolerant (trystero relays)
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
@@ -122,6 +123,32 @@ async function testAnimals(page: Page): Promise<void> {
   const ok = aliveM.length >= 6 && deer.length >= 8 && wolves.length >= 4 && campDist <= 400;
   record('animals', ok ? 'PASS' : 'FAIL',
     `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥8 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m`);
+}
+
+async function testWolfRespect(page: Page): Promise<void> {
+  const routed = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    const live = ph.fauna.devWolfState().filter((w: any) => w.hp > 0);
+    const target = live[0];
+    if (!target) return { ok: false, reason: 'no live wolf', fleeing: 0, total: 0, hud: '' };
+    ph.fauna.takeDamage(target.id, 6, { x: 1, z: 0 }, 'wolf');
+    const after = ph.fauna.devWolfState().filter((w: any) => w.hp > 0);
+    return {
+      ok: true,
+      fleeing: after.filter((w: any) => w.mode === 'FLEE' && w.cd > 3).length,
+      total: after.length,
+      woundedHp: after.find((w: any) => w.id === target.id)?.hp ?? -1,
+      hud: document.body.textContent ?? '',
+    };
+  });
+  await sleep(250);
+  const hud = await page.evaluate(() => document.body.textContent ?? '');
+  const ok = routed.ok && routed.woundedHp > 0 && routed.fleeing >= 2
+    && /WOLVES RESPECT THE WOUND|WOLF RESPECTS THE WOUND|PACK BREAKS/i.test(`${routed.hud} ${hud}`);
+  record('wolf-respect', ok ? 'PASS' : 'FAIL',
+    routed.ok
+      ? `fleeing=${routed.fleeing}/≥2 live=${routed.total} woundedHp=${routed.woundedHp}`
+      : routed.reason);
 }
 
 async function testRedDeerStampede(page: Page): Promise<void> {

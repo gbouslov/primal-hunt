@@ -793,3 +793,14 @@ feedback into prioritized fixes within one iteration of receiving it.
   tests/feast.ts` PASS 17/17; `bun tests/daily.ts` PASS 4/4; mobile static
   hare-share probe rendered `HARE POOF`/`HARE`, preserved `hares=4`, and found
   0 overflow; `bun tests/e2e.ts` PASS 15/15 under `/tmp/ph-bench.lock`.
+
+## C-LANDED Wolf wound respect beat (Codex, 2026-06-12)
+- Nonlethal wolf hits now rout nearby living packmates into `FLEE`, turning a
+  scary predator encounter into readable hunter agency: wound one wolf and the
+  pack visibly breaks off instead of silently eating damage.
+- Added a `wolfRouted` fauna/game event through solo + host sync, with HUD kill
+  feed, `PACK BREAKS` burst, `WOLVES RESPECT THE WOUND` toast, and wolf-bark
+  positional audio.
+- Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/e2e.ts` PASS 16/16 under `/tmp/ph-bench.lock` (`wolf-respect`
+  fleeing=4/≥2, woundedHp=19; multiplayer + evo-party both green).
