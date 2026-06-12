@@ -13,9 +13,10 @@ const RIBBON_SEGMENTS_W = 48;   // horizontal divisions per ribbon
 const RIBBON_SEGMENTS_H = 10;   // more rows → wider core-colour band
 const AURORA_RENDER_ORDER = 5;  // after sky, before clouds
 
-// Teal-green to steel-blue palette (art-direction)
+// Teal-green to steel-blue palette with purple fringe for polish
 const COLOR_CORE = new THREE.Color(0x4fd6a0); // teal-green centre
 const COLOR_EDGE = new THREE.Color(0x3a6a9e); // steel-blue edges
+const COLOR_FRINGE = new THREE.Color(0x7b42c0); // purple fringe at the very bottom
 
 // Alpha peak at intensity 1.0.  Shader multiplies by uIntensity so:
 //   intensity 0.6 → 0.57 * 0.6 ≈ 0.34   (readable, not garish)
@@ -36,7 +37,7 @@ const DEF_ENABLED = 1;
 const DEF_INTENSITY = 0.6;
 // ---------------------------------------------------------------------------
 
-/** Build a single aurora ribbon geometry.
+/** Build a single aurora ribbon geometry with purple fringe at the base.
  *  Vertex colors carry rgba; uv.x = horizontal phase for noise, uv.y = vFrac. */
 function makeRibbonGeometry(
   azRad: number,
@@ -59,15 +60,30 @@ function makeRibbonGeometry(
     const vFrac = j / H; // 0 = bottom, 1 = top
 
     // Wider teal core: peak alpha in the middle 40% of height, fade toward edges
-    // Using a smooth tent that stays high across a wider band than before.
     const midDist = Math.abs(vFrac - 0.5) * 2; // 0 at centre, 1 at top/bottom
-    // Smooth step: alpha stays near ALPHA_PEAK for vFrac 0.25..0.75, falls off outside
     const bandAlpha = ALPHA_PEAK * (1.0 - THREE.MathUtils.smoothstep(midDist, 0.35, 1.0));
 
+    // Three-way color blend: fringe (bottom) → core teal (middle) → edge steel-blue (top)
+    // Purple fringe lives only in the bottom 15%
+    const fringeFactor = THREE.MathUtils.smoothstep(vFrac, 0.15, 0.0); // 1 at very bottom, 0 above
     const edgeMix = midDist; // colour: 0 = core teal, 1 = edge steel-blue
-    const r = COLOR_CORE.r + (COLOR_EDGE.r - COLOR_CORE.r) * edgeMix;
-    const g = COLOR_CORE.g + (COLOR_EDGE.g - COLOR_CORE.g) * edgeMix;
-    const b = COLOR_CORE.b + (COLOR_EDGE.b - COLOR_CORE.b) * edgeMix;
+
+    // Blend: lerp between [core→edge] and fringe
+    const r = THREE.MathUtils.lerp(
+      COLOR_CORE.r + (COLOR_EDGE.r - COLOR_CORE.r) * edgeMix,
+      COLOR_FRINGE.r,
+      fringeFactor,
+    );
+    const g = THREE.MathUtils.lerp(
+      COLOR_CORE.g + (COLOR_EDGE.g - COLOR_CORE.g) * edgeMix,
+      COLOR_FRINGE.g,
+      fringeFactor,
+    );
+    const b = THREE.MathUtils.lerp(
+      COLOR_CORE.b + (COLOR_EDGE.b - COLOR_CORE.b) * edgeMix,
+      COLOR_FRINGE.b,
+      fringeFactor,
+    );
     const y = AURORA_ALT_BASE + vFrac * AURORA_HEIGHT;
 
     for (let i = 0; i <= W; i++) {
@@ -103,11 +119,12 @@ function makeRibbonGeometry(
   return geo;
 }
 
-// Shaders
+// Shaders — improved with multi-frequency curtain motion and color breathing
 const VERT = /* glsl */ `
   uniform float uTime;
   uniform float uIntensity;
   varying vec4 vColor;
+  varying vec2 vUv;
 
   // Simple value noise — cheap, no texture needed
   float hash(vec2 p) {
@@ -129,21 +146,59 @@ const VERT = /* glsl */ `
     vec4 c = color;
     c.a = min(c.a * uIntensity, 0.5);
     vColor = c;
+    vUv = uv;
 
-    // Vertical curtain undulation: displace X and Y by slow noise scrolling in V
-    float n1 = vnoise(vec2(uv.x * 3.0, uv.y * 2.0 + uTime * 0.07));
-    float n2 = vnoise(vec2(uv.x * 6.0 + 1.7, uv.y * 4.0 - uTime * 0.05));
-    float wave = (n1 * 0.6 + n2 * 0.4 - 0.5) * 80.0; // ±40m lateral sway
-    float lift = (vnoise(vec2(uv.x * 2.5, uTime * 0.04)) - 0.5) * 40.0;
+    // Multi-frequency curtain undulation for organic aurora motion
+    // Slow base wave — large lateral drift
+    float n1 = vnoise(vec2(uv.x * 2.5, uv.y * 1.8 + uTime * 0.06));
+    // Medium detail — secondary curtain structure
+    float n2 = vnoise(vec2(uv.x * 5.0 + 1.7, uv.y * 3.5 - uTime * 0.045));
+    // Fast shimmer — tight vertical striations
+    float n3 = vnoise(vec2(uv.x * 11.0 - 0.8, uv.y * 6.0 + uTime * 0.12));
+
+    // Combine: large wave + medium structure + small shimmer
+    float wave = ((n1 * 0.55 + n2 * 0.30 + n3 * 0.15) - 0.5) * 100.0; // ±50m lateral sway
+
+    // Vertical lift: slow undulation, more pronounced near bottom (curtain hem flutter)
+    float liftLow = (vnoise(vec2(uv.x * 2.0, uTime * 0.035)) - 0.5) * 60.0;
+    float liftHigh = (vnoise(vec2(uv.x * 3.5 + 0.3, uTime * 0.055)) - 0.5) * 25.0;
+    float lift = mix(liftLow, liftHigh, uv.y);
+
     vec3 pos = position + vec3(wave, lift, 0.0);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
   }
 `;
 
 const FRAG = /* glsl */ `
+  uniform float uTime;
   varying vec4 vColor;
+  varying vec2 vUv;
+
+  float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash(i), hash(i + vec2(1,0)), f.x),
+      mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x),
+      f.y
+    );
+  }
+
   void main() {
-    gl_FragColor = vColor;
+    // Color breathing: slow pulse that shifts hue between teal and green, and dims edges
+    // Uses independent noise so color change is not locked to position undulation
+    float breathe = vnoise(vec2(vUv.x * 1.5, uTime * 0.025)) * 0.5 +
+                    vnoise(vec2(vUv.x * 3.0 + 5.0, uTime * 0.018 + 2.0)) * 0.5;
+    // Clamp breathing to subtle range: 0.85-1.10 (no more than 10% brighter)
+    float brightMod = 0.85 + breathe * 0.25;
+
+    vec4 c = vColor;
+    c.rgb *= brightMod;
+    gl_FragColor = c;
     if (gl_FragColor.a < 0.002) discard;
   }
 `;
@@ -171,8 +226,6 @@ function makeStarPoints(rng: () => number): THREE.Points {
 
     // Colour: soft teal-white with slight per-star variation
     const brightness = 0.75 + 0.25 * rng();
-    // Alpha: fade stars that drift toward the bright sun side (azimuth ~205deg)
-    // A star's azimuth relative to sun: sun is at 205deg, aurora at 25deg → opposite
     // Just use a fixed moderate alpha since all stars are on the dark-sky side
     const alpha = 0.35 + 0.45 * rng();
     colors.push(

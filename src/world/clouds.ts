@@ -9,23 +9,32 @@ import type { Terrain } from './terrain';
 
 // ---- tunables ---------------------------------------------------------------
 const CLOUD_COUNT = 14;       // billboard sprites (quality-lever range 4-16)
-const CLOUD_ALT_MIN = 860;    const CLOUD_ALT_MAX = 1350;
-const CLOUD_W_MIN = 220;      const CLOUD_W_MAX = 620;  // sprite width, m
-const CLOUD_ASPECT = 0.30;    // height/width — flat, distant winter stratocumulus
-const CLOUD_FIELD = 3400;     // half-extent wrap box around player, m
-const CLOUD_NEAR_CLEAR = 1700; // keep billboards out of the first-person overhead view
+const CLOUD_ALT_MIN = 380;    const CLOUD_ALT_MAX = 680;   // R5: lower so they read at natural gaze
+const CLOUD_W_MIN = 280;      const CLOUD_W_MAX = 620;  // R5: slightly smaller to not dominate FOV
+const CLOUD_ASPECT = 0.32;    // height/width — flat, distant winter stratocumulus
+const CLOUD_FIELD = 2600;     // half-extent wrap box — tighter = closer, bigger on screen
+const CLOUD_NEAR_CLEAR = 1500; // R5: push out overhead clear zone — no clouds right above player
 const CLOUD_DRIFT = 5.5;      // m/s downwind
-const CLOUD_OPACITY_MIN = 0.12; const CLOUD_OPACITY_MAX = 0.28;
+const CLOUD_OPACITY_MIN = 0.55; const CLOUD_OPACITY_MAX = 0.82; // R5b: higher opacity so dark belly reads
 const TEX_VARIANTS = 4;
 const SUN_AZ_DEG = 205;       // elevation 14deg — match sky.ts, do NOT import
-const CLOUD_LIT   = new THREE.Color(0xfff4e0); // warm amber: sunward face
-const CLOUD_SHADE = new THREE.Color(0xd5e2ee); // pale blue-grey: shadow face
-// Horizon band
+// Sun-keyed tint: lateral warm/cool shift.
+// R4: pushed CLOUD_SHADE darker so shadow-side clouds read as clearly dim vs lit side.
+const CLOUD_LIT   = new THREE.Color(1.00, 0.98, 0.92); // warm cream: sun-facing
+const CLOUD_SHADE = new THREE.Color(0.68, 0.76, 0.92); // dark cool-blue: shadow side
+// Horizon band — fogged layer at distance for depth
 const HORIZON_COUNT = 8;
-const HORIZON_ALT_MIN = 420;  const HORIZON_ALT_MAX = 580;
-const HORIZON_DIST_MIN = 1400; const HORIZON_DIST_MAX = 2200;
-const HORIZON_W_MIN = 500;    const HORIZON_W_MAX = 900;
-const HORIZON_OPACITY = 0.28;
+const HORIZON_ALT_MIN = 300;  const HORIZON_ALT_MAX = 480;
+const HORIZON_DIST_MIN = 1200; const HORIZON_DIST_MAX = 2000;
+const HORIZON_W_MIN = 600;    const HORIZON_W_MAX = 1100;
+const HORIZON_OPACITY = 0.38;
+// Dramatic cumulus stacks — low on horizon, large, scale contrast
+const CUMULUS_COUNT = 4;
+const CUMULUS_ALT_BASE = 220; const CUMULUS_ALT_MAX = 460; // R5: lower — hug the horizon
+const CUMULUS_DIST_MIN = 1800; const CUMULUS_DIST_MAX = 2600; // R5: farther = reads as horizon feature
+const CUMULUS_W_MIN = 700;    const CUMULUS_W_MAX = 1100;   // R5: slightly smaller
+const CUMULUS_ASPECT = 0.58;  // tall cumulonimbus shape
+const CUMULUS_OPACITY_MIN = 0.58; const CUMULUS_OPACITY_MAX = 0.78; // R5b: high opacity for form read
 // Cirrus veil
 const CIRRUS_ALT = 2200;      const CIRRUS_RADIUS = 2600;
 const CIRRUS_OPACITY = 0.18;  const CIRRUS_UV_SCALE = 1400; const CIRRUS_SCROLL = 0.0016;
@@ -43,7 +52,9 @@ function fbm(noise: NoiseFunction2D, x: number, y: number, octaves: number): num
   return v / (1 - 0.5 ** octaves); // 0..1
 }
 
-/** Soft cloud puff: fbm density masked by an elliptical falloff, alpha-only edges. */
+/** Sculpted cloud texture: fbm density with dramatic top/bottom gradient for form.
+ *  Top third: bright lit flat, bottom third: dark shadowed belly, middle: soft blend.
+ *  Elliptical falloff preserves soft edges. */
 function makeCloudTexture(seed: number): THREE.CanvasTexture {
   const s = 256;
   const noise = createNoise2D(mulberry32(WORLD_SEED + 300 + seed));
@@ -56,15 +67,65 @@ function makeCloudTexture(seed: number): THREE.CanvasTexture {
       const nx = (x / s) * 2 - 1;
       const ny = (y / s) * 2 - 1;
       const r = Math.hypot(nx, ny * 2.1); // wide, flat winter streaks
+      // R4: two-layer alpha — fbm threshold + radial vignette for guaranteed soft edges
+      const edgeFade = 1 - THREE.MathUtils.smoothstep(r, 0.45, 0.98);
       const falloff = 1 - THREE.MathUtils.smoothstep(r, 0.26, 1.08);
       const d = fbm(noise, x * 0.013, y * 0.02, 5) * falloff;
-      const a = THREE.MathUtils.smoothstep(d, 0.38, 0.78);
+      // Wider smoothstep (0.18 → 0.62) → softer boundary between cloud body and sky
+      const a = THREE.MathUtils.smoothstep(d, 0.18, 0.62) * edgeFade;
       const i = (y * s + x) * 4;
-      // Two-tone baked: top is lighter (lit by sky), base is darker (self-shadow)
-      const vTop = 248;
-      const vBase = 226;
-      const v = Math.round(THREE.MathUtils.lerp(vBase, vTop, 1 - y / s));
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      // R5: maximum contrast — pure black belly, pure white crown. Tone-mapper can't wash this out.
+      const vFrac = 1 - y / s; // 0=bottom, 1=top
+      // S-curve: flat dark at bottom (0-30%), sharp transition (30-70%), flat bright at top (70-100%)
+      const litZone = THREE.MathUtils.smoothstep(vFrac, 0.28, 0.72);
+      const rVal = Math.round(THREE.MathUtils.lerp(8, 255, litZone));
+      const gVal = Math.round(THREE.MathUtils.lerp(12, 255, litZone));
+      const bVal = Math.round(THREE.MathUtils.lerp(22, 255, litZone));
+      img.data[i]     = rVal;
+      img.data[i + 1] = gVal;
+      img.data[i + 2] = bVal;
+      img.data[i + 3] = a * 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Cumulus stack texture: taller, billowing column with strong top-lit crown.
+ *  More turbulent fbm for cauliflower texture; vertical stretch in the falloff. */
+function makeCumulusTexture(seed: number): THREE.CanvasTexture {
+  const s = 256;
+  const noise = createNoise2D(mulberry32(WORLD_SEED + 500 + seed));
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = s;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(s, s);
+  for (let y = 0; y < s; y++) {
+    for (let x = 0; x < s; x++) {
+      const nx = (x / s) * 2 - 1;
+      const ny = (y / s) * 2 - 1;
+      // Narrow vertical column shape (tall and narrow)
+      const r = Math.hypot(nx * 1.4, ny * 0.9);
+      // R4: edge vignette for soft cumulus silhouette
+      const edgeFade = 1 - THREE.MathUtils.smoothstep(r, 0.50, 0.95);
+      const falloff = 1 - THREE.MathUtils.smoothstep(r, 0.3, 1.1);
+      // More octaves → cauliflower detail
+      const d = fbm(noise, x * 0.018, y * 0.022, 6) * falloff;
+      // R4: softer threshold with vignette
+      const a = THREE.MathUtils.smoothstep(d, 0.20, 0.65) * edgeFade;
+      const i = (y * s + x) * 4;
+      // R5: maximum contrast cumulus — near-black storm base, brilliant lit crown
+      const vFrac = 1 - y / s;
+      const litZone = THREE.MathUtils.smoothstep(vFrac, 0.20, 0.72);
+      const crownBoost = THREE.MathUtils.smoothstep(vFrac, 0.85, 0.98) * 0.15;
+      const rVal = Math.round(Math.min(255, THREE.MathUtils.lerp(5, 255, litZone) + crownBoost * 255));
+      const gVal = Math.round(Math.min(255, THREE.MathUtils.lerp(8, 255, litZone) + crownBoost * 255));
+      const bVal = Math.round(Math.min(255, THREE.MathUtils.lerp(18, 255, litZone) + crownBoost * 255));
+      img.data[i]     = rVal;
+      img.data[i + 1] = gVal;
+      img.data[i + 2] = bVal;
       img.data[i + 3] = a * 255;
     }
   }
@@ -140,11 +201,12 @@ interface SpriteEntry {
   baseOpacity: number;
 }
 
-/** Layered winter sky: billboards + horizon band + cirrus veil.
+/** Layered winter sky: billboards + horizon band + dramatic cumulus stacks + cirrus veil.
  *  Drives MistSystem and AuroraSystem internally (main.ts is frozen). */
 export class CloudSystem {
   private sprites: SpriteEntry[] = [];
   private horizonSprites: SpriteEntry[] = [];
+  private cumulusSprites: SpriteEntry[] = [];
   private cirrusTex: THREE.CanvasTexture;
   private sunH = new THREE.Vector2(); // horizontal dir toward the sun
   private wind = new THREE.Vector2().copy(GRASS_WIND_DIR);
@@ -164,6 +226,7 @@ export class CloudSystem {
 
     const rng = mulberry32(WORLD_SEED + 77);
     const texs = Array.from({ length: TEX_VARIANTS }, (_, i) => makeCloudTexture(i));
+    const cumulusTexs = Array.from({ length: 2 }, (_, i) => makeCumulusTexture(i));
 
     // Main cloud layer (higher, softer streaks; avoids first-frame paper-cutout blobs)
     for (let i = 0; i < CLOUD_COUNT; i++) {
@@ -215,6 +278,33 @@ export class CloudSystem {
         Math.sin(angle) * dist,
       );
       this.horizonSprites.push({ sprite, baseOpacity: HORIZON_OPACITY });
+      scene.add(sprite);
+    }
+
+    // Dramatic cumulus stacks — low on horizon, large, scale contrast
+    // Placed preferentially in 4 cardinal+diagonal zones for spatial spread
+    const cumulusRng = mulberry32(WORLD_SEED + 617);
+    const cumulusAngles = [0.3, 1.9, 3.5, 5.1]; // roughly N/E/S/W quadrants
+    for (let i = 0; i < CUMULUS_COUNT; i++) {
+      const baseOpacity = THREE.MathUtils.lerp(CUMULUS_OPACITY_MIN, CUMULUS_OPACITY_MAX, cumulusRng());
+      const mat = new THREE.SpriteMaterial({
+        map: cumulusTexs[i % 2],
+        transparent: true,
+        opacity: baseOpacity,
+        depthWrite: false,
+        fog: true, // cumulus read through fog → atmospheric depth
+      });
+      const sprite = new THREE.Sprite(mat);
+      const angle = cumulusAngles[i] + (cumulusRng() - 0.5) * 0.5;
+      const dist = THREE.MathUtils.lerp(CUMULUS_DIST_MIN, CUMULUS_DIST_MAX, cumulusRng());
+      const w = THREE.MathUtils.lerp(CUMULUS_W_MIN, CUMULUS_W_MAX, cumulusRng());
+      sprite.scale.set(w, w * CUMULUS_ASPECT, 1);
+      sprite.position.set(
+        Math.cos(angle) * dist,
+        THREE.MathUtils.lerp(CUMULUS_ALT_BASE, CUMULUS_ALT_MAX, cumulusRng()),
+        Math.sin(angle) * dist,
+      );
+      this.cumulusSprites.push({ sprite, baseOpacity });
       scene.add(sprite);
     }
 
@@ -273,7 +363,7 @@ export class CloudSystem {
         sprite.position.x = playerPos.x + Math.cos(a) * CLOUD_NEAR_CLEAR;
         sprite.position.z = playerPos.z + Math.sin(a) * CLOUD_NEAR_CLEAR;
       }
-      // Sun-keyed two-tone tint: sun-side warm amber, shadow-side steel-blue
+      // Sun-keyed two-tone tint: dramatically pushed — bright sunlit tops vs deep shadow
       this.tmp.set(sprite.position.x - playerPos.x, sprite.position.z - playerPos.z).normalize();
       const lit = 0.5 + 0.5 * this.tmp.dot(this.sunH);
       (sprite.material as THREE.SpriteMaterial).color.lerpColors(CLOUD_SHADE, CLOUD_LIT, lit);
@@ -288,6 +378,23 @@ export class CloudSystem {
       else if (playerPos.x - sprite.position.x > hField) sprite.position.x += hField * 2;
       if (sprite.position.z - playerPos.z > hField) sprite.position.z -= hField * 2;
       else if (playerPos.z - sprite.position.z > hField) sprite.position.z += hField * 2;
+    }
+
+    // Cumulus stacks drift slowly (they're heavy)
+    for (const { sprite, baseOpacity } of this.cumulusSprites) {
+      sprite.position.x += this.wind.x * CLOUD_DRIFT * 0.5 * dt;
+      sprite.position.z += this.wind.y * CLOUD_DRIFT * 0.5 * dt;
+      const cField = CLOUD_FIELD + 800;
+      if (sprite.position.x - playerPos.x > cField) sprite.position.x -= cField * 2;
+      else if (playerPos.x - sprite.position.x > cField) sprite.position.x += cField * 2;
+      if (sprite.position.z - playerPos.z > cField) sprite.position.z -= cField * 2;
+      else if (playerPos.z - sprite.position.z > cField) sprite.position.z += cField * 2;
+      // Sun-keyed tint for cumulus: even stronger contrast (they're massive and close)
+      this.tmp.set(sprite.position.x - playerPos.x, sprite.position.z - playerPos.z).normalize();
+      const lit = 0.5 + 0.5 * this.tmp.dot(this.sunH);
+      const mat = sprite.material as THREE.SpriteMaterial;
+      mat.color.lerpColors(CLOUD_SHADE, CLOUD_LIT, lit);
+      mat.opacity = baseOpacity * (0.85 + 0.15 * lit); // sun-side slightly more opaque
     }
 
     // Cirrus scrolls with wind
