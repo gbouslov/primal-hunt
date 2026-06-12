@@ -54,6 +54,15 @@ export class Engine {
     this.postfx.setSize(window.innerWidth, window.innerHeight);
   }
 
+  /**
+   * Evolution-mode post-chain overrides: tighter bloom, softer god-rays, quieter grain.
+   * Hunt look is byte-identical when on=false (or when never called).
+   * Called from evo-wiring.ts immediately after EVO_EXPOSURE is set on the renderer.
+   */
+  setEvoMode(on: boolean): void {
+    this.postfx.setEvoMode(on);
+  }
+
   /** Starts the render loop. update(dt) runs before each render; dt clamped to 50ms. */
   start(update: (dt: number, time: number) => void): void {
     this.renderer.setAnimationLoop(() => {

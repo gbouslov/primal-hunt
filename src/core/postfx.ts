@@ -67,6 +67,23 @@ interface AOPass {
  * bloom. Renderer tone mapping must stay NoToneMapping; exposure still comes from
  * renderer.toneMappingExposure.
  */
+// ---- evo-mode bloom overrides (hunt defaults restored when evo=false) -----------
+// Hunt-tuned bloom is wide (radius 0.62) and catches most highlights (threshold 0.85).
+// In evo's bright-snow arena at 0.68 exposure this still blooms too aggressively.
+// Evo-mode tightens both so snow reads as textured, not a white sheet.
+// ACCEPTANCE: setEvoMode(false) restores byte-identical hunt values.
+const BLOOM_HUNT  = { luminanceThreshold: 0.85, radius: 0.62, intensity: 0.55 };
+const BLOOM_EVO   = { luminanceThreshold: 0.92, radius: 0.40, intensity: 0.38 };
+// God-rays in evo: the sun-disc scatter contributes to the foreground blow-out.
+// Reduce the ray weight so the halo is visible but doesn't overwhelm the snow.
+const GODRAYS_WEIGHT_HUNT = GODRAYS.weight; // 0.26 — captured at module init
+const GODRAYS_WEIGHT_EVO  = 0.12;
+// Grade grain in evo: the darker sky makes film grain more visible (noise band).
+// Scale the grain uniform down for evo; restore for hunt.
+const GRAIN_HUNT = 0.035; // must match grade.ts GRAIN constant
+const GRAIN_EVO  = 0.018; // ~half — barely perceptible but sky reads clean
+// --------------------------------------------------------------------------------
+
 export class PostFX {
   private composer: EffectComposer;
   private ao: AOPass;
@@ -74,6 +91,9 @@ export class PostFX {
   private sunMesh: Mesh;
   private sunDir = new Vector3();
   private godRaysPass: EffectPass;
+  private godRaysEffect: GodRaysEffect;
+  private bloom: BloomEffect;
+  private grade: GradeEffect;
 
   constructor(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) {
     this.camera = camera;
@@ -105,25 +125,26 @@ export class PostFX {
       new MeshBasicMaterial({ color: SUN_DISC_COLOR, transparent: true, depthWrite: false, fog: false }),
     );
     scene.add(this.sunMesh);
-    this.godRaysPass = new EffectPass(camera, new GodRaysEffect(camera, this.sunMesh, GODRAYS));
+    this.godRaysEffect = new GodRaysEffect(camera, this.sunMesh, GODRAYS);
+    this.godRaysPass = new EffectPass(camera, this.godRaysEffect);
     this.composer.addPass(this.godRaysPass);
 
     const smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
     // Warm-biased, tight bloom: catches sun glint / bright snow without hazing the
     // frame. Threshold sits just under 1 so blown snow highlights bloom too.
-    const bloom = new BloomEffect({
+    this.bloom = new BloomEffect({
       mipmapBlur: true,
-      luminanceThreshold: 0.85, // pre-tonemap HDR: sun glints + bright snow exceed this
+      luminanceThreshold: BLOOM_HUNT.luminanceThreshold,
       luminanceSmoothing: 0.4,
-      intensity: 0.55,
-      radius: 0.62,
+      intensity: BLOOM_HUNT.intensity,
+      radius: BLOOM_HUNT.radius,
     });
     const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     // Cinematic grade runs AFTER the tonemap (display-referred color): teal shadows,
     // amber highlights, filmic S-curve, blue-lifted blacks, grain, edge aberration.
-    const grade = new GradeEffect();
+    this.grade = new GradeEffect();
     const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.5 });
-    this.composer.addPass(new EffectPass(camera, smaa, bloom, tone, grade, vignette));
+    this.composer.addPass(new EffectPass(camera, smaa, this.bloom, tone, this.grade, vignette));
   }
 
   render(dt: number): void {
@@ -150,5 +171,30 @@ export class PostFX {
   /** Day-night hook: keeps the disc (and rays) glued to a moving sun. */
   setSunDirection(dir: Vector3): void {
     this.sunDir.copy(dir).normalize();
+  }
+
+  /**
+   * Evo-mode post-chain tweaks (all evo-scoped; hunt values restored when on=false).
+   *
+   * on=true  → tighter bloom (threshold 0.85→0.92, radius 0.62→0.40, intensity down)
+   *            + softer god-rays (weight 0.26→0.12)
+   *            + lower film grain (0.035→0.018) so the darker evo sky doesn't show a noise band.
+   *
+   * on=false → restores all hunt-tuned values exactly (byte-identical hunt look).
+   *
+   * Called from evo-wiring.ts immediately after engine.renderer.toneMappingExposure = EVO_EXPOSURE.
+   * The location.reload() at round-end naturally reconstructs PostFX, so no deferred restore is needed.
+   */
+  setEvoMode(on: boolean): void {
+    const b = on ? BLOOM_EVO : BLOOM_HUNT;
+    this.bloom.luminanceMaterial.threshold = b.luminanceThreshold;
+    this.bloom.mipmapBlurPass.radius = b.radius;
+    this.bloom.intensity = b.intensity;
+    // GodRaysEffect: weight lives on godRaysMaterial (the radial-blur ShaderMaterial),
+    // not in the Effect's uniforms Map. The Effect.uniforms Map only carries the
+    // screen-space composite inputs (map, opacity).
+    this.godRaysEffect.godRaysMaterial.weight = on ? GODRAYS_WEIGHT_EVO : GODRAYS_WEIGHT_HUNT;
+    // Grade grain: exposed via GradeEffect.setGrain().
+    this.grade.setGrain(on ? GRAIN_EVO : GRAIN_HUNT);
   }
 }

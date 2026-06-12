@@ -179,7 +179,7 @@ export class FPRig {
     this.group.add(this.hand, this.offHand);
     // Swing trail lives in the group (camera space) so it tracks head movement.
     this.trailMat = new THREE.MeshBasicMaterial({
-      color: 0xe8e2d4, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      color: 0xffb84a, transparent: true, opacity: 0, side: THREE.DoubleSide, // warm amber — reads on snow (was near-white, invisible)
       blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
     });
     const tgeo = new THREE.BufferGeometry();

@@ -101,4 +101,14 @@ export class GradeEffect extends Effect {
       ]),
     });
   }
+
+  /**
+   * Evo-mode grain override: the darker evo sky makes the default grain amplitude
+   * (0.035) visible as a noise band. Call with a lower value for evo; restore to
+   * GRAIN (0.035) when returning to hunt. Hunt look is byte-identical at GRAIN default.
+   */
+  setGrain(value: number): void {
+    const u = this.uniforms.get('uGrain');
+    if (u) u.value = value;
+  }
 }

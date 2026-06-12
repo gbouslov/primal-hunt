@@ -171,6 +171,18 @@ export class WeatherSystem {
     this.mat.uniforms.uScatterGain.value = value;
   }
 
+  /**
+   * Evo-mode fog density scale: multiplies the base fog density so distant snow
+   * reads darker and separates from the sky. Updates baseFogDensity so gust pulses
+   * (which also scale baseFogDensity) compound correctly rather than overwriting.
+   * Hunt look is byte-identical when scale = 1 (the implicit default at construction).
+   */
+  setFogDensityScale(scale: number): void {
+    if (!this.fog) return;
+    this.baseFogDensity *= scale;
+    this.fog.density = this.baseFogDensity; // apply immediately; gust will maintain it
+  }
+
   update(dt: number, playerPos: THREE.Vector3): void {
     this.time += dt;
     this.fallOff += FALL_SPEED * dt;

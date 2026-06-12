@@ -29,6 +29,7 @@ import { KILLS_PER_RUNG, maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type
 import { PvPHitTest, type PvPTarget } from './pvp-hittest';
 import { FeelManager, BreathFog } from '../core/feel';
 import { Settings } from '../ui/settings';
+import { WeatherSystem } from '../world/weather';
 
 // EVOLUTION MODE glue. Two entry paths share this file:
 //   - HOST / SOLO (net null OR net.isHost): EvolutionMode + bots filling to 12 +
@@ -52,9 +53,11 @@ const SNOWLINE_Y = 62;
 
 // ---- evo-specific presentation constants ----
 // Exposure: global grade is 1.12 (hunt-tuned). Evo's bright-snow arena
-// white-outs when facing the sun at that level — pull it down ~1.7 stops.
+// white-outs when facing the sun at that level — pull it down ~2 stops.
+// Combined with the postfx evo-mode tweaks (bloom tighter, god-rays softer),
+// the snow should read as textured ice rather than a featureless white sheet.
 // Restored on page unload (location.reload() at round-end resets naturally).
-const EVO_EXPOSURE = 0.68;
+const EVO_EXPOSURE = 0.55;
 // Arm scale floor: the rung-1 arm scale (0.85) pushes the forearm elbow
 // inside the 0.1m near clipping plane → arm clipped/invisible. 1.0 keeps
 // the arm at canonical size while furCoverage still signals rung.
@@ -380,9 +383,28 @@ export function startEvolution(c: EvoBootCtx): void {
   applySelfRung(1);
 
   // ---- evo presentation boot ----
-  // Bug #3: pull exposure down from the hunt-tuned 1.12 so the sun-facing
-  // snow arena doesn't white-out (no horizon). Scoped to evo; hunt is unaffected.
+  // Bug #3 + residual polish: pull exposure down + tighten bloom/god-rays/grain
+  // so the sun-facing snow arena reads as textured snow, not a white sheet.
+  // engine.setEvoMode(true) adjusts bloom (threshold 0.85→0.92, radius 0.62→0.40),
+  // god-rays weight (0.26→0.12), and film grain (0.035→0.018 — kills the noise band).
+  // All values are evo-scoped; hunt gets byte-identical values at setEvoMode(false).
+  // The location.reload() at round-end naturally reconstructs PostFX with hunt defaults.
   engine.renderer.toneMappingExposure = EVO_EXPOSURE;
+  engine.setEvoMode(true);
+
+  // Snow forward-scatter: reduce uScatterGain 1.4→0.4 so the bright halo toward
+  // the sun doesn't create a noisy particle band in the darker evo sky.
+  // WeatherSystem.instance is set at construction (main.ts line ~57); if somehow
+  // null (unit tests, future refactors) this is a graceful no-op.
+  WeatherSystem.instance?.setScatterGain(0.4);
+
+  // Fog density: INTEGRATION-evofix.md candidate fix. The evo arena is a flat
+  // snow field — increasing fog density separates the ground-snow from the sky
+  // horizon and adds aerial perspective depth at ARENA_RADIUS range.
+  // Factor 1.8× is conservative; bot silhouettes at ~60m remain readable.
+  // setFogDensityScale updates baseFogDensity so gust pulses compound correctly
+  // rather than overwriting the evo boost each frame (see INTEGRATION-evopolish.md).
+  WeatherSystem.instance?.setFogDensityScale(1.8);
 
   // Bug #7: hide the #intro "PRIMAL HUNT / Click to enter" overlay immediately.
   // In hunt mode it hides on pointer-lock; evo starts frozen (10s warmup) so
