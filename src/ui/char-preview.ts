@@ -153,6 +153,10 @@ export class CharPreview {
   private raf = 0;
   private last = performance.now();
   private disposed = false;
+  private userYaw = 0; // drag-applied rotation, decays back toward sway
+  private spinVel = 0; // rad/s from drag release (inertia)
+  private dragging = false;
+  private lastDragT = 0; // last interaction, ms — sway resumes 2s after
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -163,6 +167,34 @@ export class CharPreview {
     this.labels = document.createElement('div');
     this.labels.className = 'ph-pv-labels';
     host.append(this.renderer.domElement, this.labels);
+
+    // Drag-to-spin: horizontal pointer drag rotates the dais with inertia.
+    const cv = this.renderer.domElement;
+    cv.style.cursor = 'grab';
+    cv.style.touchAction = 'pan-y'; // keep vertical page scroll on mobile
+    let prevX = 0;
+    cv.addEventListener('pointerdown', (e) => {
+      this.dragging = true;
+      this.spinVel = 0;
+      prevX = e.clientX;
+      this.lastDragT = performance.now();
+      cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = 'grabbing';
+    });
+    cv.addEventListener('pointermove', (e) => {
+      if (!this.dragging) return;
+      const dx = e.clientX - prevX;
+      prevX = e.clientX;
+      this.userYaw += dx * 0.011;
+      this.spinVel = dx * 0.011 * 60; // latest velocity wins (rad/s at 60fps scale)
+      this.lastDragT = performance.now();
+    });
+    const endDrag = () => {
+      this.dragging = false;
+      cv.style.cursor = 'grab';
+    };
+    cv.addEventListener('pointerup', endDrag);
+    cv.addEventListener('pointercancel', endDrag);
 
     this.camera.position.set(0, 1.65, 5.1);
     this.camera.lookAt(0, 1.0, 0);
@@ -308,12 +340,17 @@ export class CharPreview {
     this.last = now;
     const t = now / 1000;
 
-    // solo: gentle hero sway (±10°) around front-face; party: wider sway for lineup readability
-    if (this.members.length <= 1) {
-      this.turntable.rotation.y = Math.sin(t * 0.35) * 0.17;
-    } else {
-      this.turntable.rotation.y += (Math.sin(t * 0.22) * 0.14 - this.turntable.rotation.y) * dt * 2;
+    // Drag inertia: velocity carries after release, friction bleeds it off.
+    if (!this.dragging && Math.abs(this.spinVel) > 0.001) {
+      this.userYaw += this.spinVel * dt;
+      this.spinVel *= Math.exp(-dt * 3.2);
     }
+    const sinceDrag = (now - this.lastDragT) / 1000;
+    // Idle sway resumes 2s after the last touch; userYaw relaxes home with it.
+    const swayIn = this.lastDragT === 0 ? 1 : Math.min(1, Math.max(0, (sinceDrag - 2) / 1.5));
+    if (swayIn > 0 && !this.dragging) this.userYaw *= Math.exp(-dt * 1.6 * swayIn);
+    const sway = this.members.length <= 1 ? Math.sin(t * 0.35) * 0.17 : Math.sin(t * 0.22) * 0.14;
+    this.turntable.rotation.y = sway * swayIn + this.userYaw;
 
     this.fire.intensity = 11 * (0.82 + 0.18 * Math.sin(t * 11) * Math.sin(t * 5.3) + 0.1 * Math.sin(t * 23));
     const pos = this.embers.geometry.getAttribute('position') as THREE.BufferAttribute;
