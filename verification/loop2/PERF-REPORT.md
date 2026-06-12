@@ -116,3 +116,84 @@ Visual agents: re-run `current` after your specific change to isolate your impac
 | VISTA | 121 | 105 | 100 | 17 | 203753 | 76 |
 | SPRINT | 121 | 102 | 98 | 17 | 201253 | 76 |
 
+### 2026-06-12 04:51:13 — mode: current — commit: `9fec46a-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 121 | 103 | 97 | 18 | 202856 | 74 |
+| WALK | 121 | 100 | 97 | 17 | 200795 | 75 |
+| VISTA | 121 | 101 | 97 | 17 | 203753 | 75 |
+| SPRINT | 121 | 101 | 96 | 17 | 201254 | 82 |
+
+### 2026-06-12 05:56:20 — mode: current — commit: `692adb3-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 97 | 61 | 55 | 18 | 202856 | 84 |
+| WALK | 86 | 70 | 67 | 17 | 200732 | 83 |
+| VISTA | 82 | 68 | 63 | 17 | 203686 | 81 |
+| SPRINT | 97 | 55 | 49 | 17 | 201142 | 80 |
+
+### 2026-06-12 05:57:54 — mode: current — commit: `692adb3-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 82 | 25 | 19 | 18 | 202856 | 73 |
+| WALK | 83 | 69 | 65 | 17 | 200728 | 75 |
+| VISTA | 82 | 68 | 64 | 17 | 203656 | 75 |
+| SPRINT | 84 | 68 | 63 | 17 | 201033 | 76 |
+
+### 2026-06-12 06:01:39 — mode: current — commit: `831e764-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 85 | 20 | 17 | 18 | 202856 | 69 |
+| WALK | 86 | 71 | 67 | 17 | 200729 | 74 |
+| VISTA | 84 | 71 | 67 | 17 | 203679 | 76 |
+| SPRINT | 84 | 65 | 54 | 17 | 201039 | 76 |
+
+### 2026-06-12 06:26:38 — mode: url:https://primal-hunt-bslv.vercel.app — commit: `external`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 122 | 104 | 22 | 18 | 194854 | 82 |
+| WALK | 111 | 18 | 13 | 17 | 200897 | 82 |
+| VISTA | 59 | 43 | 38 | 17 | 198538 | 84 |
+| SPRINT | 78 | 55 | 48 | 17 | 200751 | 84 |
+
+### 2026-06-12 06:28:24 — mode: url:https://primal-hunt-bslv.vercel.app — commit: `external`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 50 | 26 | 20 | 18 | 202856 | 69 |
+| WALK | 99 | 58 | 45 | 17 | 200684 | 71 |
+| VISTA | 99 | 59 | 51 | 17 | 203834 | 74 |
+| SPRINT | 98 | 57 | 48 | 17 | 200922 | 74 |
+
+### 2026-06-12 06:37:31 — mode: current — commit: `db1f814-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 120 | 110 | 101 | 18 | 202856 | 72 |
+| WALK | 120 | 108 | 101 | 17 | 200799 | 74 |
+| VISTA | 120 | 108 | 100 | 17 | 203746 | 76 |
+| SPRINT | 121 | 106 | 99 | 17 | 201257 | 80 |
+
+### 2026-06-12 06:39:05 — mode: current — commit: `db1f814-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 120 | 110 | 100 | 18 | 202856 | 80 |
+| WALK | 120 | 109 | 100 | 17 | 200801 | 83 |
+| VISTA | 120 | 109 | 100 | 17 | 203747 | 82 |
+| SPRINT | 120 | 109 | 101 | 17 | 201249 | 83 |
+
+### 2026-06-12 07:17:20 — mode: url:https://primal-hunt-bslv.vercel.app — commit: `external`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 93 | 28 | 17 | 18 | 202753 | 81 |
+| WALK | 90 | 75 | 70 | 17 | 200745 | 82 |
+| VISTA | 81 | 67 | 63 | 17 | 203682 | 81 |
+| SPRINT | 83 | 65 | 54 | 17 | 201018 | 80 |
+

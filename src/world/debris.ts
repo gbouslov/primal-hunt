@@ -41,14 +41,17 @@ export class Debris {
     this.bones(bone);
     this.ribcages(bone);
     this.antlers();
-    void this.loadRocks();
-    void this.loadLogs();
-    void this.loadDeadTrees();
-    void this.loadBranches();
-    void this.loadGroundRocks();
-    void this.loadBarkDebris();
+    // GLB loads staggered 700ms apart from t+2s: parsing all six on the main
+    // thread in one burst caused visible spawn-frame stutter (PERF-REPORT
+    // 2026-06-12: SPAWN p1 17 vs steady-state 70). Purely cosmetic meshes —
+    // placement stays deterministic regardless of arrival time.
+    const loads = [
+      () => this.loadRocks(), () => this.loadLogs(), () => this.loadDeadTrees(),
+      () => this.loadBranches(), () => this.loadGroundRocks(), () => this.loadBarkDebris(),
+    ];
+    loads.forEach((load, i) => setTimeout(() => void load(), 2000 + i * 700));
     scene.add(this.group);
-    new Landmarks(scene, terrain); // self-contained static set-pieces (INTEGRATION-LANDMARKS.md)
+    setTimeout(() => new Landmarks(scene, terrain), 7000); // deferred — see stagger note above
 
     WorldQuality.register({
       key: 'debris.density', label: 'Debris Density', kind: 'slider',
