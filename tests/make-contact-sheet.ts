@@ -1,4 +1,4 @@
-// Build a 6-up contact sheet from the hunt-arsenal aim screenshots so the visual
+// Build a contact sheet from the hunt-arsenal screenshots so the visual
 // distinctness of each weapon's FP read is provable at a glance.
 // `bun tests/make-contact-sheet.ts` → verification/hunt-arsenal/CONTACT-SHEET.png
 
@@ -11,6 +11,7 @@ const TILES = [
   ['atlatl', 'ATLATL — LEVER · FAST', '2-aim'],
   ['sling', 'SLING — SWIFT · ENDLESS', '2-aim'],
   ['club', 'CLUB — CLOSE · BRUTAL', '1-idle'],
+  ['torch', 'TORCH — DRIVE · FEAR', '1-idle'],
   ['rock', 'ROCK — QUICK · CRUDE', '2-aim'],
   ['throwingStick', 'KYLIE — CURVE · MID', '2-aim'],
   ['woodenSpear', 'WOOD SPEAR — THRUST · JAB', '2-aim'],
@@ -33,7 +34,7 @@ const html = `<!doctype html><html><head><style>
     color:#e0a35c;font-size:15px;font-weight:700;letter-spacing:.18em}
   .title{color:#ece4d2;font-size:20px;letter-spacing:.3em;padding:10px 14px 0}
 </style></head><body>
-  <div class="title">PRIMAL HUNT — HUNT ARSENAL · EIGHT TOOLS AT A GLANCE</div>
+  <div class="title">PRIMAL HUNT — HUNT ARSENAL · NINE TOOLS AT A GLANCE</div>
   <div class="sheet">${TILES.map(cell).join('')}</div>
 </body></html>`;
 

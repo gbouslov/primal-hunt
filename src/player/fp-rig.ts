@@ -26,7 +26,7 @@ const TIP_LOCAL = new THREE.Vector3(0, 0.04, -0.5); // weapon-tip offset in hand
 /** Viewmodel scale per weapon — keeps every part < ~0.9m from the camera. */
 const VM_SCALE: Record<WeaponKind, number> = {
   spear: 0.38, atlatl: 0.42, sling: 0.55, rock: 0.85,
-  sharpStone: 0.8, club: 0.5, throwingStick: 0.5, woodenSpear: 0.4,
+  sharpStone: 0.8, club: 0.5, torch: 0.58, throwingStick: 0.5, woodenSpear: 0.4,
   heavySpear: 0.32, bow: 0.5, bareHands: 1,
 };
 
@@ -110,6 +110,10 @@ const OVERRIDES: Partial<Record<WeaponKind, Partial<Record<RigState, Pose>>>> = 
     carry: pose([0.34, -0.24, -0.46], [1.05, -0.2, 0.15], true, 8, true), // rested on the shoulder
     swing: pose([-0.08, -0.14, -0.5], [-0.55, -0.5, -0.55], true, 18, false),
   },
+  torch: {
+    carry: pose([0.28, -0.22, -0.5], [0.78, -0.2, 0.08], true, 8, true), // flame held forward, readable at frame edge
+    swing: pose([-0.08, -0.12, -0.52], [-0.48, -0.52, -0.45], true, 18, false),
+  },
   throwingStick: {
     windup: pose([0.38, -0.02, -0.2], [0.45, 0.35, 0.3], true, 12, false), // cocked across the body
   },
@@ -156,6 +160,7 @@ export class FPRig {
   private euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private target = new THREE.Vector3();
   private offTarget = new THREE.Vector3();
+  private torchT = 0;
   // swing arc trail (additive ribbon following the weapon tip)
   private trail: THREE.Mesh;
   private trailMat: THREE.MeshBasicMaterial;
@@ -257,6 +262,7 @@ export class FPRig {
     if (weapon === 'spear') g.position.set(0, 0.01, 0.02); // grip slightly behind shaft centre
     if (weapon === 'sling') g.position.set(0, 0.02, -0.01); // cord ends pinched in the fist
     if (weapon === 'rock' || weapon === 'sharpStone') g.position.set(0, 0.025, -0.015); // cupped
+    if (weapon === 'torch') g.position.set(0, 0.01, -0.02); // flame forward of the knuckles
     this.hand.add(g);
     this.setupVm(g);
     this.vms.set(weapon, g);
@@ -281,6 +287,7 @@ export class FPRig {
         nock.position.z = state === 'windup' ? spinPhase * NOCK_DRAW : 0; // arrow slides to the cheek
       }
     }
+    if (weapon === 'torch') this.updateTorch(held, dt);
 
     // look-velocity sway: derive yaw/pitch rates from the camera quaternion
     this.euler.setFromQuaternion(this.camera.quaternion);
@@ -312,6 +319,25 @@ export class FPRig {
     this.offHand.position.lerp(this.offTarget, 1 - Math.exp(-OFFHAND_RATE * dt));
 
     this.updateTrail(dt, state === 'swing' || state === 'jab');
+  }
+
+  /** Cheap local flame life: no particles, just two mesh scales + a non-shadow point light. */
+  private updateTorch(held: THREE.Group, dt: number): void {
+    this.torchT += dt;
+    const flicker = 1 + Math.sin(this.torchT * 19.7) * 0.07 + Math.sin(this.torchT * 31.1) * 0.035;
+    const lean = Math.sin(this.torchT * 11.3) * 0.012;
+    const outer = held.getObjectByName('torchFlameOuter');
+    if (outer) {
+      outer.scale.set(0.92 * flicker, 1.05 + (flicker - 1) * 0.8, 1.0);
+      outer.position.set(lean, 0, -0.64);
+    }
+    const inner = held.getObjectByName('torchFlameInner');
+    if (inner) {
+      inner.scale.set(0.48 * flicker, 0.56 + (flicker - 1) * 0.45, 0.72);
+      inner.position.set(-lean * 0.6, 0, -0.66);
+    }
+    const light = held.getObjectByName('torchLight') as THREE.PointLight | null;
+    if (light) light.intensity = 0.95 + (flicker - 1) * 1.7;
   }
 
   /** Additive ribbon that streaks from the weapon tip while swinging, then fades. */

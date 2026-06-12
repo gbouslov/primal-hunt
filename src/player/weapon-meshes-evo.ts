@@ -49,9 +49,13 @@ interface EvoAssets {
   stave: THREE.BufferGeometry;
   bowString: THREE.BufferGeometry;
   bowGrip: THREE.BufferGeometry;
+  torchWrap: THREE.BufferGeometry;
+  torchFlame: THREE.BufferGeometry;
   lash: THREE.BufferGeometry;
   sinewRing: THREE.BufferGeometry;
   charred: THREE.MeshStandardMaterial;
+  ember: THREE.MeshStandardMaterial;
+  flame: THREE.MeshBasicMaterial;
   sinew: THREE.MeshStandardMaterial;
 }
 
@@ -101,9 +105,13 @@ function e(): EvoAssets {
     stave,
     bowString: new THREE.CylinderGeometry(0.0045, 0.0045, 1.02, 4),
     bowGrip: new THREE.CylinderGeometry(0.021, 0.021, 0.13, 7),
+    torchWrap: new THREE.CylinderGeometry(0.05, 0.04, 0.16, 7),
+    torchFlame: new THREE.ConeGeometry(0.075, 0.22, 7),
     lash: new THREE.TorusGeometry(0.028, 0.008, 5, 10),
     sinewRing: new THREE.TorusGeometry(0.026, 0.005, 4, 9),
     charred: new THREE.MeshStandardMaterial({ color: 0x33241a, roughness: 0.95, flatShading: true }),
+    ember: new THREE.MeshStandardMaterial({ color: 0x1d1510, emissive: 0xff5a1f, emissiveIntensity: 0.9, roughness: 1 }),
+    flame: new THREE.MeshBasicMaterial({ color: 0xffb33a, transparent: true, opacity: 0.72, depthWrite: false }),
     sinew: new THREE.MeshStandardMaterial({ color: 0xa89274, roughness: 0.9 }), // dried tendon
   };
   return evo;
@@ -213,6 +221,37 @@ export function buildBowVm(): THREE.Group {
   arrow.position.z = -0.039; // nock end (z +0.39) rests on the string plane
   nock.add(arrow);
   g.add(stave, string, grip, nock);
+  return shadowed(g);
+}
+
+/** Burning torch: herd-driving light, not a thrown projectile. */
+export function buildTorchVm(): THREE.Group {
+  const g = new THREE.Group();
+  const m = weaponMats();
+  const shaft = new THREE.Mesh(e().clubHandle, m.wood);
+  shaft.position.z = -0.2;
+  const wrap = new THREE.Mesh(e().torchWrap, e().ember);
+  wrap.rotation.x = Math.PI / 2;
+  wrap.position.z = -0.47;
+  const lashA = new THREE.Mesh(e().lash, m.leather);
+  lashA.position.z = -0.38;
+  const lashB = new THREE.Mesh(e().lash, m.leather);
+  lashB.position.z = -0.54;
+  const flameOuter = new THREE.Mesh(e().torchFlame, e().flame);
+  flameOuter.name = 'torchFlameOuter';
+  flameOuter.rotation.x = -Math.PI / 2;
+  flameOuter.position.z = -0.64;
+  const flameInner = flameOuter.clone();
+  flameInner.name = 'torchFlameInner';
+  flameInner.material = new THREE.MeshBasicMaterial({
+    color: 0xfff0a3, transparent: true, opacity: 0.62, depthWrite: false,
+  });
+  flameInner.scale.set(0.52, 0.52, 0.72);
+  flameInner.position.z = -0.66;
+  const light = new THREE.PointLight(0xff8a2a, 1.1, 3.2, 2);
+  light.name = 'torchLight';
+  light.position.set(0, 0.03, -0.6);
+  g.add(shaft, wrap, lashA, lashB, flameOuter, flameInner, light);
   return shadowed(g);
 }
 

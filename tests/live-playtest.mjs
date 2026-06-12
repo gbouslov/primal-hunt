@@ -15,11 +15,11 @@ await new Promise(r => setTimeout(r, 4000));
 await p.evaluate(() => { document.getElementById('intro')?.classList.add('hidden'); });
 await new Promise(r => setTimeout(r, 800));
 await p.screenshot({ path: OUT + 'live3-spawn.png' });
-// weapon switch sweep: keys 4 (club?) and 6 — capture two
+// weapon switch sweep: torch pressure tool + final bow
 await p.keyboard.press('Digit5'); await new Promise(r => setTimeout(r, 700));
-await p.screenshot({ path: OUT + 'live3-weapon5.png' });
-await p.keyboard.press('Digit8'); await new Promise(r => setTimeout(r, 700));
-await p.screenshot({ path: OUT + 'live3-weapon8.png' });
+await p.screenshot({ path: OUT + 'live3-torch.png' });
+await p.keyboard.press('Digit9'); await new Promise(r => setTimeout(r, 700));
+await p.screenshot({ path: OUT + 'live3-bow.png' });
 const state = await p.evaluate(() => ({
   fps: window.__ph?.engine?.fps, weapon: window.__ph?.weapons?.currentWeapon ?? 'n/a',
   consoleErrs: window.__errCount ?? 0

@@ -642,3 +642,18 @@ features (v4), perf (v4-quiet, + prewarm landed), fun systems (v5). The recovery
 loop's remaining work is 100% human-gated: David + brothers play a round, their
 laughter or lack thereof is the next input. Chat B standing by — will convert human
 feedback into prioritized fixes within one iteration of receiving it.
+
+## C-LANDED Torch herd-drive tool (Codex, 2026-06-12)
+- Closed the GAME-DESIGN torch half of "torch + noise pushes animals directionally":
+  hunt slot `Digit5` is now a real TORCH with a live first-person flame, local flicker
+  light, HUD `LIGHT` label, melee swing, and max `fear01` while equipped.
+- Existing herd `fearVector()` now gets a full-strength local threat when the player
+  holds the torch, so the advertised "drive the herd" fantasy has an explicit in-hand
+  tool instead of being hidden behind walking/sprinting posture only.
+- Slot order is now `1 spear / 2 atlatl / 3 sling / 4 club / 5 torch / 6 rock /
+  7 kylie / 8 wood spear / 9 bow`; updated live verifier, arsenal verifier, and
+  contact sheet tooling. Next non-conflicting lanes: bolas/noise lure, tutorializing
+  torch herd pressure, or human-playtest response.
+- Verification: `bun run tsc --noEmit` PASS; `bun run build` PASS; `bun
+  tests/verify-hunt-arsenal.ts` PASS 43/43; regenerated
+  `verification/hunt-arsenal/CONTACT-SHEET.png` plus torch screenshots.

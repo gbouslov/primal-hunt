@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import {
-  buildArrowMesh, buildBareHandsVm, buildBowVm, buildClubVm, buildHeavySpearMesh,
+  buildArrowMesh, buildBareHandsVm, buildBowVm, buildClubVm, buildHeavySpearMesh, buildTorchVm,
   buildSharpStoneMesh, buildStickMesh, buildWoodenSpearMesh, knap, sinewWrap,
 } from './weapon-meshes-evo';
 
 // Shared weapon data (kinds, defs, contracts) + procedural meshes. WeaponSystem re-exports the API parts.
 
-/** Weapons the player can equip. Hunt mode: Digit1..4 = SLOTS. Evolution mode adds 7 more. */
+/** Weapons the player can equip. Hunt mode: Digit1..Digit9 = SLOTS. Evolution mode narrows per rung. */
 export type WeaponKind =
   | 'spear' | 'atlatl' | 'sling' | 'rock'
-  | 'sharpStone' | 'club' | 'throwingStick' | 'woodenSpear' | 'heavySpear' | 'bow' | 'bareHands';
+  | 'sharpStone' | 'club' | 'torch' | 'throwingStick' | 'woodenSpear' | 'heavySpear' | 'bow' | 'bareHands';
 
 /** Legacy hunt projectiles. main.ts's DAMAGE table is exhaustive over this union — DO NOT widen. */
 export type ProjectileKind = 'spear' | 'dart' | 'stone' | 'rock';
@@ -26,12 +26,12 @@ export const TIP_OFFSET: Record<AnyProjectileKind, number> = {
 };
 
 /**
- * Hunt-mode arsenal (Digit1..Digit7 + mousewheel). The lobby's chosen weapon is the
+ * Hunt-mode arsenal (Digit1..Digit9 + mousewheel). The lobby's chosen weapon is the
  * STARTING equip (configure({ current })); every weapon here is switchable in-game.
  * Evolution overrides the whole slot list via configure({ allowed }).
  */
 export const SLOTS: WeaponKind[] = [
-  'spear', 'atlatl', 'sling', 'club', 'rock', 'throwingStick', 'woodenSpear', 'bow',
+  'spear', 'atlatl', 'sling', 'club', 'torch', 'rock', 'throwingStick', 'woodenSpear', 'bow',
 ];
 
 /** Per-weapon HUD copy + ammo semantics. `sticks` = thrown weapon lands retrievable;
@@ -49,12 +49,13 @@ export const WEAPON_HUD: Record<WeaponKind, WeaponHudInfo> = {
   sling: { name: 'SLING', ammoLabel: 'STONES', infinite: true, sticks: false, melee: false },
   rock: { name: 'ROCK', ammoLabel: 'ROCKS', infinite: true, sticks: false, melee: false },
   sharpStone: { name: 'SHARP STONE', ammoLabel: 'STONES', infinite: true, sticks: false, melee: false },
-  club: { name: 'CLUB', ammoLabel: 'CLUB', infinite: true, sticks: false, melee: true },
+  club: { name: 'CLUB', ammoLabel: 'MELEE', infinite: true, sticks: false, melee: true },
+  torch: { name: 'TORCH', ammoLabel: 'LIGHT', infinite: true, sticks: false, melee: true },
   throwingStick: { name: 'KYLIE', ammoLabel: 'STICKS', infinite: true, sticks: false, melee: false },
   woodenSpear: { name: 'WOOD SPEAR', ammoLabel: 'SPEARS', infinite: false, sticks: true, melee: false },
   heavySpear: { name: 'HEAVY SPEAR', ammoLabel: 'SPEARS', infinite: false, sticks: true, melee: false },
   bow: { name: 'BOW', ammoLabel: 'ARROWS', infinite: false, sticks: true, melee: false },
-  bareHands: { name: 'BARE HANDS', ammoLabel: 'FISTS', infinite: true, sticks: false, melee: true },
+  bareHands: { name: 'BARE HANDS', ammoLabel: 'MELEE', infinite: true, sticks: false, melee: true },
 };
 /** Projectiles that stick into terrain + are retrievable (vs despawn-on-impact). */
 export const PROJ_STICKS: Record<AnyProjectileKind, boolean> = {
@@ -98,6 +99,10 @@ export const DEFS: Record<WeaponKind, WeaponDef> = {
   club: {
     projectile: null, speed: 0, windupS: 0, cooldownS: 0.25, maxCarry: Infinity, lobUp: 0,
     melee: { range: 2.2, arcRad: (70 * Math.PI) / 180, swingS: 0.45, pose: 'swing' },
+  },
+  torch: {
+    projectile: null, speed: 0, windupS: 0, cooldownS: 0.25, maxCarry: Infinity, lobUp: 0,
+    melee: { range: 1.8, arcRad: (64 * Math.PI) / 180, swingS: 0.42, pose: 'swing' },
   },
   throwingStick: { projectile: 'stick', speed: 22, windupS: 0.2, cooldownS: 0.9, maxCarry: Infinity, lobUp: 0.1, spinRad: 14, curveAccel: 5 },
   woodenSpear: {
@@ -318,7 +323,7 @@ function buildSlingVm(): THREE.Group {
 
 const HELD_BUILD: Record<WeaponKind, () => THREE.Group> = {
   spear: buildSpearMesh, atlatl: buildAtlatlVm, sling: buildSlingVm, rock: buildRockMesh,
-  sharpStone: buildSharpStoneMesh, club: buildClubVm, throwingStick: buildStickMesh,
+  sharpStone: buildSharpStoneMesh, club: buildClubVm, torch: buildTorchVm, throwingStick: buildStickMesh,
   woodenSpear: buildWoodenSpearMesh, heavySpear: buildHeavySpearMesh,
   bow: buildBowVm, bareHands: buildBareHandsVm,
 };

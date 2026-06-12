@@ -367,7 +367,7 @@ export class HUD implements WeaponHudSink {
     this.weapAmmo.innerHTML = '';
     this.ammoPips.length = 0;
     if (s.melee) {
-      this.weapAmmo.append(el('span', 'ph-hud-amelee', 'MELEE'));
+      this.weapAmmo.append(el('span', 'ph-hud-amelee', s.ammoLabel));
       return;
     }
     if (s.infinite || !Number.isFinite(s.max)) {

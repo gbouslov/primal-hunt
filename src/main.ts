@@ -356,7 +356,7 @@ function bootGame(
   });
 
   (window as unknown as Record<string, unknown>).__ph =
-    { engine, terrain, player, grass, herd, fauna, net, session,
+    { engine, terrain, player, grass, herd, fauna, weapons, net, session,
       daily: isDaily ? { date: roundDateStr, seed: activeSeed, practice: practiceRun } : null,
       // Verification signals: the applied per-species hunt feel + perk (species5).
       species: self.species, perk, huntProfile: buildHuntProfile(self.species),
@@ -373,13 +373,13 @@ function bootGame(
   const stealth01 = 1 - perk.detectionMul; // afarensis 0.2, others 0.0
   const stealthFear = 1 - stealth01; // afarensis ×0.8 presence, others ×1.0
 
-  // STEERABLE FEAR scariness (GAME-DESIGN §2): posture → 0..1 fear weight the herd
-  // steers away from. Crouched creep barely registers; a sprinting hunter shoves.
-  // Torch-bearer (1.0) lands when the arsenal agent ships torches — wire it here.
+  // STEERABLE FEAR scariness (GAME-DESIGN §2): posture/tool → 0..1 fear weight the
+  // herd steers away from. Crouched creep barely registers; a lit torch shoves.
   // Afarensis stealth attenuates the projected fear (animals notice it later).
-  const scariness = (): number =>
-    (player.isCrouched ? 0.1 : player.groundSpeed > 7 ? 0.6 : player.groundSpeed > 0.5 ? 0.3 : 0.2)
-    * stealthFear;
+  const scariness = (): number => {
+    const postureFear = player.isCrouched ? 0.1 : player.groundSpeed > 7 ? 0.6 : player.groundSpeed > 0.5 ? 0.3 : 0.2;
+    return (weapons.currentWeapon === 'torch' ? 1 : postureFear) * stealthFear;
+  };
   // DETECTION stealth (PLAYTEST-VERDICT #1/#9 — the crouch-creep that closes to throw
   // range): stance drives stepMode's alert-radius cut; afarensis adds its species bonus.
   // Crouched-slow ≈ 10.5m detection; walking ~23m; sprinting = full 30m.

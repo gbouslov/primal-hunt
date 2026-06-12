@@ -13,18 +13,18 @@ import {
 const OUT = new URL('../verification/hunt-arsenal/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
-// Slot order mirrors SLOTS in weapon-meshes.ts: 1..7. Bow is reachable by wheel
-// (it's in the evolution ladder but we expose+verify its hunt FP read here too).
+// Slot order mirrors SLOTS in weapon-meshes.ts: Digit1..Digit9.
 // windup = ms to hold LMB past DEFS windupS before release actually throws.
 const SLOTS = [
   { key: 'Digit1', kind: 'spear', name: 'SPEAR', ammo: 'pips', windup: 80 },
   { key: 'Digit2', kind: 'atlatl', name: 'ATLATL', ammo: 'pips', windup: 650 }, // windupS 0.5
   { key: 'Digit3', kind: 'sling', name: 'SLING', ammo: 'inf', windup: 950 }, // windupS 0.8
   { key: 'Digit4', kind: 'club', name: 'CLUB', ammo: 'melee', windup: 40 },
-  { key: 'Digit5', kind: 'rock', name: 'ROCK', ammo: 'inf', windup: 80 },
-  { key: 'Digit6', kind: 'throwingStick', name: 'KYLIE', ammo: 'inf', windup: 320 }, // windupS 0.2
-  { key: 'Digit7', kind: 'woodenSpear', name: 'WOOD SPEAR', ammo: 'pips', windup: 450 }, // windupS 0.3
-  { key: 'Digit8', kind: 'bow', name: 'BOW', ammo: 'pips', windup: 900, bow: true }, // draw 0.3-1.1s, LMB-hold
+  { key: 'Digit5', kind: 'torch', name: 'TORCH', ammo: 'melee', windup: 40 },
+  { key: 'Digit6', kind: 'rock', name: 'ROCK', ammo: 'inf', windup: 80 },
+  { key: 'Digit7', kind: 'throwingStick', name: 'KYLIE', ammo: 'inf', windup: 320 }, // windupS 0.2
+  { key: 'Digit8', kind: 'woodenSpear', name: 'WOOD SPEAR', ammo: 'pips', windup: 450 }, // windupS 0.3
+  { key: 'Digit9', kind: 'bow', name: 'BOW', ammo: 'pips', windup: 900, bow: true }, // draw 0.3-1.1s, LMB-hold
 ];
 
 interface HudRead { name: string; pips: number; pipsOn: number; inf: boolean; melee: boolean; ret: string; }
