@@ -29,11 +29,22 @@
     #intro {
       position: absolute; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 14px;
-      background: rgba(6,10,14,0.72); color: #e8e2d4; pointer-events: auto;
+      color: #e8e2d4; pointer-events: auto;
       transition: opacity 0.4s; cursor: pointer;
+      /* letterbox: dark bands top+bottom, world visible in the center */
+      background:
+        linear-gradient(to bottom, rgba(4,7,10,0.82) 0%, rgba(4,7,10,0) 28%),
+        linear-gradient(to top,    rgba(4,7,10,0.82) 0%, rgba(4,7,10,0) 28%);
     }
-    #intro h1 { font-size: 42px; letter-spacing: 8px; font-weight: 600; }
-    #intro p { font-size: 14px; color: #b9b0a0; }
+    #intro h1 {
+      font-size: 42px; letter-spacing: 8px; font-weight: 600;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.9), 0 0 32px rgba(0,0,0,0.7);
+    }
+    #intro p {
+      font-size: 14px; color: #d6cebc;
+      text-shadow: 0 1px 8px rgba(0,0,0,0.95), 0 0 20px rgba(0,0,0,0.8);
+      background: rgba(4,7,10,0.38); padding: 6px 16px; border-radius: 4px;
+    }
     #intro.hidden { opacity: 0; pointer-events: none; }
   </style>
 </head>

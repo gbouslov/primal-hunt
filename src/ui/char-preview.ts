@@ -144,6 +144,8 @@ export class CharPreview {
     this.camera.position.set(0, 1.65, 5.1);
     this.camera.lookAt(0, 1.0, 0);
     this.scene.add(this.turntable);
+    // Initial orientation — start from zero so the sway loop governs facing.
+    this.turntable.rotation.y = 0;
 
     // stone dais + buried ring
     const dais = new THREE.Mesh(
@@ -279,9 +281,12 @@ export class CharPreview {
     this.last = now;
     const t = now / 1000;
 
-    // solo: slow turntable; party: gentle sway so the lineup stays readable
-    if (this.members.length <= 1) this.turntable.rotation.y += dt * 0.28;
-    else this.turntable.rotation.y += (Math.sin(t * 0.22) * 0.14 - this.turntable.rotation.y) * dt * 2;
+    // solo: gentle hero sway (±10°) around front-face; party: wider sway for lineup readability
+    if (this.members.length <= 1) {
+      this.turntable.rotation.y = Math.sin(t * 0.35) * 0.17;
+    } else {
+      this.turntable.rotation.y += (Math.sin(t * 0.22) * 0.14 - this.turntable.rotation.y) * dt * 2;
+    }
 
     this.fire.intensity = 11 * (0.82 + 0.18 * Math.sin(t * 11) * Math.sin(t * 5.3) + 0.1 * Math.sin(t * 23));
     const pos = this.embers.geometry.getAttribute('position') as THREE.BufferAttribute;
