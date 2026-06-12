@@ -1157,3 +1157,15 @@ device report shows the floors aren't enough.
   `BEGIN EVOLUTION` ready on the host party screen.
 - Verification: `npx tsc --noEmit`, `npx vite build`, focused browser smoke, and
   `bun tests/e2e.ts` PASS 22/22 including both one-click party URL cases.
+
+## DEPLOYED one-click party invite URLs (Codex, 2026-06-12)
+- PROD now points at `bace330`, carrying one-click party join links and the
+  party-screen copy link.
+- Ship gauntlet: `bun tests/ship.ts --deploy` PASS through tsc, build, e2e,
+  evo-share, social-preview, perf, clean-worktree build, API staging, Vercel
+  production deploy, and live check. Perf note: deploy gate SPAWN p5 was 108.
+- Stable prod URL: `https://primal-hunt-bslv.vercel.app` HTTP 200. Deploy URL:
+  `https://primal-hunt-3hfomxc5c-bslv.vercel.app`.
+- Live party smoke: hosted `/?party=ABCD&mode=evolution` opens directly to
+  `HUNTING PARTY · INVITE ACCEPTED`, shows code `ABCD`, exposes
+  `COPY PARTY LINK`, and keeps `BEGIN EVOLUTION` as the host start action.
