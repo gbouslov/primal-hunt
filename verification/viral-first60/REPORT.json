@@ -1,0 +1,134 @@
+{
+  "loadingEarly": {
+    "exists": true,
+    "opacity": "1",
+    "hidden": true,
+    "text": "TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE."
+  },
+  "firstMetrics": {
+    "elements": [
+      {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 800,
+        "text": "TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.",
+        "cls": "ph-hidden",
+        "id": "ph-loading"
+      },
+      {
+        "x": 470,
+        "y": 16,
+        "w": 340,
+        "h": 93,
+        "text": "TRIBE FEAST11:58WELL-FED",
+        "cls": "ph-hud-top",
+        "id": ""
+      },
+      {
+        "x": 1088,
+        "y": 18,
+        "w": 170,
+        "h": 24,
+        "text": "NNEESESSWWNWNNEESESSWWNWNNEESESSWWNW",
+        "cls": "ph-hud-compass",
+        "id": ""
+      },
+      {
+        "x": 1088,
+        "y": 46,
+        "w": 170,
+        "h": 15,
+        "text": "MAMMOTHS · 164M",
+        "cls": "ph-hud-range is-on",
+        "id": ""
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "text": "",
+        "cls": "ph-hud-prompt",
+        "id": ""
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "text": "OBJECTIVE",
+        "cls": "ph-guide-card",
+        "id": ""
+      },
+      {
+        "x": 623,
+        "y": 432,
+        "w": 34,
+        "h": 14,
+        "text": "",
+        "cls": "ph-guide-tip",
+        "id": ""
+      }
+    ],
+    "overlaps": [
+      {
+        "a": "ph-hidden",
+        "b": "ph-hud-top",
+        "area": 31620,
+        "texts": [
+          "TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.",
+          "TRIBE FEAST11:58WELL-FED"
+        ]
+      },
+      {
+        "a": "ph-hidden",
+        "b": "ph-hud-compass",
+        "area": 4080,
+        "texts": [
+          "TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.",
+          "NNEESESSWWNWNNEESESSWWNWNNEESESSWWNW"
+        ]
+      },
+      {
+        "a": "ph-hidden",
+        "b": "ph-hud-range is-on",
+        "area": 2550,
+        "texts": [
+          "TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.",
+          "MAMMOTHS · 164M"
+        ]
+      },
+      {
+        "a": "ph-hidden",
+        "b": "ph-guide-tip",
+        "area": 476,
+        "texts": [
+          "TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.",
+          ""
+        ]
+      }
+    ],
+    "canvas": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "text": "",
+      "cls": "",
+      "id": ""
+    },
+    "bodyText": "20 fps PRIMAL HUNT Click to enter the steppe — WASD move · SHIFT sprint · C crouch · SPACE jump · LMB attack · H help TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.HEALTHSTAMINASPEARSMEAT × 0TRIBE FEAST11:58WELL-FEDNNEESESSWWNWNNEESESSWWNWNNEESESSWWNWMAMMOTHS · 164MSPEARBACK TO THE FIREYOU RISE AGAINRESPAWNING AT CAMP…OBJECTIVETHE HUNTER’S GUIDEMOVEW A S DMOVESHIFTSPRINTC / CTRLCROUCHSPACEJUMPHUNTF / RMBAIMLMB HOLD → RELEASETHROW1 – 9 / 0WEAPONS5TORCH HERD DRIVE6ROCK NOISE DR"
+  },
+  "lateMetrics": {
+    "labelsInDom": [],
+    "loading": {
+      "exists": true,
+      "opacity": "0",
+      "hidden": true,
+      "display": "flex"
+    },
+    "visibleText": "20 fps PRIMAL HUNT Click to enter the steppe — WASD move · SHIFT sprint · C crouch · SPACE jump · LMB attack · H help TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.HEALTHSTAMINASPEARSMEAT × 0TRIBE FEAST11:52WELL-FEDNNEESESSWWNWNNEESESSWWNWNNEESESSWWNWMAMMOTHS · 164MFEED THE FIRE — Q BUILDS THE FEASTSPEARBACK TO THE FIREYOU RISE AGAINRESPAWNING AT CAMP…OBJECTIVEBUILD THE FEAST — the FEAST METER (top) starts empty and only climbs. Hunt animals → BUTCHER carcasses HOLD E for MEAT → press Q to feed the fire. Use torch 5, rock noise 6, and bolas 0 to drive mammoths onto frozen lakes for cracked-ice kills. Each meat earns WELL-FED. Grow the biggest feast before SUNDOWN.1 – 9/0 — WEAPONS; 5 TORCH DRIVES HERDS; 6 ROCK SPOOKS; 0 BOLAS ENTANGLETHE HUNTER’S GUIDEMOVEW A S DMOVESHI"
+  },
+  "errors": []
+}

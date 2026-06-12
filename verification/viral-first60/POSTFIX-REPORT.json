@@ -1,0 +1,12 @@
+{
+  "bodyHasName": false,
+  "domNameTexts": [],
+  "visibleHudText": "20 fps PRIMAL HUNT Click to enter the steppe — WASD move · SHIFT sprint · C crouch · SPACE jump · LMB attack · H help TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE.HEALTHSTAMINASPEARSMEAT × 0TRIBE FEAST11:54WELL-FEDNNEESESSWWNWNNEESESSWWNWNNEESESSWWNWMAMMOTHS · 164MFEED THE FIRE — Q BUILDS THE FEASTSPEARBACK TO THE FIREYOU RISE AGAINRESPAWNING AT CAMP…OBJECTIVEBUILD THE FEAST — the FEAST METER (top) starts empty and only climbs. Hunt animals → BUTCHER carcasses HOLD E for MEA",
+  "loading": {
+    "exists": true,
+    "className": "ph-hidden",
+    "opacity": "0",
+    "display": "flex",
+    "hidden": true
+  }
+}

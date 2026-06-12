@@ -1,0 +1,14 @@
+{
+  "early": {
+    "exists": true,
+    "opacity": "0",
+    "hidden": true,
+    "text": "TRACKING THE HERD…THE KYLIE CURVES. LEAD YOUR THROW."
+  },
+  "late": {
+    "exists": true,
+    "opacity": "0",
+    "hidden": true,
+    "display": "flex"
+  }
+}

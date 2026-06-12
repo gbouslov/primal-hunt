@@ -55,6 +55,10 @@ export class Mammoth {
   private onFoot?: (f: Footfall) => void;
   private readonly _foot = new THREE.Vector3();
   private wound!: THREE.Mesh; // matted blood patch, opacity driven by limp
+  // Idle weight-shift: slow lateral sway + occasional hind-foot unweight. Deterministic.
+  private shiftPhase = 0; // driven by member index in herd.ts; set post-construction
+  private hindUnweight = 0; // 0..1 blend for the unweighted hind foot lift
+  private hindUnwPhase = 0; // phase for the small puff trigger gate
 
   constructor(fur?: FurMaterialSet) {
     this.fur = fur ?? new FurMaterialSet(10);
@@ -173,7 +177,11 @@ export class Mammoth {
     const slim = cfg.hind ? 0.9 : 1;
     const upGeo = legGeometry(0.34 * slim, 0.27 * slim, cfg.up, false);
     scaleUV(upGeo, 3, 1.5);
-    bakeFurLen(upGeo, (_x, y) => 0.05 + 0.07 * THREE.MathUtils.clamp(1 + y / cfg.up, 0, 1));
+    bakeFurLen(upGeo, (_x, y) => {
+      // more fur at the thigh (top, y near 0) tapering toward knee junction below
+      const top = THREE.MathUtils.clamp(1 + y / cfg.up, 0, 1); // 1 at top, 0 at knee
+      return 0.06 + 0.10 * top; // shaggy thigh → less shaggy knee
+    });
     bakeTint(upGeo, (x, y, _z, c) => { // hip-crease + inner-leg occlusion
       const top = THREE.MathUtils.clamp(1 + y / cfg.up, 0, 1);
       const inner = THREE.MathUtils.clamp((-x * Math.sign(cfg.x)) / 0.3, 0, 1);
@@ -184,16 +192,34 @@ export class Mammoth {
     lower.position.y = -cfg.up;
     root.add(lower);
     const loGeo = legGeometry(0.25 * slim, 0.21 * slim, cfg.lo, true);
-    bakeTint(loGeo, (_x, _y, _z, c) => c.setScalar(0.96));
-    const loMesh = new THREE.Mesh(loGeo, skin);
-    loMesh.castShadow = true;
-    lower.add(loMesh);
+    scaleUV(loGeo, 3, 1.5);
+    bakeFurLen(loGeo, (_x, y) => {
+      // shaggy at the thigh-shin junction (y=0), tapers to near-zero at the hoof
+      const shaft = THREE.MathUtils.clamp(1 + y / (cfg.lo * 0.72), 0, 1);
+      return 0.09 * shaft;
+    });
+    bakeTint(loGeo, (x, y, _z, c) => {
+      // gradual darkening toward the hoof; inner-face occlusion; hoof near-black
+      const shaft = THREE.MathUtils.clamp(1 + y / (cfg.lo * 0.72), 0, 1);
+      const inner = THREE.MathUtils.clamp((-x * Math.sign(cfg.x)) / 0.25, 0, 1);
+      c.setScalar((0.55 + 0.40 * shaft) * (1 - 0.06 * inner));
+    });
+    this.furMesh(loGeo, skin, lower, 3);
     this.legs.push({ root, lower, cfg, planted: true });
   }
 
   /** Register a per-foot-plant callback (herd forwards it to puffs + net event). */
   onFootfall(cb: (f: Footfall) => void): void {
     this.onFoot = cb;
+  }
+
+  /**
+   * Seeds the idle weight-shift phase so herd members don't sway in unison.
+   * Call once after construction: `mammoth.setMemberIndex(i)`.
+   * Deterministic from index — safe in MP (no RNG per frame).
+   */
+  setMemberIndex(idx: number): void {
+    this.shiftPhase = idx * 2.399; // irrational offset (golden angle proxy) spreads the herd
   }
 
   /**
@@ -297,9 +323,17 @@ export class Mammoth {
     const s = THREE.MathUtils.clamp(speed01, 0, 1);
     const move = THREE.MathUtils.smoothstep(s, 0.02, 0.15);
     const run = THREE.MathUtils.smoothstep(s, 0.45, 0.95);
+    const idle = 1 - move; // 1 when fully stopped, 0 when moving
     // SLOW cadence: a 3.5 m animal plods. Frequency scales with speed but stays low.
     this.phase += dt * Math.PI * 2 * (0.42 + 0.62 * run) * move;
     const ph = this.phase;
+    // Idle weight-shift: slow 6 s lateral sway cycle (phase seeded per member).
+    this.shiftPhase += dt * (Math.PI * 2 / 6.0); // 6 s period
+    const shiftSin = Math.sin(this.shiftPhase); // −1..1 over 6 s
+    // Hind-foot unweight: the raised-foot phase peaks when shiftSin ≈ +1 (shifted right)
+    // or ≈ -1 (shifted left). We gate on |shiftSin| > 0.82 to catch the peak on each side.
+    const unweightTarget = idle * THREE.MathUtils.smoothstep(Math.abs(shiftSin), 0.82, 0.98);
+    this.hindUnweight += (unweightTarget - this.hindUnweight) * Math.min(1, dt * 2.5);
 
     const swing = move * (0.32 + 0.24 * run);
     const knee = move * (0.45 + 0.30 * run);
@@ -313,6 +347,18 @@ export class Mammoth {
       leg.root.rotation.x = -Math.sin(p) * swing * f * limpF;
       leg.lower.rotation.x = Math.max(0, Math.cos(p)) * knee * (leg.cfg.hind ? 0.7 : 1) * limpF;
 
+      // Idle hind-foot unweight: when the body leans, the unloaded hind leg lifts slightly.
+      // shiftSin > 0 = leaning +Z axis (right in local), unweights the opposite (left x>0) hind.
+      if (leg.cfg.hind && idle > 0.05) {
+        // Which side is unweighted: body leans toward +x (shiftSin > 0) → left hind (x>0) unweights.
+        const isUnweightedSide = (leg.cfg.x > 0) === (shiftSin > 0);
+        if (isUnweightedSide) {
+          // tiny lift: backward hip rotation + small knee bend
+          leg.root.rotation.x += this.hindUnweight * (-0.06);
+          leg.lower.rotation.x += this.hindUnweight * 0.09;
+        }
+      }
+
       // footfall edge: foot plants as sin(p) crosses 0 going positive (swings back)
       const planted = Math.sin(p) > 0;
       if (planted && !leg.planted && move > 0.05 && this.onFoot) {
@@ -325,8 +371,12 @@ export class Mammoth {
 
     // weight: vertical bob at 2x stride, lateral sway at stride, charge/run pitch.
     // Each footfall plants a beat — the body dips on the down-phase (heavier read).
-    this.body.position.y = move * (0.05 + 0.06 * run) * Math.sin(ph * 2 + 0.6) - move * 0.02;
-    this.body.rotation.z = move * 0.045 * Math.sin(ph) + (1 - move) * 0.012 * Math.sin(time * 0.45);
+    // Idle weight-shift: a ~2 cm lateral lean over 6 s, + tiny vertical settle on the weighted side.
+    const idleShiftZ = idle * 0.022 * shiftSin; // lateral lean ~2 cm peak
+    const idleShiftY = idle * 0.008 * Math.abs(shiftSin); // slight sink on both weight sides
+    this.body.position.y = move * (0.05 + 0.06 * run) * Math.sin(ph * 2 + 0.6) - move * 0.02 - idleShiftY;
+    this.body.rotation.z = move * 0.045 * Math.sin(ph) + (1 - move) * 0.012 * Math.sin(time * 0.45)
+      + idleShiftZ; // idle roll follows the weight shift
     this.body.rotation.x = run * 0.05 + this.aggro * 0.12 + move * 0.02 * Math.sin(ph * 2);
     const breathe = 1 + 0.012 * Math.sin(time * 0.9) * (1 - 0.5 * move);
     this.torso.scale.set(breathe, breathe, 1);

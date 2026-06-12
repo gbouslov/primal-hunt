@@ -32,12 +32,15 @@ export class RemoteAvatar {
   private speed01 = 0;
   private last = new THREE.Vector3();
   private hasLast = false;
+  private hasPose = false;
+  private requestedVisible = true;
 
   constructor(scene: THREE.Scene, appearance: Partial<CavemanAppearance>, name: string) {
     const av = new RealisticAvatar(appearance);
     this.realistic = av;
     this.body = av;
     this.group.add(av.group, makeNameTag(name));
+    this.group.visible = false;
     scene.add(this.group);
     this.ready = av.ready.catch(() => {
       // GLB 404 / decode failure → identical-API procedural Caveman.
@@ -53,6 +56,8 @@ export class RemoteAvatar {
   apply(s: PlayerState): void {
     this.group.position.set(s.x, s.y - this.body.eyeHeight, s.z);
     this.group.rotation.y = s.yaw;
+    this.hasPose = true;
+    this.group.visible = this.requestedVisible;
     this.anim = s.anim;
     this.pitch = s.pitch;
   }
@@ -73,7 +78,8 @@ export class RemoteAvatar {
   }
 
   setVisible(v: boolean): void {
-    this.group.visible = v;
+    this.requestedVisible = v;
+    this.group.visible = this.hasPose && v;
   }
 
   dispose(scene: THREE.Scene): void {
@@ -86,15 +92,21 @@ function makeNameTag(name: string): THREE.Sprite {
   cv.width = 256;
   cv.height = 64;
   const ctx = cv.getContext('2d')!;
-  ctx.font = '600 34px ui-monospace, monospace';
+  ctx.font = '600 28px ui-monospace, monospace';
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
   ctx.fillText(name.slice(0, 14), 130, 44);
   ctx.fillStyle = '#efe6d2';
   ctx.fillText(name.slice(0, 14), 128, 42);
   const tex = new THREE.CanvasTexture(cv);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
-  sprite.scale.set(1.6, 0.4, 1);
-  sprite.position.y = 2.15;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex,
+    depthTest: true,
+    depthWrite: false,
+    opacity: 0.78,
+    transparent: true,
+  }));
+  sprite.scale.set(0.62, 0.16, 1);
+  sprite.position.y = 2.08;
   return sprite;
 }

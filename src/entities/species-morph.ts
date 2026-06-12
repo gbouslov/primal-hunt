@@ -9,11 +9,19 @@ import { addFurShells, addHeadCharacter } from './garments';
  *
  * Each rung is HAND-TUNED via a per-species preset table (PRESETS below), not a
  * formula interpolated across rungs — five species, five deliberate looks:
- *   1 afarensis       — tiny (0.62), full fur, deepest stoop, most archaic skull
- *   2 erectus         — near-full height, sparse chest/shoulder fur, slight stoop
- *   3 heidelbergensis — tall + broad, trace fur, heavy brow, upright
- *   4 neanderthal     — barrel-chested (1.18× breadth), NO fur, STRONGEST brow/jaw
- *   5 sapiens         — lean, hairless, modern skull (no brow/jaw add at all)
+ *   1 afarensis       — SHORTEST + slimmest, full fur, deepest stoop, archaic skull
+ *   2 erectus         — TALL + lean (first striding runner), sparse fur, slight stoop
+ *   3 heidelbergensis — TALLEST + broad, trace fur, heavy brow, upright
+ *   4 neanderthal     — SHORT but WIDEST (barrel chest 1.22×), NO fur, upright-heavy
+ *   5 sapiens         — medium + lean modern baseline, hairless, modern skull
+ *
+ * STATURE IS VISUAL-ONLY. The lineup/3rd-person silhouette is driven by a
+ * per-species `statureMul` × `breadth` applied to `group.scale` here; the
+ * GAMEPLAY camera eye height + PvP hitbox come from ladder `heightScale` in
+ * species-profile.ts/controls.ts and are NOT touched by this file. That lets us
+ * push the silhouette spread far wider than the (gameplay-constrained) ladder
+ * eye heights — afarensis can read truly small and neander truly barrel-wide
+ * without making the afarensis camera unplayably low or the neander hitbox huge.
  *
  * Four layered techniques, all composed from OUTSIDE realistic-avatar.ts (the
  * one exception is its `onAfterUpdate` hook, used here for per-frame stoop):
@@ -39,7 +47,7 @@ export class SpeciesMorph {
 
     const parts = buildAtNeutralScale(avatar, r);
     const scale = scaleFor(r);
-    const stoop = rungData(r).stoop;
+    const stoop = stoopFor(r);
     const state: MorphState = {
       rung: r, parts, bones: collectBones(avatar),
       fromScale: scale.clone(), toScale: scale.clone(), curScale: scale.clone(),
@@ -68,7 +76,7 @@ export class SpeciesMorph {
     state.fromScale.copy(state.curScale);
     state.toScale.copy(scaleFor(to));
     state.fromStoop = state.curStoop;
-    state.toStoop = rungData(to).stoop;
+    state.toStoop = stoopFor(to);
     state.rung = to;
     state.bones = collectBones(avatar);
     state.t = 0;
@@ -106,17 +114,34 @@ const _q2 = new THREE.Quaternion();
 const _qd = new THREE.Quaternion();
 const _right = new THREE.Vector3();
 
-/** Per-species hand-tuned morph preset (keyed by rung). `breadth` scales X/Z on
- *  top of heightScale (barrel chest); `primitiveness` drives garments.ts head
- *  character (brow ridge + prognathic jaw + receding fur cap), 0 = modern. Fur
- *  coverage + stoop stay sourced from the ladder so feel/visual agree. */
-type MorphPreset = { breadth: number; primitiveness: number; furTone: string; furHead: string; skin: string };
+/** Per-species hand-tuned morph preset (keyed by rung).
+ *  `statureMul` — VISUAL height multiplier on top of ladder `heightScale` so the
+ *    silhouette spread is wider than the (gameplay-constrained) eye heights. The
+ *    EFFECTIVE visual body height = ladder.heightScale × statureMul:
+ *      afarensis 0.62×1.26≈0.78 (shortest)   erectus 0.97×1.04≈1.01 (tall-lean)
+ *      heidel    1.03×1.10≈1.13 (TALLEST)     neander 0.976×0.95≈0.93 (short)
+ *      sapiens   1.047×0.955≈1.00 (baseline). Range stays ~0.78..1.13 — believable
+ *    humans, no dwarf, no giant. Gameplay eye height is untouched (ladder-sourced).
+ *  `stoopMul` — per-species multiplier on the ladder `stoop` (extra visual hunch
+ *    for the ape-ish/striding rungs without changing camera stoop feel).
+ *  `breadth` scales X/Z on top of stature (barrel chest); `primitiveness` drives
+ *  garments.ts head character (brow ridge + prognathic jaw + receding fur cap),
+ *  0 = modern. Fur coverage stays sourced from the ladder so feel/visual agree. */
+type MorphPreset = {
+  statureMul: number; breadth: number; stoopMul: number;
+  primitiveness: number; furTone: string; furHead: string; skin: string;
+};
 const PRESETS: Record<number, MorphPreset> = {
-  1: { breadth: 1.0, primitiveness: 1.0, furTone: '#5c4631', furHead: '#4a3526', skin: '#8a6a4c' },
-  2: { breadth: 1.02, primitiveness: 0.6, furTone: '#5f4a33', furHead: '#4d3829', skin: '#996f4f' },
-  3: { breadth: 1.06, primitiveness: 0.5, furTone: '#675039', furHead: '#52402d', skin: '#a87c58' },
-  4: { breadth: 1.18, primitiveness: 0.85, furTone: '#6b5236', furHead: '#574029', skin: '#b48a64' },
-  5: { breadth: 1.0, primitiveness: 0.0, furTone: '#6c543a', furHead: '#4a3526', skin: '#9d7355' },
+  // afarensis — shortest, slimmest, deepest stoop (most ape-like posture)
+  1: { statureMul: 1.26, breadth: 0.92, stoopMul: 1.0, primitiveness: 1.0, furTone: '#5c4631', furHead: '#4a3526', skin: '#8a6a4c' },
+  // erectus — first tall striding runner: tall + lean, carries forward hunch
+  2: { statureMul: 1.04, breadth: 0.95, stoopMul: 1.5, primitiveness: 0.6, furTone: '#5f4a33', furHead: '#4d3829', skin: '#996f4f' },
+  // heidelbergensis — TALLEST + broad-shouldered, fully upright
+  3: { statureMul: 1.10, breadth: 1.12, stoopMul: 0.0, primitiveness: 0.5, furTone: '#675039', furHead: '#52402d', skin: '#a87c58' },
+  // neanderthal — SHORT but WIDEST (barrel chest), upright-but-heavy
+  4: { statureMul: 0.95, breadth: 1.22, stoopMul: 0.3, primitiveness: 0.85, furTone: '#6b5236', furHead: '#574029', skin: '#b48a64' },
+  // sapiens — medium, lean modern baseline, upright
+  5: { statureMul: 0.955, breadth: 1.0, stoopMul: 0.0, primitiveness: 0.0, furTone: '#6c543a', furHead: '#4a3526', skin: '#9d7355' },
 };
 const presetFor = (rung: number): MorphPreset => PRESETS[clampRung(rung)];
 
@@ -128,10 +153,16 @@ const STOOP_BONES: readonly [string, number][] = [
 ];
 
 const scaleFor = (rung: number): THREE.Vector3 => {
-  const h = rungData(clampRung(rung)).heightScale;
-  const b = presetFor(rung).breadth;
+  const p = presetFor(rung);
+  const h = rungData(clampRung(rung)).heightScale * p.statureMul; // VISUAL height only
+  const b = p.breadth;
   return new THREE.Vector3(h * b, h, h * b);
 };
+
+/** Per-species VISUAL stoop = ladder stoop × preset stoopMul (camera stoop in
+ *  species-profile.ts still uses the raw ladder stoop — this is silhouette-only). */
+const stoopFor = (rung: number): number =>
+  rungData(clampRung(rung)).stoop * presetFor(rung).stoopMul;
 
 /** Build fur + head parts with the rig at neutral scale so they stay
  *  proportional once the per-rung stature scale is applied. */

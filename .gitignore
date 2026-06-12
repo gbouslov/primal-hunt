@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-*
 .vercel
 dist-e2e
 dist-fm

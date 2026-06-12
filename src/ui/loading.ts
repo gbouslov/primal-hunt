@@ -5,9 +5,10 @@
  *
  *   showLoading().then(() => { bootGame(net, self); hideLoading(); });
  *
- * showLoading() resolves after a double requestAnimationFrame — i.e. once the
- * browser has actually composited the overlay frame. hideLoading() keeps the
- * overlay visible briefly enough for that painted frame to register with humans.
+ * showLoading() resolves after a double requestAnimationFrame plus a short hold:
+ * the browser has composited the overlay, and the player has actually seen the
+ * cave-wall handoff before blocking world work begins. hideLoading() keeps the
+ * overlay visible briefly enough after boot for the transition to register.
  *
  * Look: firelit cave wall. Charcoal field, ember glow pooling from below,
  * hand-drawn ochre pictographs (herd + hunter) that draw themselves on, a
@@ -39,7 +40,7 @@ const PICTOGRAPH = `
 
 const CSS = `
 #ph-loading {
-  position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column;
+  position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 26px; overflow: hidden;
   background:
     radial-gradient(120% 90% at 50% 118%, rgba(214,108,34,0.34) 0%, rgba(150,62,18,0.16) 34%, rgba(20,24,29,0) 62%),
@@ -88,6 +89,8 @@ let tipTimer: ReturnType<typeof setInterval> | null = null;
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 let shownAt = 0;
 const MIN_VISIBLE_MS = 1400;
+const INTRO_VISIBLE_MS = 550;
+const POST_BOOT_VISIBLE_MS = 1400;
 
 function ensure(): HTMLDivElement {
   if (overlay) return overlay;
@@ -138,7 +141,9 @@ export function showLoading(label?: string): Promise<void> {
   shownAt = performance.now();
   el.classList.remove('ph-hidden');
   return new Promise((resolve) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      setTimeout(resolve, INTRO_VISIBLE_MS);
+    }));
   });
 }
 
@@ -146,7 +151,7 @@ export function showLoading(label?: string): Promise<void> {
 export function hideLoading(): void {
   if (!overlay) return;
   if (hideTimer) clearTimeout(hideTimer);
-  const wait = Math.max(0, MIN_VISIBLE_MS - (performance.now() - shownAt));
+  const wait = Math.max(POST_BOOT_VISIBLE_MS, MIN_VISIBLE_MS - (performance.now() - shownAt));
   hideTimer = setTimeout(() => {
     overlay?.classList.add('ph-hidden');
     stopTips();

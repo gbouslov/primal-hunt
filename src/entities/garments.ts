@@ -7,6 +7,15 @@ import {
   hairCluster, hairLockSpecs, beardLockSpecs, HAIR_WILD,
 } from './garment-geo';
 import { applySkin } from './skin-material';
+import type { SwayKind, SwayTag } from './garment-sway';
+
+// Tag a garment mesh as swayable so SwaySystem.attach() picks it up by
+// traversal. Cosmetic secondary motion only — see garment-sway.ts. Returns the
+// mesh so it can be chained at attach() call sites.
+const sway = <T extends THREE.Object3D>(m: T, kind: SwayKind, over?: Partial<SwayTag>): T => {
+  m.userData.sway = { kind, ...over } as SwayTag;
+  return m;
+};
 
 // buckskinTexture attaches derived PBR maps as ad-hoc props; read them safely.
 type PbrTex = THREE.CanvasTexture & { phNormal?: THREE.Texture; phRough?: THREE.Texture };
@@ -139,7 +148,7 @@ const addHairMass = (root: THREE.Object3D, a: Required<CavemanAppearance>): void
 
   // matted lock cluster — one merged geometry (1 draw call) of bent hanging locks
   const cluster = hairCluster(hairLockSpecs(wild, a.gender === 'female'), 0.012 + wild * 0.01);
-  attach(head, cluster, mat, crownAt.clone().add(new THREE.Vector3(0, 0.02, 0.012)));
+  sway(attach(head, cluster, mat, crownAt.clone().add(new THREE.Vector3(0, 0.02, 0.012))), 'hair');
 };
 
 /**
@@ -160,7 +169,9 @@ const addBeard = (root: THREE.Object3D, a: Required<CavemanAppearance>): void =>
   // BELOW the mouth so the mouth/nose/eyes read clear — locks hang down + slightly
   // forward into a ragged matted wedge, not a groomed strap.
   const specs = beardLockSpecs(hp, wild, a.species === 'neanderthal');
-  attach(head, hairCluster(specs, 0.01 + wild * 0.008), mat, new THREE.Vector3());
+  // beard sways a touch lighter/quicker than scalp hair (shorter, stiffer mass)
+  sway(attach(head, hairCluster(specs, 0.01 + wild * 0.008), mat, new THREE.Vector3()),
+    'hair', { stiffness: 120, maxAngle: 0.3 });
 };
 
 /**
@@ -212,14 +223,14 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
   const cowl = new THREE.CylinderGeometry(shoulderW * 0.78, shoulderW * 1.05, bandH * 0.34, 16, 3, true);
   cowl.scale(1.05, 1, 0.95);
   raggedHem(jag(cowl, 0.022), 0.06);
-  attach(neck, cowl, mantleMat, neckP.clone().add(new THREE.Vector3(0, -bandH * 0.1, 0)));
+  sway(attach(neck, cowl, mantleMat, neckP.clone().add(new THREE.Vector3(0, -bandH * 0.1, 0))), 'fur');
   // shoulder cap — overhangs the right shoulder so the sleeve line vanishes. Raw
   // rungs get a fatter, lumpier pelt cap; worked rungs a trimmer hide pad.
   const capR = shoulderW * (0.74 + raw * 0.26);
   const shoulderCap = new THREE.SphereGeometry(capR, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.66);
   shoulderCap.scale(1.35, 0.9, 1.15);
-  attach(spine2, jag(shoulderCap, 0.02 + raw * 0.012), mantleMat,
-    wpos(armR).lerp(neckP, 0.22).add(new THREE.Vector3(shoulderW * 0.12, 0.07, 0)));
+  sway(attach(spine2, jag(shoulderCap, 0.02 + raw * 0.012), mantleMat,
+    wpos(armR).lerp(neckP, 0.22).add(new THREE.Vector3(shoulderW * 0.12, 0.07, 0))), 'fur');
   // ragged cape sheet over the upper BACK — bowed hard so it drapes (not a plank).
   const cape = new THREE.PlaneGeometry(shoulderW * 2.4, bandH * 0.95, 6, 7);
   const cp = cape.attributes.position; // bow hard around the back + curl the hem fwd
@@ -228,6 +239,7 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
   const capeM = attach(spine2, cape, mantleMat,
     neckP.clone().setZ(chest.z * 0.5 - shoulderW * 0.78).setY(hipP.y + bandH * 0.92));
   capeM.rotateZ(0.14); // slight asymmetric sling
+  sway(capeM, 'cape'); // slowest/heaviest drape — tagged AFTER the sling so rest = slung pose
   const strap = new THREE.CylinderGeometry(shoulderW * 0.12, shoulderW * 0.12, bandH * 1.15, 8, 2, true); // chest strap
   const strapM = attach(spine1, strap, hide,
     chest.clone().setY(hipP.y + bandH * 0.6).setZ(chest.z * 0.5 + shoulderW * 0.78));
@@ -245,7 +257,11 @@ export const dressAvatar = (root: THREE.Object3D, a: Required<CavemanAppearance>
     [Math.PI + 0.15, 0.16, 0.36], [0.85, 0.15, 0.34], [-0.85, 0.15, 0.36],
     [1.7, 0.14, 0.28], [-1.7, 0.14, 0.3], [2.4, 0.13, 0.24], [-2.4, 0.13, 0.26],
   ];
-  for (const [ang, w, ln] of panels) hidePanel(hips, hipP, r, ang, w, ln, loinHide);
+  for (const [ang, w, ln] of panels) {
+    // longer panels swing more (bigger maxAngle); each panel sways independently.
+    sway(hidePanel(hips, hipP, r, ang, w, ln, loinHide), 'skirt',
+      { maxAngle: 0.4 + ln * 0.6 });
+  }
   // leather thong belt at the waist
   const belt = new THREE.TorusGeometry(shoulderW * 0.82, 0.022, 7, 22);
   belt.scale(1, 0.7, 0.95);

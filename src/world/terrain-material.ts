@@ -214,6 +214,31 @@ diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( ${f(SCOUR_DARK)}, ${f(SCOUR_DARK)}, 
 
 const FRAG_COLOR = /* glsl */ `
 diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * ${f(MACRO_NORM)}, ${f(MACRO_TINT)} ); // vColor is vec4 in r184
+// ── Sun-facing warmth: geometry-normal dot sun gives amber (sun side) / cool
+// steel-blue (shadow side). Pure ALU — no new sampler. World-space geometric
+// normal derived from screen-space derivatives of vWorldPos; reliable on terrain
+// where the mesh is dense enough (no silhouette aliasing). color_fragment runs
+// before normal_fragment_begin so the normal local is not yet declared; we use
+// derivatives instead. Snow band gets warmth too — warm-lit snow is the golden-
+// hour read. Existing cold-steppe hue tints are preserved (this multiplies over).
+{
+    // World-space geometric face normal (no new varying, no sampler — pure ALU).
+    vec3 phWNormal = normalize( cross( dFdx( vWorldPos ), dFdy( vWorldPos ) ) );
+    // Ensure upward-facing (terrain is single-sided from above).
+    if ( phWNormal.y < 0.0 ) phWNormal = -phWNormal;
+    // Sun-facing term: uSunDir is toward-sun, phWNormal is world up+slope.
+    float phSunFacing = clamp( dot( phWNormal, uSunDir ), 0.0, 1.0 );
+    // Anti-sun hemisphere: how much does the normal face AWAY from the sun?
+    float phShadowFacing = clamp( -dot( phWNormal, uSunDir ), 0.0, 1.0 );
+    // Warm amber multiply on sun-facing surfaces (strength 0.70 blend → tint cap).
+    // vec3(1.15, 1.05, 0.84) = warm amber that pushes straw toward gold.
+    vec3 phWarmTint = mix( vec3( 1.0 ), vec3( 1.15, 1.05, 0.84 ), phSunFacing * 0.70 );
+    // Subtle cool pull on anti-sun hemisphere (shadow side steel-blue).
+    // vec3(0.90, 0.95, 1.10) = muted blue-grey like open-sky ambient in shadow.
+    vec3 phCoolTint = mix( vec3( 1.0 ), vec3( 0.90, 0.95, 1.10 ), phShadowFacing * 0.50 );
+    // Apply both: warm side gets amber, shadow side gets cool, mid gets neither.
+    diffuseColor.rgb *= phWarmTint * phCoolTint;
+}
 // ── Snow sparkle: crystalline glints visible when view direction approaches
 // sun-reflect (half-vector with flat Y-up normal). Only on snow-dominant
 // fragments; fades beyond 18m (sub-pixel at range = shimmer without pop).

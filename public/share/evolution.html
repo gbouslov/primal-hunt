@@ -69,7 +69,12 @@
     .status { min-height: 18px; margin-top: 12px; color: #9aa3ab; font-size: 11px; letter-spacing: .18em; }
     @media (max-width: 520px) {
       body { padding: 20px; }
+      .panel { overflow: hidden; }
+      h1 { overflow-wrap: anywhere; }
       .stats, .awards { grid-template-columns: 1fr; }
+      .stats, .awards, .stat, .award { min-width: 0; }
+      .awards { max-width: 100%; }
+      .award b { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
       a, button { width: 100%; }
     }
   </style>

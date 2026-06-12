@@ -99,6 +99,13 @@ export class Deer implements DeathPosable {
   private phase = 0;
   private alert = 0;
   private flinchY = 0; // additive head/neck lateral on a live hit
+  // Antler secondary motion: spring-lag on the neck/antler group rotation.
+  // The antler mass doesn't snap to the neck target — it lags 80 ms and overshoots
+  // slightly on gait impacts (gallop) and death-fall (poseDeath path).
+  private antlerLagX = 0; // lagged neck pitch offset (radians)
+  private antlerLagY = 0; // lagged neck yaw offset
+  private antlerVelX = 0; // spring velocity
+  private antlerVelY = 0;
 
   constructor(male = true) {
     // Winter pelage: grey-brown base; two-tone + markings baked as vertex tints.
@@ -289,13 +296,28 @@ export class Deer implements DeathPosable {
     // Neck stretches FLAT into the gallop; the heavy head/antlers counter-sway
     // against the body's pitch (lead the bob, pull the opposite way) for real mass.
     const graze = (1 - move) * (1 - this.alert);
-    this.neck.rotation.x = -0.5 * this.alert
+    const neckTargetX = -0.5 * this.alert
       + trot * 0.10 * Math.sin(ph * 2 + 1)
       + run * (0.34 - 0.12 * Math.sin(ph + 1.6)) // flat + counter-pitch the suspension
       + graze * (0.10 + 0.06 * Math.sin(time * 0.5)) // idle head-dip graze
       - graze * 0.34 * sstep(Math.sin(time * 0.22), 0.6, 1); // periodic deep graze reach
-    this.neck.rotation.y = graze * 0.06 * Math.sin(time * 0.37 + 2)
+    const neckTargetY = graze * 0.06 * Math.sin(time * 0.37 + 2)
       + run * 0.05 * Math.sin(ph) + this.flinchY; // antler counter-sway + hit jerk
+
+    // Antler secondary motion: underdamped spring (k=140, d=18) lags behind the neck
+    // target ~80 ms at rest; at the gallop the impact impulse causes 1–3° overshoot
+    // that rings down in ~0.3 s — reads as antler mass without adding geometry.
+    // Clamped to ±0.055 rad so it never becomes floppy.
+    const k = 140, damping = 18;
+    const errX = neckTargetX - this.antlerLagX;
+    const errY = neckTargetY - this.antlerLagY;
+    this.antlerVelX += (errX * k - this.antlerVelX * damping) * dt;
+    this.antlerVelY += (errY * k - this.antlerVelY * damping) * dt;
+    this.antlerLagX = clamp(this.antlerLagX + this.antlerVelX * dt, neckTargetX - 0.055, neckTargetX + 0.055);
+    this.antlerLagY = clamp(this.antlerLagY + this.antlerVelY * dt, neckTargetY - 0.055, neckTargetY + 0.055);
+
+    this.neck.rotation.x = this.antlerLagX;
+    this.neck.rotation.y = this.antlerLagY;
     this.neck.rotation.z = run * 0.04 * Math.sin(ph + 0.8);
 
     for (let i = 0; i < this.ears.length; i++) {
@@ -326,8 +348,18 @@ export class Deer implements DeathPosable {
       leg.root.rotation.z = (leg.cfg.x > 0 ? 0.1 : -0.1) * collapse; // slight splay only
     }
     // Neck drops, head lolls to the rolled-onto side; antlers settle on the ground.
-    this.neck.rotation.x = 0.55 * collapse;
-    this.neck.rotation.y = 0.5 * collapse * sideSign + kick * 0.3 * sideSign;
+    // Spring lag is bypassed here — drive the lag state directly so the next live
+    // frame doesn't snap; in the death pose the neck is the final truth.
+    const deathNeckX = 0.55 * collapse;
+    const deathNeckY = 0.5 * collapse * sideSign + kick * 0.3 * sideSign;
+    this.antlerLagX = deathNeckX;
+    this.antlerLagY = deathNeckY;
+    // Death impact impulse: a kick injects velocity into the spring so the antlers
+    // overshoot the final rest pose on impact and ring down (adds weight to the fall).
+    this.antlerVelX += kick * 0.35;
+    this.antlerVelY += kick * 0.2 * sideSign;
+    this.neck.rotation.x = deathNeckX;
+    this.neck.rotation.y = deathNeckY;
     this.neck.rotation.z = 0.2 * collapse * sideSign;
     const breathe = 1 - 0.02 * collapse; // chest deflates
     this.torso.scale.set(breathe, breathe, 1);

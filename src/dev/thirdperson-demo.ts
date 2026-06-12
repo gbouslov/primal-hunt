@@ -7,6 +7,7 @@ import { ThirdPersonRig } from '../player/third-person';
  * the body from behind and the body should play 'walk'. No PlayerControls, no
  * net, no sim — proves the rig works as an isolated cosmetic layer.
  *   ?t=2.0   advance the fake clock to a fixed phase for a deterministic shot.
+ *   ?aim=1   hold the aim state (cam eases in tight + over-shoulder) for framing shots.
  */
 const app = document.getElementById('app')!;
 const info = document.getElementById('info')!;
@@ -58,6 +59,8 @@ scene.add(obstacle);
 const flatGround = (_x: number, _z: number): number => 0;
 const rig = new ThirdPersonRig(camera, scene, flatGround, { species: 'sapiens', gender: 'male' });
 rig.setColliders([ground, obstacle]);
+const AIM = Q.get('aim') === '1';
+rig.setAiming(AIM);
 
 // Fake player: orbit a 5m circle. Position is EYE height (feet + 1.66 for sapiens).
 const EYE = 1.66;
@@ -90,7 +93,7 @@ const frame = () => {
   rig.update(dt, playerPos, yaw, 0, SPEED, true);
   renderer.render(scene, camera);
   info.textContent =
-    `THIRD-PERSON HARNESS\nt=${simT.toFixed(1)}s  speed=${SPEED}m/s (walk)\n` +
+    `THIRD-PERSON HARNESS${AIM ? '  [AIM]' : ''}\nt=${simT.toFixed(1)}s  speed=${SPEED}m/s (walk)\n` +
     `body=${rig.body ? 'spawned' : 'loading'}  camDist=${camera.position.distanceTo(playerPos).toFixed(2)}m\n` +
     `cam=(${camera.position.x.toFixed(1)},${camera.position.y.toFixed(1)},${camera.position.z.toFixed(1)})`;
   (window as unknown as Record<string, unknown>).__tpReady = !!rig.body;

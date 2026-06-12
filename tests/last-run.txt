@@ -11,18 +11,18 @@ vite up on http://127.0.0.1:5377/
 [PASS] noise-drive — rock-noise WEST→x=1.00 n=7 active=1; EAST→x=-1.00 n=7 active=1
 [PASS] bolas-entangle — entangled speed=0.26/≤0.36 n=7 hp=100
 [PASS] snow-hares — 1hp prey=5/≥5 near-spawn=5/≥3
-[PASS] movement — W 2s moved 10.2m/≥5m; Space peak +1.20m/>0.25m
+[PASS] movement — W 2s moved 10.2m/≥5m; Space peak +1.21m/>0.25m
 [PASS] throw — spear pips 3→2 (aim+LMB; HUD pips mirror session.spears)
 [PASS] evolution — bots=11/≥11 nearestOpening=32.4m/≤40m lock=evo-prompt oldIntro=false
-[PASS] evolution-first-blood — killer=Grosh banner=FIRST BLOOD GROSH
+[PASS] evolution-first-blood — killer=Drok banner=FIRST BLOOD DROK
 [PASS] evolution-kill-progress — first=RUNG KILL 1/2 rungKills=1; second=EVOLVED → HOMO ERECTUS rung=2
-[PASS] evolution-revenge — killer=Grosh target=bot-10 banner=REVENGE GROSH
+[PASS] evolution-revenge — killer=Drok target=bot-3 banner=REVENGE DROK
 [PASS] one-click-party-url — code=ABCD titleActions=[] start="BEGIN EVOLUTION" invite=http://127.0.0.1:5377/?party=ABCD&mode=evolution
 [PASS] one-click-party-url-hunt — code=ABCD titleActions=[] start="BEGIN HUNT" invite=http://127.0.0.1:5377/?party=ABCD&mode=hunt mode=hunt-required
 [PASS] one-click-join-url-evolution — code=ABCD titleActions=[] start="BEGIN EVOLUTION" invite=http://127.0.0.1:5377/?party=ABCD&mode=evolution mode=evolution-required
 [PASS] one-click-party-url-evolution-challenge — code=ABCD titleActions=[] start="BEGIN EVOLUTION" invite=http://127.0.0.1:5377/?party=ABCD&mode=evolution&challenge=winner%3DGabe%26kills%3D9%26rung%3D5%26rival%3DZed%26rivalRung%3D4 mode=evolution-required challenge=winner=Gabe&kills=9&rung=5&rival=Zed&rivalRung=4
-[PASS] multiplayer — code=YMXR host=B B-mammoths=7/≥6 m0-divergence=0.1m/<30m playerCount=2/2 fps=120/120
-[PASS] evo-party — code=VJHM host=A host.evo=true guest-sees=11/≥11 standings=true playerCount=2/2 guestHit=bot-0 guestBanner=RUNG KILL 1/2 guestRungKills=1 fps=120/120
+[PASS] multiplayer — code=CVFU host=A B-mammoths=7/≥6 m0-divergence=0.1m/<30m playerCount=2/2 fps=120/120
+[PASS] evo-party — code=TZUZ host=A host.evo=true guest-sees=11/≥11 standings=true playerCount=2/2 guestHit=bot-0 guestBanner=RUNG KILL 1/2 guestRungKills=1 fps=103/102
 
 ==== SUMMARY ====
 PASS    boot — lobby + 3 buttons, 0 console errors
@@ -37,16 +37,16 @@ PASS    guide-torch — guide teaches 1-9/0 weapons + torch/bolas herd control
 PASS    noise-drive — rock-noise WEST→x=1.00 n=7 active=1; EAST→x=-1.00 n=7 active=1
 PASS    bolas-entangle — entangled speed=0.26/≤0.36 n=7 hp=100
 PASS    snow-hares — 1hp prey=5/≥5 near-spawn=5/≥3
-PASS    movement — W 2s moved 10.2m/≥5m; Space peak +1.20m/>0.25m
+PASS    movement — W 2s moved 10.2m/≥5m; Space peak +1.21m/>0.25m
 PASS    throw — spear pips 3→2 (aim+LMB; HUD pips mirror session.spears)
 PASS    evolution — bots=11/≥11 nearestOpening=32.4m/≤40m lock=evo-prompt oldIntro=false
-PASS    evolution-first-blood — killer=Grosh banner=FIRST BLOOD GROSH
+PASS    evolution-first-blood — killer=Drok banner=FIRST BLOOD DROK
 PASS    evolution-kill-progress — first=RUNG KILL 1/2 rungKills=1; second=EVOLVED → HOMO ERECTUS rung=2
-PASS    evolution-revenge — killer=Grosh target=bot-10 banner=REVENGE GROSH
+PASS    evolution-revenge — killer=Drok target=bot-3 banner=REVENGE DROK
 PASS    one-click-party-url — code=ABCD titleActions=[] start="BEGIN EVOLUTION" invite=http://127.0.0.1:5377/?party=ABCD&mode=evolution
 PASS    one-click-party-url-hunt — code=ABCD titleActions=[] start="BEGIN HUNT" invite=http://127.0.0.1:5377/?party=ABCD&mode=hunt mode=hunt-required
 PASS    one-click-join-url-evolution — code=ABCD titleActions=[] start="BEGIN EVOLUTION" invite=http://127.0.0.1:5377/?party=ABCD&mode=evolution mode=evolution-required
 PASS    one-click-party-url-evolution-challenge — code=ABCD titleActions=[] start="BEGIN EVOLUTION" invite=http://127.0.0.1:5377/?party=ABCD&mode=evolution&challenge=winner%3DGabe%26kills%3D9%26rung%3D5%26rival%3DZed%26rivalRung%3D4 mode=evolution-required challenge=winner=Gabe&kills=9&rung=5&rival=Zed&rivalRung=4
-PASS    multiplayer — code=YMXR host=B B-mammoths=7/≥6 m0-divergence=0.1m/<30m playerCount=2/2 fps=120/120
-PASS    evo-party — code=VJHM host=A host.evo=true guest-sees=11/≥11 standings=true playerCount=2/2 guestHit=bot-0 guestBanner=RUNG KILL 1/2 guestRungKills=1 fps=120/120
+PASS    multiplayer — code=CVFU host=A B-mammoths=7/≥6 m0-divergence=0.1m/<30m playerCount=2/2 fps=120/120
+PASS    evo-party — code=TZUZ host=A host.evo=true guest-sees=11/≥11 standings=true playerCount=2/2 guestHit=bot-0 guestBanner=RUNG KILL 1/2 guestRungKills=1 fps=103/102
 TOTAL: 24 pass, 0 fail, 0 skipped

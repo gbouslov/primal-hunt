@@ -78,6 +78,7 @@ export class MammothHerd {
       const z = clamp(spawnCenter.z + Math.sin(a) * r, -BOUND, BOUND);
       const yaw = rng() * Math.PI * 2;
       const mammoth = new Mammoth(fur);
+      mammoth.setMemberIndex(i);
       const g = mammoth.group;
       g.rotation.order = 'YXZ'; // yaw, then slope pitch, then death roll
       g.position.set(x, terrain.height(x, z), z);

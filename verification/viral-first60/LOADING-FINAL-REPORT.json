@@ -1,0 +1,15 @@
+{
+  "early": {
+    "exists": true,
+    "opacity": "1",
+    "hidden": false,
+    "pointer": "auto",
+    "text": "TRACKING THE HERD…WOLVES TEST YOU. WOUND ONE AND THEY THINK TWICE."
+  },
+  "late": {
+    "exists": true,
+    "opacity": "0",
+    "hidden": true,
+    "pointer": "none"
+  }
+}

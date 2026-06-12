@@ -76,3 +76,13 @@ pixel-peeping. Believable silhouette + PBR materials + skin SSS + real hair + go
   (120fps, 0 errors). Overall human fidelity now ~55-60% (from ~30%).
 - 2026-06-12: Wave-3a launched: hair+beard overhaul (lumpy dome → matted clumped locks, no
   glasses regression) + skin weathering/warpaint (grime/scars/sun-weathering, per-species).
+- 2026-06-12: Wave-3 SHIPPED + committed (a5bb51e) + REDEPLOYED to primal-hunt.vercel.app.
+  Matted hair locks (eyes-clear invariant held) + baked skin weathering (grime/scars/sun, no
+  new materials). Overall fidelity ~65-70%. Face is now the ceiling.
+- 2026-06-12: Wave-4 launched: per-species face/skull character (replace box brow/jaw with
+  integrated cranial forms — neander brow+occipital bun vs sapiens flat) + 3rd-person aim/
+  framing polish. Both disjoint files.
+- 2026-06-12: TP REVERSAL fixed (rotation.y=yaw+PI) + wheel zoom added — was a real shipped
+  bug (camera filmed the player head-on); prior verifier pass was circular. Re-verified IN-GAME
+  this time (screenshots + dot 0.982 + zoom 3.26/1.72/7.7m). Wave-4 faces (per-species skulls)
+  committed (dad816f). Both REDEPLOYED. e2e 24/24.

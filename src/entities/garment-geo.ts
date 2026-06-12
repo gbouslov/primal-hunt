@@ -236,7 +236,7 @@ export const beardLockSpecs = (hp: THREE.Vector3, wild: number, neander: boolean
 export const hidePanel = (
   hips: THREE.Object3D, hipP: THREE.Vector3, r: number, ang: number,
   w: number, len: number, mat: THREE.Material,
-): void => {
+): THREE.Mesh => {
   const plane = new THREE.PlaneGeometry(w, len, 4, 6);
   // cup the panel so it wraps around the leg instead of reading as a flat flag
   const p = plane.attributes.position;
@@ -247,4 +247,5 @@ export const hidePanel = (
   ));
   const m = attach(hips, plane, mat, at);
   m.rotateY(ang);
+  return m;
 };

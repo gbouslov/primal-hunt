@@ -78,8 +78,29 @@
     .status { margin-top: 9px; min-height: 16px; color: #e0a35c; font-size: 12px; letter-spacing: .16em; text-align: center; }
     @media (max-width: 640px) {
       body { padding: 14px; align-items: start; }
-      .panel { min-height: 460px; }
+      .panel {
+        min-height: 460px;
+        padding: 28px 22px;
+        gap: 18px;
+      }
+      .panel::before {
+        background:
+          radial-gradient(ellipse at 50% 76%, rgba(184, 116, 47, .2), transparent 48%),
+          radial-gradient(ellipse at 50% 38%, rgba(232, 223, 200, .06), transparent 42%),
+          linear-gradient(180deg, rgba(9, 13, 17, .92), rgba(24, 18, 13, .9));
+        opacity: 1;
+        filter: none;
+      }
+      .panel::after {
+        background:
+          linear-gradient(180deg, rgba(5, 8, 11, .48), rgba(7, 7, 6, .54) 48%, rgba(16, 11, 8, .76)),
+          repeating-linear-gradient(0deg, transparent 0 37px, rgba(232, 223, 200, .035) 38px, transparent 39px);
+      }
+      .kicker { font-size: 12px; letter-spacing: .24em; line-height: 1.45; }
+      h1 { font-size: clamp(40px, 12.5vw, 58px); line-height: .9; }
+      .score { font-size: clamp(21px, 6vw, 28px); line-height: 1.15; }
       .details { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
+      .line { font-size: clamp(18px, 6vw, 24px); line-height: 1.2; }
       .actions { grid-template-columns: 1fr; }
     }
   </style>

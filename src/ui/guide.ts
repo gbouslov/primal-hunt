@@ -213,7 +213,7 @@ export class Guide {
         this.tipBusy = false;
       }
     } else this.pending.push(text);
-    if (this.unlocked) this.drainTips();
+    if (this.unlocked || priority) this.drainTips();
   }
 
   /** One tip at a time near the crosshair: 4 s in, 0.3 s fade, then the next. */

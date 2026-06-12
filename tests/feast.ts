@@ -194,12 +194,11 @@ async function main(): Promise<number> {
       `${burst.shown} "${burst.text}"`);
 
     // ---- 7: mount the real SagaCard with mock stats + screenshot ----
-    // The lobby (.ph-lobby, z-index:1000) is torn down before the saga card mounts
-    // in real play; hide it here (display:none, no DOM removal → no navigation) so the
-    // harness screenshots the card alone.
+    // The lobby is torn down before the saga card mounts in real play. In this
+    // harness the app is still sitting at the lobby, so clear the test surface
+    // before mounting SagaCard or the screenshot/assertions can race the lobby.
     await page.evaluate(() => {
-      const lob = document.querySelector<HTMLElement>('.ph-lobby');
-      if (lob) lob.style.display = 'none';
+      document.body.querySelectorAll('.ph-lobby,.ph-saga').forEach((n) => n.remove());
     });
     await page.evaluate(async (base) => {
       const { SagaCard } = await import(`${base}src/ui/saga.ts`);

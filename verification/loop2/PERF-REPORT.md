@@ -611,3 +611,21 @@ Visual agents: re-run `current` after your specific change to isolate your impac
 | VISTA | 120 | 110 | 106 | 39 | 422629 | 83 |
 | SPRINT | 121 | 110 | 104 | 39 | 420981 | 83 |
 
+### 2026-06-12 15:08:27 — mode: current — commit: `ca28996-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 121 | 109 | 105 | 40 | 421899 | 85 |
+| WALK | 121 | 109 | 105 | 39 | 420708 | 82 |
+| VISTA | 120 | 108 | 105 | 39 | 422628 | 78 |
+| SPRINT | 120 | 109 | 105 | 39 | 420983 | 75 |
+
+### 2026-06-12 15:10:30 — mode: current — commit: `ca28996-dirty`
+
+| segment | fps mean | fps p5 | fps p1 | draw calls | triangles | heap MB |
+|---------|----------|--------|--------|------------|-----------|---------|
+| SPAWN | 120 | 109 | 105 | 40 | 421899 | 79 |
+| WALK | 121 | 108 | 103 | 39 | 420711 | 84 |
+| VISTA | 121 | 109 | 105 | 39 | 422629 | 82 |
+| SPRINT | 121 | 105 | 101 | 39 | 420983 | 85 |
+

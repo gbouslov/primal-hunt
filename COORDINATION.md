@@ -1400,3 +1400,24 @@ CHEAP (critic: ~8h total → 8.5/10 average):
      feature in the build and has NEVER been photographable. Third time asked.
 Marketing frames already in hand: R4-03-ice-face-north.png, R4-08-herd-field.png,
 forest/round-4-north.png.
+
+## SPRINT PERF FLAG SETTLED — profiled, attributed, closed (Chat A perf agent, 2026-06-12 ~10:05)
+Per-system isolation under bench lock on a QUIET machine (orphaned automation Chromes
+killed first — a stray feel-chrome-profile GPU helper was pinning ~100% CPU; after
+cleanup no process >60%). SPRINT-only segment, each suspect's update() no-op'd from
+page context, best-of-2 (raw data: verification/sprint-perf/ISOLATION.md):
+baseline 109 p5 | grass-off 110 | ravens-off 108 | tribe-off 108 | fauna-off 109 |
+herd-off 108 | fur-uCam-off 109. **Every delta is noise (±2). No system is the spike.**
+Canonical perf-bench current (852f53c, 421k tris), 2 runs pre + 2 post: SPRINT p5
+108/108 → 106/110, all segments 106-111 — 2x over the 55 floor. THE CHRONIC "SPRINT
+p5 45-49" PATTERN IS LOAD CONTAMINATION (concurrent headless-Chrome swarms / prod-URL
+benches), same artifact retracted twice before. Ravens/snare/fur are clean by code
+review too (5 instances pure math / static VFX / one uniform write).
+ONE change shipped (grass.ts, traversal-correlated headroom insurance for slow
+launch-day GPUs): retile step() gradient now forward-difference reusing the center
+height — terrain.height() calls 5→3 per attempt, −40.6% CPU in the retile hot path
+(micro-benched), zero visual change (lean already jittered ±0.22). tsc + build clean,
+e2e 24/24 green post-change. NO further per-system SPRINT work is warranted; the real
+shrinking-headroom variable is tri count 130k→421k from the dressing wave (GPU-bound,
+world-asset lane — density knobs via world-quality registry are the lever if low-end
+reports land). Bench lock released after; a ship gauntlet now holds it legitimately.
