@@ -27,6 +27,7 @@ async function main(): Promise<number> {
     }
     await testEvolutionMode(browser); // 7 (cheap, before MP relay traffic)
     await testMultiplayer(browser); // 6 — FLAKY-tolerant, 2 retries
+    await testEvolutionParty(browser); // 8 — FLAKY-tolerant (trystero relays)
   } finally {
     await browser?.close().catch(() => {});
     server.kill();
@@ -259,6 +260,103 @@ async function tryMultiplayer(browser: Browser): Promise<{ ok: boolean; detail: 
       ok,
       detail: `code=${code} host=${hostPage === a ? 'A' : 'B'} B-mammoths=${aliveB}/≥6 ` +
         `m0-divergence=${m0Div.toFixed(1)}m/<30m playerCount=${counts.map((c) => c.n).join('/')} fps=${counts.map((c) => c.fps).join('/')}`,
+    };
+  } catch (e) {
+    return { ok: false, detail: (e as Error).message };
+  } finally {
+    await a.close().catch(() => {});
+    await b.close().catch(() => {});
+  }
+}
+
+// ---- 8: evolution PARTY (humans + bots fill to 12, host-authoritative) ----
+
+/** Force persisted lobby mode to 'evolution' (so the host's start msg carries it). */
+async function setEvolutionMode(page: Page): Promise<void> {
+  await page.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('ph-look-v1');
+    const look = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    look.mode = 'evolution';
+    localStorage.setItem('ph-look-v1', JSON.stringify(look));
+  });
+}
+
+async function testEvolutionParty(browser: Browser): Promise<void> {
+  let lastDetail = '';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const r = await tryEvolutionParty(browser);
+    if (r.ok) {
+      record('evo-party', 'PASS', `${r.detail}${attempt > 1 ? ` (attempt ${attempt} — FLAKY)` : ''}`);
+      return;
+    }
+    lastDetail = r.detail;
+    log(`  evo-party attempt ${attempt}/3 failed: ${r.detail}`);
+  }
+  // FLAKY-tolerant like multiplayer: trystero nostr relays can genuinely block.
+  record('evo-party', 'FAIL', `${lastDetail} (after 3 attempts; nostr relays need internet — FLAKY)`);
+}
+
+async function tryEvolutionParty(browser: Browser): Promise<{ ok: boolean; detail: string }> {
+  const a = await browser.newPage();
+  const b = await browser.newPage();
+  try {
+    await setEvolutionMode(a);
+    await setEvolutionMode(b);
+    await a.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await a.waitForSelector('.ph-lobby', { timeout: 10_000 });
+    // Gate is removed for evolution — CREATE PARTY works directly.
+    await clickButton(a, 'CREATE PARTY');
+    await a.waitForSelector('.ph-code-letter', { timeout: 5_000 });
+    const code = await a.$$eval('.ph-code-letter', (els) => els.map((e) => e.textContent).join(''));
+    if (code.length !== 4) return { ok: false, detail: `bad party code "${code}"` };
+
+    await b.goto(URL_ROOT, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    await b.waitForSelector('.ph-code-input', { timeout: 10_000 });
+    await b.type('.ph-code-input', code);
+    await clickButton(b, 'JOIN PARTY');
+
+    const roster = (p: Page): Promise<boolean> =>
+      p.waitForFunction(() => document.querySelectorAll('.ph-member').length >= 2, { timeout: 20_000 })
+        .then(() => true).catch(() => false);
+    const [ra, rb] = await Promise.all([roster(a), roster(b)]);
+    if (!ra || !rb) return { ok: false, detail: `roster 2/2 not reached in 20s (A=${ra} B=${rb})` };
+
+    // Host shows BEGIN EVOLUTION (lexicographic election — not always A).
+    const isHost = (p: Page): Promise<boolean> =>
+      p.evaluate(() => {
+        const s = document.querySelector<HTMLElement>('.ph-start');
+        return !!s && s.style.display !== 'none';
+      });
+    const hostPage = (await isHost(a)) ? a : (await isHost(b)) ? b : null;
+    if (!hostPage) return { ok: false, detail: 'no page shows BEGIN EVOLUTION (host election failed?)' };
+    const guestPage = hostPage === a ? b : a;
+    await hostPage.evaluate(() => document.querySelector<HTMLButtonElement>('.ph-start')?.click());
+
+    await Promise.all([waitForWorld(a, 25_000), waitForWorld(b, 25_000)])
+      .catch(() => { throw new Error('one page never reached the world after BEGIN EVOLUTION'); });
+    await sleep(5_000); // warmup is frozen ~10s; let host snapshots + standings flow
+
+    // Host runs EvolutionMode (exposes __ph.evo); guest mirrors it (no evo object).
+    const hostHasEvo = await hostPage.evaluate(() => !!(window as any).__ph.evo);
+    // Guest must SEE ≥11 other bodies (bots filling to 12 + the host) via snapshots/pstate.
+    const guestSeen = await guestPage.evaluate(() => {
+      const ph = (window as any).__ph;
+      return ph.bots?.state?.()?.length ?? -1;
+    });
+    // Standings ladder DOM present on BOTH (host from evo.update, guest from 1Hz msg).
+    const ladder = (p: Page): Promise<boolean> =>
+      p.evaluate(() => !!document.querySelector('.ph-evo-ladder') || !!document.querySelector('.ph-evo'));
+    const [la, lb] = await Promise.all([ladder(a), ladder(b)]);
+    const counts = await Promise.all([a, b].map((p) =>
+      p.evaluate(() => ({ n: (window as any).__ph.net?.playerCount ?? 0, fps: (window as any).__ph.engine.fps as number }))));
+
+    const ok = hostHasEvo && guestSeen >= 11 && la && lb && counts.every((c) => c.n === 2);
+    return {
+      ok,
+      detail: `code=${code} host=${hostPage === a ? 'A' : 'B'} host.evo=${hostHasEvo} ` +
+        `guest-sees=${guestSeen}/≥11 standings=${la && lb} playerCount=${counts.map((c) => c.n).join('/')} ` +
+        `fps=${counts.map((c) => c.fps).join('/')}`,
     };
   } catch (e) {
     return { ok: false, detail: (e as Error).message };

@@ -235,7 +235,6 @@ export class Lobby {
     solo.onclick = () => { click(); this.begin(null); };
     const create = el('button', 'ph-btn', 'CREATE PARTY');
     create.onclick = () => {
-      if (this.gameMode === 'evolution') { this.flash('EVOLUTION IS SOLO VS 11 BOTS — ONLINE SOON'); return; }
       click(); this.enterParty(randomCode());
     };
 
@@ -246,7 +245,6 @@ export class Lobby {
     code.oninput = () => { code.value = code.value.toUpperCase().replace(/[^A-Z]/g, ''); };
     const join = el('button', 'ph-btn', 'JOIN PARTY');
     const tryJoin = (): void => {
-      if (this.gameMode === 'evolution') { this.flash('EVOLUTION IS SOLO VS 11 BOTS — ONLINE SOON'); return; }
       if (code.value.length !== 4) { this.flash('PARTY CODE IS 4 LETTERS'); return; }
       click(); this.enterParty(code.value);
     };
@@ -372,7 +370,8 @@ export class Lobby {
       click();
       this.renderRoster();
     };
-    const start = el('button', 'ph-btn ph-btn-primary ph-start', 'BEGIN HUNT');
+    const start = el('button', 'ph-btn ph-btn-primary ph-start',
+      this.gameMode === 'evolution' ? 'BEGIN EVOLUTION' : 'BEGIN HUNT');
     start.onclick = () => {
       if (!this.net?.isHost) return;
       this.net.sendLobby({ kind: 'start', seed: Date.now(), mode: this.gameMode });
@@ -397,8 +396,27 @@ export class Lobby {
   private renderRoster(): void {
     if (!this.roster || !this.net) return;
     const all = [...this.members.values()];
-    const teams = previewTeams(all);
     this.roster.innerHTML = '';
+
+    if (this.gameMode === 'evolution') {
+      // FFA: no tribes — every hominin climbs the ladder alone. Bots fill to 12 at boot.
+      this.roster.append(el('div', 'ph-team-mode is-rivals', 'EVERY HOMININ FOR THEMSELVES'));
+      const col = el('div', 'ph-team-col');
+      col.append(el('div', 'ph-team-head',
+        `${all.length} HUNTER${all.length === 1 ? '' : 'S'} · BOTS FILL TO 12`));
+      for (const m of all) {
+        const row = el('div', 'ph-member');
+        row.append(el('span', 'ph-member-name', m.name + (m.id === selfId ? ' (YOU)' : '')));
+        if (m.id === this.net.host) row.append(el('span', 'ph-member-host', 'LEADER'));
+        row.append(el('span', `ph-member-ready${m.ready ? ' is-on' : ''}`, m.ready ? 'READY' : '—'));
+        col.append(row);
+      }
+      this.roster.append(col);
+      this.afterRoster(all);
+      return;
+    }
+
+    const teams = previewTeams(all);
     this.roster.append(el('div', `ph-team-mode${teams.coop ? '' : ' is-rivals'}`,
       teams.coop ? 'ONE TRIBE — HUNT TOGETHER' : 'RIVAL TRIBES — MOST MEAT WINS'));
 
@@ -419,6 +437,11 @@ export class Lobby {
       cols.append(col);
     }
     this.roster.append(cols);
+    this.afterRoster(all);
+  }
+
+  private afterRoster(all: LobbyMember[]): void {
+    if (!this.net) return;
 
     const start = this.main.querySelector<HTMLButtonElement>('.ph-start');
     if (start) start.style.display = this.net.isHost ? '' : 'none';

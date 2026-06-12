@@ -16,6 +16,34 @@
 - bun tests/e2e.ts: 7 PASS / 0 FAIL. multiplayer was a TRUE pass (nostr relays connected,
   2-tab playerCount=2/2, herd divergence 0.1m, fps 73/75). build clean (327ms).
 
+## EVOLUTION PARTY MODE DONE (2026-06-11, evo-party agent) — 8/8 e2e GREEN
+- Un-gated CREATE/JOIN PARTY for evolution in lobby.ts (removed "ONLINE SOON");
+  evolution roster preview shows FFA framing ("EVERY HOMININ FOR THEMSELVES",
+  no tribe columns, "BOTS FILL TO 12"); party start button reads BEGIN EVOLUTION.
+- evo-wiring.ts host path now net-aware: roster = self + connected peers + bots
+  filling to 12; bots ride snapshots via HostSync.setPlayersSource (PlayerWire[]);
+  host resolves guest PvP claims (onPvpHit, clamps to attacker rung) + own hits;
+  unified damagePlayer() ledger (bots own hp, human peers tracked in peerHp +
+  phit broadcast); mirrors evolve/devolve/evowin/pvpkill/phit to guests; 1Hz
+  standings over lobby channel; tracks peer pstate for evo boundary + bot
+  targeting + avatars. Solo path byte-equivalent (host/net null → all no-ops).
+- NEW src/game/evo-guest.ts: guest runs NO EvolutionMode — renders host bots
+  (snapshot players[]) + other humans (pstate), applies own rung from evolve
+  events (profile/weapons/FX/morph like solo), phit→hp, standings→EvoHUD,
+  evowin→win screen, reportPvpHit on own hits. SpeciesMorph per rung on all
+  remote bodies. Respawns: host restores hp, guests teleport via evo respawn
+  (deterministic spawn ring from seed) — simplest-correct.
+- main.ts evolution branch builds an empty MammothHerd(count:0) to satisfy
+  HostSync/GuestSync's animal-stream contract (no sync.ts edits needed), then
+  passes net/host/guest into startEvolution.
+- tests/e2e.ts: NEW evo-party test (test 8, FLAKY-tolerant 3 retries like MP):
+  2 tabs, evolution mode, CREATE/JOIN, BEGIN EVOLUTION → host __ph.evo present,
+  guest sees ≥11 players (bots+host), .ph-evo-ladder in both DOMs, playerCount 2/2.
+- `bun tests/e2e.ts`: 8 PASS / 0 FAIL (two consecutive clean runs, evo-party
+  passed on attempt 1 both times). My owned files tsc-clean; neighbor dead-code
+  (controls/weapons/garments TS6133) is concurrent-agent WIP, not mine — e2e
+  uses vite build (no tsc) so it can't block, by design.
+
 ## Scope round 3 (user, 2026-06-11 night) — QUALITY QUADRUPLE-DOWN + EVOLUTION MODE
 - Graphics "unacceptable": env-terrain agent (browser-iterating: ground micro-relief,
   frozen river/ice, debris/bones/logs, camp vignette; height() FROZEN) + env-atmosphere

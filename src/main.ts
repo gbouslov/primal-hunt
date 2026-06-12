@@ -20,7 +20,7 @@ import { encodePlayer, decodePlayer } from './net/protocol';
 import type { AnimalKind, GameEvent, GameMode, PlayerProfile, PlayerState } from './net/protocol';
 import { startEvolution } from './game/evo-wiring';
 import { previewTeams } from './net/protocol';
-import { createSync, promoteToHost, type SyncPair } from './net/sync';
+import { createSync, GuestSync, HostSync, promoteToHost, type SyncPair } from './net/sync';
 import { HuntSession } from './game/session';
 import { HUD } from './ui/hud';
 import { Guide } from './ui/guide';
@@ -64,8 +64,21 @@ function bootGame(net: NetRoom | null, self: Session['self'], mode: GameMode): v
     blood.update(dt, engine.camera.position);
   };
   if (mode === 'evolution') {
-    // FFA gun-game vs 11 bots — solo/host-local for now (lobby gates net entry).
-    startEvolution({ engine, input, terrain, player, blood, self, worldFrame });
+    // FFA gun-game: solo vs 11 bots, OR party (humans + bots fill to 12), host-
+    // authoritative. EvolutionMode only runs on the host; guests mirror its state.
+    // Bots ride snapshots via HostSync.setPlayersSource (no herd/fauna in this mode).
+    // Empty herd (count:0) satisfies HostSync/GuestSync's animal-stream contract
+    // without spawning mammoths — evolution carries no fauna, only bots/players.
+    const evoHerd = new MammothHerd(engine.scene, terrain, { count: 0 });
+    const evoSync: SyncPair = net
+      ? (net.isHost
+          ? { host: new HostSync(net, evoHerd), guest: null }
+          : { host: null, guest: new GuestSync(net, evoHerd) })
+      : { host: null, guest: null };
+    startEvolution({
+      engine, input, terrain, player, blood, self, worldFrame,
+      net, host: evoSync.host, guest: evoSync.guest,
+    });
     return;
   }
 
