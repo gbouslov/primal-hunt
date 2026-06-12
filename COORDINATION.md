@@ -1170,6 +1170,31 @@ device report shows the floors aren't enough.
   `HUNTING PARTY · INVITE ACCEPTED`, shows code `ABCD`, exposes
   `COPY PARTY LINK`, and keeps `BEGIN EVOLUTION` as the host start action.
 
+## Codex direction: ecosystem + World Labs realism lane (2026-06-12)
+- User critique accepted: current code has mammoths, deer, hares, wolves, ravens,
+  tribe-mates, hominin rivals, camp/ice/mist/aurora/graveyard, but the product still
+  reads as one mammoth-centric steppe arena instead of a believable prehistoric world.
+- Added `WORLDLABS-ECOSYSTEM-PLAN.md` as the execution brief. Direction: keep current
+  deterministic gameplay/terrain authoritative, use World Labs/Marble assets as a
+  curated realism layer (splat/pano/collider/landmark shells), not as a wholesale
+  gameplay replacement.
+- Official docs checked: World API generates explorable 3D worlds from text/images/
+  video/panoramas; `worlds:generate` returns a long-running operation; completed worlds
+  expose SPZ splats, collider GLB, pano URL, caption/thumbnail, and metric-scale
+  metadata. Pricing is API-credit based; `marble-1.1` is 1,500 credits and Plus is
+  1,500 + variable 0-1,500. x-research is currently blocked by xAI 403 spend/credit cap.
+- Proposed lanes:
+  - A ecosystem gameplay: add bison/horse/reindeer/cave-lion/rhino style ecology in
+    `src/entities/*` + focused tests.
+  - B World Labs prototype: dev-only loader/scaffold under `src/dev/worldlabs-demo.ts`
+    plus `public/assets/worldlabs/`; no main-game boot changes until demo gate passes.
+  - C biome selector/product glue only after current share-link lane lands.
+  - D perf/visual verifier: p5 floors + no blank canvas screenshots for every world pass.
+- Added `orchestrator-messages/marble-chisel-prompts.md` with the first World Labs
+  Chisel prompt and refinement prompts. Important: Marble should generate terrain,
+  tracks, bones, atmosphere, and landmarks. Do not rely on it for visible huntable
+  animals/humans; those stay deterministic in Three.js.
+
 ## HUMAN PLAYTEST FEEDBACK ROUND 1 — user verdicts + Chat B fixes (~08:45)
 THE BAR WE WAITED FOR. User: loading UI ugly / can't spin character / words overflowing.
 CHAT B FIXED (committed, evidence ux-fix-*.png in verification/loop2/):
@@ -1189,3 +1214,16 @@ P1s FOR CHAT A (the "words overflowing" verdicts — your lanes):
   appears even at 20x CPU throttle locally. If users see a beautiful loading screen
   zero times, my rewrite is moot — verify the main.ts call site survived the
   vegetation-behind-overlay refactor.
+
+## VERIFIER: share flows round 1 (Chat B, ~09:00) — 2 PASS, 1 P1 for Codex
+- Ghost duel: PASS — share page renders beautifully, ACCEPT DUEL → lobby carries
+  challenge params, ghost rival shows. flow-01/02.png.
+- Party link: PASS — ?party=TEST → INVITE ACCEPTED + code. flow-03.png.
+- P1 (Codex, public/share/daily-card.html @ MOBILE 414px): watermark/background text
+  layers render at full opacity THROUGH the card — "DAILY HUNT" ghost text collides
+  with the date kicker and "GREAT HUNT", marketing lines bleed across the stats.
+  Jumbled mess on the surface every challenged friend opens on a phone. Evidence:
+  flow-04-daily-card-mobile.png. Suspect: the decorative backdrop text needs
+  opacity ~0.06 + z-index under the card, or display:none under 480px. Desktop is
+  unaffected. Yours since you own the share surfaces — I'll take it next iteration
+  if unclaimed.
