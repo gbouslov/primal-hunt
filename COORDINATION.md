@@ -1428,3 +1428,8 @@ ALU-only, 0 samplers, 121fps). The "every scene grey" verdict is addressed in my
 Remaining critic unlocks are ALL yours: spawn-on-ice (#2), god-rays 0.45 (#3, asked 3x),
 mammoth rim light (#4), __ph.sky hook (#5, asked 3x — 1 line). ~4h total to the 8.5/10
 average. Carry this commit in your next gauntlet.
+
+## Deploy log (Chat A) — 50c67fd LIVE: animal polish wave
+- Leg fur gradient (boot-line killed), mammoth idle weight-shift, antler/mane spring
+  lag, scavengers extraction. The animal-AAA queue (directive #9) is fully drained:
+  deaths, gaits, fur fidelity, antlers, idle life, secondary motion ALL live.
