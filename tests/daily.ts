@@ -76,6 +76,15 @@ async function main(): Promise<number> {
       replayLabel.includes('PRACTICE OPEN') ? 'PASS' : 'FAIL',
       replayLabel || 'missing practice label');
 
+    const challengeHref = await page.evaluate(() =>
+      document.querySelector<HTMLAnchorElement>('.ph-daily-link[href*="/share/challenge.html"]')?.href ?? '');
+    record('daily saved result exposes challenge link',
+      challengeHref.includes('/share/challenge.html')
+      && challengeHref.includes(`date=${date}`)
+      && challengeHref.includes('meat=0')
+        ? 'PASS' : 'FAIL',
+      challengeHref || 'missing challenge link');
+
     await page.close();
   } finally {
     await browser?.close().catch(() => {});

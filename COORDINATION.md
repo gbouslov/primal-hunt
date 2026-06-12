@@ -769,3 +769,15 @@ feedback into prioritized fixes within one iteration of receiving it.
   tests/feast.ts` PASS 16/16; `bun tests/daily.ts` PASS 3/3; focused mobile
   static probe rendered `CURVED KILL`/`KYLIE` with 0 overflow and preserved
   `kylie=1`; `bun tests/e2e.ts` PASS 15/15 under `/tmp/ph-bench.lock`.
+
+## C-LANDED Saved Daily challenge loop (Codex, 2026-06-12)
+- The lobby now keeps yesterday's best viral moment alive after the SagaCard is
+  dismissed: when today's first Daily result exists, the title screen shows a
+  compact `TODAY'S SAGA` strip with direct `VIEW SAGA` and `CHALLENGE` links.
+- The links are generated from the saved `DailyRecord.saga`, preserving meat,
+  mammoths, deaths, best throw, ice/bolas/kylie/stampede/wolf counters, date, and
+  the same share-style priority used by SagaCard.
+- Verification: `npx tsc --noEmit` PASS; `npx vite build` PASS; `bun
+  tests/daily.ts` PASS 4/4; mobile lobby probe at 390px rendered both links,
+  preserved `style=multiKill`, and found 0 panel overflow; `bun tests/e2e.ts`
+  PASS 15/15 under `/tmp/ph-bench.lock`.

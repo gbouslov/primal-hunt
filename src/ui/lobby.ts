@@ -14,7 +14,7 @@ import type { PreviewMember } from './char-preview';
 import { GameAudio } from '../core/audio';
 import { SPECIES_LADDER } from '../game/species-ladder';
 import { huntPerk } from '../player/species-profile';
-import { loadDailyRecord } from '../game/daily-state';
+import { loadDailyRecord, type DailyRecord } from '../game/daily-state';
 import type { WeaponKind as HuntWeapon } from '../player/weapons';
 
 /** Starting weapons offered as lobby cards (the iconic five). The rest of the hunt
@@ -126,6 +126,36 @@ const parallax = (card: HTMLElement): void => {
 };
 
 const click = (): void => GameAudio.get().play('uiClick');
+
+const dailyShareStyle = (s: DailyRecord['saga']): string => {
+  if ((s.iceTraps ?? 0) > 0) return 'iceTrap';
+  if ((s.stampedes ?? 0) > 0) return 'stampede';
+  if ((s.bolasSnared ?? 0) > 0) return 'bolas';
+  if ((s.wolfSteals ?? 0) > 0) return 'wolfSteal';
+  if ((s.kylieArcs ?? 0) > 0) return 'kylieKill';
+  if (s.mammoths >= 2) return 'multiKill';
+  if (s.bestThrowM >= 25) return 'longThrow';
+  return '';
+};
+
+const dailyShareParams = (rec: DailyRecord): URLSearchParams => {
+  const s = rec.saga;
+  const params = new URLSearchParams({
+    meat: String(Math.round(s.feast ?? rec.score)),
+    mammoths: String(s.mammoths ?? 0),
+    deaths: String(s.deaths ?? 0),
+    best: String(Math.round(s.bestThrowM ?? 0)),
+    ice: String(s.iceTraps ?? 0),
+    bolas: String(s.bolasSnared ?? 0),
+    kylie: String(s.kylieArcs ?? 0),
+    stampedes: String(s.stampedes ?? 0),
+    wolves: String(s.wolfSteals ?? 0),
+    date: rec.date,
+  });
+  const style = dailyShareStyle(s);
+  if (style) params.set('style', style);
+  return params;
+};
 
 export class Lobby {
   private readonly root = el('div', 'ph-lobby');
@@ -245,6 +275,7 @@ export class Lobby {
 
     // Mode select: EVOLUTION first. It is the signature fast/funny mode; Hunt and
     // Daily remain one click away.
+    const dailyRecord = loadDailyRecord();
     const modeCards = el('div', 'ph-cards');
     (Object.keys(MODES) as GameMode[]).forEach((gm) => {
       const c = el('button', `ph-card${this.gameMode === gm ? ' is-picked' : ''}`);
@@ -252,14 +283,14 @@ export class Lobby {
       c.append(el('div', 'ph-card-tag', MODES[gm].tag));
       c.append(el('div', 'ph-card-blurb', MODES[gm].blurb));
       if (gm === 'daily') {
-        const rec = loadDailyRecord();
-        c.append(el('div', 'ph-card-perk', rec ? `TODAY: ${rec.score} MEAT · PRACTICE OPEN` : 'FIRST RUN COUNTS'));
+        c.append(el('div', 'ph-card-perk', dailyRecord ? `TODAY: ${dailyRecord.score} MEAT · PRACTICE OPEN` : 'FIRST RUN COUNTS'));
       }
       c.onclick = () => this.pick(() => { this.gameMode = gm; });
       parallax(c);
       modeCards.append(c);
     });
     panel.append(modeCards);
+    if (dailyRecord) panel.append(this.buildDailyResult(dailyRecord));
 
     if (this.gameMode !== 'evolution') {
       // Species pick is hunt-only (all FIVE hominins): Evolution starts everyone as
@@ -327,6 +358,24 @@ export class Lobby {
         ? 'DAILY HUNT · SAME VARIABLE SEED WORLDWIDE · FIRST RUN SAVES, REPLAYS ARE PRACTICE'
       : '2–8 HUNTERS · SAME SPECIES = ONE TRIBE · MIXED = RIVAL TRIBES'));
     this.main.append(panel);
+  }
+
+  private buildDailyResult(rec: DailyRecord): HTMLElement {
+    const params = dailyShareParams(rec);
+    const wrap = el('div', 'ph-daily-result');
+    wrap.append(el('div', 'ph-daily-score', `TODAY'S SAGA · ${rec.score} MEAT`));
+    const links = el('div', 'ph-daily-links');
+    const saga = el('a', 'ph-daily-link', 'VIEW SAGA');
+    saga.href = `/share/daily-card.html?${params}`;
+    saga.target = '_blank';
+    saga.rel = 'noopener';
+    const challenge = el('a', 'ph-daily-link', 'CHALLENGE');
+    challenge.href = `/share/challenge.html?${params}`;
+    challenge.target = '_blank';
+    challenge.rel = 'noopener';
+    links.append(saga, challenge);
+    wrap.append(links);
+    return wrap;
   }
 
   private buildCustomize(): HTMLElement {

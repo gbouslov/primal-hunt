@@ -181,6 +181,42 @@
 }
 .ph-card-sp.is-picked .ph-card-perk { color: #f0c98a; }
 
+.ph-daily-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -2px 0 12px;
+  padding: 9px 12px;
+  background: rgba(10, 12, 15, 0.62);
+  border: 1px solid rgba(201, 111, 46, 0.28);
+  text-align: left;
+}
+
+.ph-daily-score {
+  color: #e8e2d4;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+}
+
+.ph-daily-links { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.ph-daily-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(232, 226, 212, 0.2);
+  color: #d8b27a;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-decoration: none;
+}
+
+.ph-daily-link:hover { border-color: #c96f2e; color: #fff1d0; }
+
 /* ---- customization ---- */
 
 .ph-custom {
@@ -426,6 +462,9 @@
 @media (max-width: 560px) {
   .ph-panel { padding: 26px 18px 18px; }
   .ph-cards, .ph-team-cols { flex-direction: column; }
+  .ph-daily-result { align-items: flex-start; flex-direction: column; }
+  .ph-daily-links { width: 100%; justify-content: stretch; }
+  .ph-daily-link { flex: 1; justify-content: center; }
   .ph-code-letter { width: 50px; height: 62px; font-size: 34px; }
   .ph-row { flex-direction: column; align-items: flex-start; gap: 8px; }
 }
