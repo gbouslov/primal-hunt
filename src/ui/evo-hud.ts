@@ -4,6 +4,7 @@
 
 import type { EvoPhase, Standing } from '../game/evolution';
 import { RUNG_COUNT, SPECIES_LADDER, type Rung } from '../game/species-ladder';
+import { DEFAULT_WORLD_ID, sanitizeWorldId } from '../world/worlds';
 
 const SLOT_H = 60; // px per ladder rung (5 rungs → bigger, readable slots)
 const CHIP = 28; // chip diameter
@@ -39,6 +40,11 @@ const CSS = `
 .ph-evo-banner.is-down .ph-evo-title{color:#d9774f}
 .ph-evo-flavor{margin-top:8px;font-size:13px;letter-spacing:.18em;color:#9aa3ab}
 @keyframes phEvoFlash{50%{opacity:.35}}
+.ph-evo-clip{position:absolute;left:22px;top:136px;width:min(338px,calc(100vw - 44px));padding:10px 13px 11px;background:linear-gradient(160deg,rgba(30,24,17,.88),rgba(10,12,15,.76));border:1px solid rgba(224,163,92,.34);border-left:3px solid #e0a35c;box-shadow:0 14px 38px rgba(0,0,0,.42),inset 0 0 24px rgba(184,116,47,.08);opacity:0;transform:translateX(-8px);transition:opacity .22s,transform .22s;pointer-events:none}
+.ph-evo-clip.is-on{opacity:1;transform:translateX(0)}
+.ph-evo-clip-k{font-size:9px;letter-spacing:.42em;color:#8d9aa6}
+.ph-evo-clip-t{margin-top:3px;font-size:16px;font-weight:800;letter-spacing:.18em;color:#f4e4be;text-shadow:0 2px 8px rgba(0,0,0,.82)}
+.ph-evo-clip-b{margin-top:3px;font-size:11px;letter-spacing:.14em;line-height:1.35;color:#e0a35c}
 .ph-evo-count{position:absolute;top:14%;left:50%;transform:translateX(-50%);text-align:center;font-size:15px;letter-spacing:.3em;color:#ece4d2;text-shadow:0 2px 8px rgba(0,0,0,.85)}
 .ph-evo-count b{display:block;font-size:34px;letter-spacing:.1em;color:#e0a35c}
 .ph-evo-end{position:absolute;inset:0;display:grid;place-items:center;background:rgba(5,7,9,.78);pointer-events:auto}
@@ -146,6 +152,9 @@ export class EvoHUD {
   private readonly bKicker: HTMLDivElement;
   private readonly bTitle: HTMLHeadingElement;
   private readonly bFlavor: HTMLDivElement;
+  private readonly clip: HTMLDivElement;
+  private readonly clipTitle: HTMLDivElement;
+  private readonly clipBody: HTMLDivElement;
   private readonly count: HTMLDivElement;
   private readonly chips = new Map<string, HTMLDivElement>();
   private localId = '';
@@ -180,10 +189,16 @@ export class EvoHUD {
     this.bFlavor = el('div', 'ph-evo-flavor');
     this.banner.append(this.bKicker, this.bTitle, this.bFlavor);
 
+    this.clip = el('div', 'ph-evo-clip');
+    this.clip.append(el('div', 'ph-evo-clip-k', 'CLIP MOMENT'));
+    this.clipTitle = el('div', 'ph-evo-clip-t');
+    this.clipBody = el('div', 'ph-evo-clip-b');
+    this.clip.append(this.clipTitle, this.clipBody);
+
     this.count = el('div', 'ph-evo-count');
     this.count.style.display = 'none';
 
-    this.root.append(ladder, this.banner, this.count);
+    this.root.append(ladder, this.banner, this.clip, this.count);
     document.body.append(this.root);
   }
 
@@ -226,25 +241,30 @@ export class EvoHUD {
   showEvolve(rung: Rung): void {
     const d = SPECIES_LADDER[rung - 1];
     this.showBanner('EVOLVED', `→ ${d.species.toUpperCase()}`, d.flavor, false);
+    this.showClip('EVOLVED', `${d.species.toUpperCase()} unlocked. The climb is visible now.`);
   }
 
   showDemote(rung: Rung): void {
     const d = SPECIES_LADDER[rung - 1];
     this.showBanner('DEVOLVED', `→ ${d.species.toUpperCase()}`,
       'The ladder is slick with blood. Climb again.', true);
+    this.showClip('BONKED BACK', `Dropped to ${d.species.toUpperCase()}. The comeback starts here.`);
   }
 
   showKillProgress(kills: number, needed = PIPS): void {
     this.showBanner('RUNG KILL', `${Math.min(kills, needed)}/${needed}`,
       kills + 1 >= needed ? 'One more body climbs the ladder.' : 'Blood remembers. Keep climbing.', false);
+    this.showClip('RUNG KILL', `${Math.min(kills, needed)}/${needed} toward evolution. One more turns the body.`);
   }
 
   showRevenge(name: string): void {
     this.showBanner('REVENGE', name.toUpperCase(), 'The ladder remembers.', false);
+    this.showClip('REVENGE', `${name.toUpperCase()} got sent back. The rivalry is now the story.`);
   }
 
   showMoment(kicker: string, title: string, flavor: string): void {
     this.showBanner(kicker, title.toUpperCase(), flavor, false);
+    this.showClip(kicker, `${title.toUpperCase()} — ${flavor}`);
   }
 
   private showBanner(kicker: string, title: string, flavor: string, down: boolean): void {
@@ -255,6 +275,15 @@ export class EvoHUD {
     this.banner.classList.add('is-in');
     window.clearTimeout(this.bannerTimer);
     this.bannerTimer = window.setTimeout(() => this.banner.classList.remove('is-in'), 2800);
+  }
+
+  private clipTimer = 0;
+  private showClip(title: string, body: string, ms = 5600): void {
+    this.clipTitle.textContent = title;
+    this.clipBody.textContent = body;
+    this.clip.classList.add('is-on');
+    window.clearTimeout(this.clipTimer);
+    this.clipTimer = window.setTimeout(() => this.clip.classList.remove('is-on'), ms);
   }
 
   /** Warmup countdown / hidden while live. END is covered by showWin. */
@@ -345,6 +374,7 @@ export class EvoHUD {
     const awards = awardsFor(champ, standings);
     const beat = beatFor(champ, awards);
     const date = new Date().toISOString().slice(0, 10);
+    const world = sanitizeWorldId((window as any).__ph?.world?.id, DEFAULT_WORLD_ID);
     const params = new URLSearchParams({
       winner: champ?.name ?? 'Unknown',
       kills: String(champ?.kills ?? 0),
@@ -361,6 +391,7 @@ export class EvoHUD {
       rivalKills: String(awards.rival?.kills ?? 0),
       beat: beat.key,
       date,
+      world,
     });
     const challenge = new URL(`/api/share-evolution?${params}`, location.origin);
     const party = new URL('/', location.origin);
@@ -382,6 +413,7 @@ export class EvoHUD {
 
   dispose(): void {
     window.clearTimeout(this.bannerTimer);
+    window.clearTimeout(this.clipTimer);
     this.root.remove();
   }
 }

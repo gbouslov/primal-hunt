@@ -1,6 +1,7 @@
 // Wire protocol for Primal Hunt P2P sessions.
 // Hot-path messages (inputs ~30Hz, snapshots 15Hz) use compact tuples;
 // lobby traffic uses readable objects. All payloads are Trystero-JSON-safe.
+import type { WorldId } from '../world/worlds';
 
 // The five playable hominins (THE HUNT) — ids mirror src/game/species-ladder.ts
 // SpeciesId / rung order (afarensis=1 … sapiens=5). 'sapiens'/'neanderthal' keep
@@ -13,10 +14,10 @@
 export type Species =
   | 'afarensis' | 'erectus' | 'heidelbergensis' | 'neanderthal' | 'sapiens';
 export type Anim = 'idle' | 'walk' | 'run' | 'throw';
-export type AnimalKind = 'mammoth' | 'deer' | 'wolf' | 'hare' | 'bison';
+export type AnimalKind = 'mammoth' | 'deer' | 'wolf' | 'hare' | 'bison' | 'reindeer';
 
 export const ANIMS: readonly Anim[] = ['idle', 'walk', 'run', 'throw'];
-export const ANIMAL_KINDS: readonly AnimalKind[] = ['mammoth', 'deer', 'wolf', 'hare', 'bison'];
+export const ANIMAL_KINDS: readonly AnimalKind[] = ['mammoth', 'deer', 'wolf', 'hare', 'bison', 'reindeer'];
 
 /** Starting weapon of choice. (Weapons agent: keep this union in sync with spear/atlatl/sling systems.) */
 export type WeaponKind = 'spear' | 'atlatl' | 'sling';
@@ -95,11 +96,12 @@ export type GameEvent =
   | { type: 'hunger'; v: number }
   | { type: 'trample'; memberIndex: number; x: number; z: number }
   | { type: 'alert'; memberIndex: number; x: number; z: number }
-  // ---- fauna events; animalId is the fauna GLOBAL id (deer/hare/bison 0..n, wolf 100-103) ----
+  // ---- fauna events; animalId is the fauna GLOBAL id (deer/hare/bison/reindeer 0..n, wolf 100-103) ----
   | { type: 'bite'; targetId: string; dmg: number; x: number; z: number }
   | { type: 'faunakill'; animalId: number; kind: AnimalKind; byPlayer: string; x: number; z: number }
   | { type: 'deerkill'; x: number; z: number }
   | { type: 'stampede'; x: number; z: number; n: number }
+  | { type: 'migration'; x: number; z: number; n: number }
   | { type: 'wolfRouted'; x: number; z: number; n: number }
   /** A wolf pack tore a chunk off an undefended carcass — decrements its butcher
    *  yield. carcass = session butcher key (mammoth member idx | FAUNA_ID_OFFSET + id). */
@@ -165,7 +167,7 @@ export type LobbyMsg =
   | { kind: 'hello'; member: LobbyMember }
   | { kind: 'update'; member: LobbyMember }
   // mode is the host's authoritative pick; `mode ?? 'hunt'` keeps old peers compatible.
-  | { kind: 'start'; seed: number; mode?: GameMode }
+  | { kind: 'start'; seed: number; mode?: GameMode; world?: WorldId }
   // Interim 10Hz peer-state broadcast until P3 host-authoritative snapshots take over.
   | { kind: 'pstate'; t: number; w: PlayerWire }
   // Evolution full-ladder resync, host → all at 1Hz. Late joiners + droppy peers

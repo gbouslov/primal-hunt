@@ -5,6 +5,7 @@ import { Terrain } from './world/terrain';
 import { SkySystem } from './world/sky';
 import { buildVegetation } from './world/vegetation';
 import { GrassSystem } from './world/grass';
+import { GroundVignettes } from './world/ground-vignettes';
 import { CloudSystem } from './world/clouds';
 import { WeatherSystem } from './world/weather';
 import { IceWater, ICE_BASINS } from './world/water';
@@ -39,6 +40,7 @@ import { SwaySystem } from './entities/garment-sway';
 import { ContactShadow } from './entities/avatar-grounding';
 import { MammothHerd } from './entities/herd';
 import { Fauna, type FaunaThreat } from './entities/fauna';
+import { LakeWaterfowl } from './entities/waterfowl';
 import { HerdHitTest } from './entities/herd-hittest';
 import { FPRig } from './player/fp-rig';
 import { ThirdPersonRig } from './player/third-person';
@@ -46,13 +48,15 @@ import { WeaponSystem, type ProjectileKind } from './player/weapons';
 import { FeelManager, BreathFog } from './core/feel';
 import { Settings } from './ui/settings';
 import { dailySeed, WORLD_SEED } from './core/rng';
+import { sanitizeWorldId, worldForDailySeed, worldPreset } from './world/worlds';
 
 setAvatarCtor(RealisticAvatar); // prod builds can't dynamic-probe — inject the rigged avatar
-new Lobby(({ net, self, mode, startWeapon, challenge, evoChallenge }) =>
-  void showLoading().then(async () => { await bootGame(net, self, mode, startWeapon, challenge, evoChallenge); hideLoading(); }));
+new Lobby(({ net, self, mode, startWeapon, world, challenge, evoChallenge }) =>
+  void showLoading().then(async () => { await bootGame(net, self, mode, startWeapon, world, challenge, evoChallenge); hideLoading(); }));
 
 async function bootGame(
   net: NetRoom | null, self: Session['self'], mode: GameMode, startWeapon: Session['startWeapon'],
+  requestedWorld: Session['world'],
   challenge: Session['challenge'] = null,
   evoChallenge: Session['evoChallenge'] = null,
 ): Promise<void> {
@@ -60,17 +64,24 @@ async function bootGame(
   const dailyChallenge = isDaily ? (challenge ?? parseDailyChallenge(location.search)) : null;
   const roundDateStr = isDaily ? (dailyChallenge?.date || todayUTC()) : todayUTC();
   const activeSeed = isDaily ? dailySeed(roundDateStr) : WORLD_SEED;
+  const activeWorldId = isDaily
+    ? (dailyChallenge?.world ?? worldForDailySeed(activeSeed))
+    : sanitizeWorldId(requestedWorld);
+  const activeWorld = worldPreset(activeWorldId);
   const practiceRun = isDaily ? isPractice(roundDateStr) : false;
   const engine = new Engine(document.getElementById('app')!);
   const input = new Input(engine.renderer.domElement);
-  const terrain = new Terrain();
+  const terrain = new Terrain({ world: activeWorld });
   engine.scene.add(terrain.mesh);
   // Renderer enables the PMREM sky environment (IBL) — INTEGRATION-atmosphere.
   const sky = new SkySystem(engine.scene, engine.renderer);
-  const vegetationReady = buildVegetation(engine.scene, terrain);
-  const grass = new GrassSystem(engine.scene, terrain);
-  const clouds = new CloudSystem(engine.scene, sky.sunDirection);
-  const weather = new WeatherSystem(engine.scene, undefined, isDaily ? activeSeed : undefined); // after sky/fog
+  const vegetationReady = buildVegetation(engine.scene, terrain, { world: activeWorld });
+  const grass = new GrassSystem(engine.scene, terrain, { world: activeWorld });
+  const groundVignettes = new GroundVignettes(engine.scene, terrain, { world: activeWorld });
+  const clouds = new CloudSystem(engine.scene, sky.sunDirection, terrain);
+  const weather = new WeatherSystem(engine.scene, sky.sunDirection, isDaily ? activeSeed : undefined, { world: activeWorld }); // after sky/fog
+  terrain.setSunDirection(sky.sunDirection);
+  grass.setSunDirection(sky.sunDirection);
   engine.setSunDirection(sky.sunDirection);
   new IceWater(engine.scene, terrain, engine.renderer); // static, no update()
   new Debris(engine.scene, terrain); // static, no update()
@@ -103,6 +114,7 @@ async function bootGame(
       engine, input, terrain, player, blood, self, worldFrame,
       net, host: evoSync.host, guest: evoSync.guest,
       challenge: evoChallenge,
+      world: activeWorld,
     });
     return;
   }
@@ -117,17 +129,25 @@ async function bootGame(
   const herd = new MammothHerd(engine.scene, terrain, {
     seed: isDaily ? activeSeed + 4242 : WORLD_SEED, spawnCenter: HERD_SPAWN, iceZones: ICE_ZONES,
   });
-  const BLUE_HOUR_S = 72;
+  const BLUE_HOUR_S = 14;
   let blueHourT = BLUE_HOUR_S;
   sky.setBlueHour(true);
   clouds.setBlueHour(true);
+  camp.setBlueHour(true);
+  terrain.setSunDirection(sky.sunDirection);
+  terrain.setBlueHour(true);
+  grass.setSunDirection(sky.sunDirection);
+  grass.setBlueHour(true);
+  weather.setSunDirection(sky.sunDirection);
+  weather.setBlueHour(true);
   engine.setSunDirection(sky.sunDirection);
   engine.setBlueHour(true);
-  engine.renderer.toneMappingExposure = 0.86;
+  engine.renderer.toneMappingExposure = 0.98;
   // First-10-seconds hook: spawn facing the herd; one distant trumpet places it (loop below).
   player.setFacing(Math.atan2(-(HERD_SPAWN.x - player.position.x), -(HERD_SPAWN.z - player.position.z)));
   let introTrumpet = -1; // <0 waits for first pointer lock, then counts down on wall-clock dt
-  const fauna = new Fauna(engine.scene, terrain, isDaily ? activeSeed + 6100 : undefined);
+  const fauna = new Fauna(engine.scene, terrain, isDaily ? activeSeed + 6100 : undefined, { world: activeWorld });
+  const waterfowl = new LakeWaterfowl(engine.scene, ICE_BASINS, activeSeed + 14233);
   const sync: SyncPair = net ? createSync(net, herd, fauna) : { host: null, guest: null };
 
   const session = new HuntSession({
@@ -135,11 +155,16 @@ async function bootGame(
     tribe: self.species,
     roundSeconds: isDaily ? DAILY_ROUND_SECONDS : undefined,
     challenge: dailyChallenge,
+    date: roundDateStr,
+    world: activeWorldId,
   });
   // Solo-hunt companions: with real peers, friends fill this role. Daily stays
   // solo-pure so leaderboard runs remain identical for everyone.
   const tribe = !net && !isDaily
-    ? new TribeMates(engine.scene, terrain, self.species, { seed: activeSeed })
+    ? new TribeMates(engine.scene, terrain, self.species, {
+        seed: activeSeed,
+        start: { x: player.position.x, z: player.position.z, yaw: player.viewYaw },
+      })
     : null;
   // Per-species hunt perk (afarensis stalker … sapiens marksman). Declared here so
   // the throw-damage scale (heidelbergensis) is in scope inside the weapon onHit
@@ -167,6 +192,11 @@ async function bootGame(
   }
   const audio = GameAudio.get();
   audio.attachGestureInit(); // pointer-lock click triggers AudioContext init
+  waterfowl.onFlush = (x, z) => {
+    audio.play('whoosh', { x, z });
+    hud.toast('WINGBURST ON THE ICE', 1400);
+    hud.sagaMoment('WINGBURST', 'The lake explodes with wings. The world is alive before the first spear lands.');
+  };
   fauna.scavengers.onCaw = (x, z) => audio.play('corvidCaw', { x, z });
   const feel = new FeelManager();
   const breath = new BreathFog(engine.camera, engine.scene);
@@ -219,19 +249,19 @@ async function bootGame(
   // Damage by projectile kind × animal class × zone; sling stones always report
   // 'body' (blunt) — they're strong vs smaller fauna. Mammoth numbers unchanged.
   const DAMAGE: Record<ProjectileKind, Record<AnimalKind, { head: number; body: number }>> = {
-    spear: { mammoth: { head: 20, body: 10 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 }, hare: { head: 2, body: 1 }, bison: { head: 32, body: 14 } },
-    dart: { mammoth: { head: 24, body: 12 }, deer: { head: 30, body: 14 }, wolf: { head: 25, body: 12 }, hare: { head: 2, body: 1 }, bison: { head: 36, body: 16 } },
-    stone: { mammoth: { head: 6, body: 4 }, deer: { head: 12, body: 12 }, wolf: { head: 8, body: 6 }, hare: { head: 1, body: 1 }, bison: { head: 8, body: 5 } },
-    rock: { mammoth: { head: 3, body: 2 }, deer: { head: 6, body: 4 }, wolf: { head: 4, body: 3 }, hare: { head: 1, body: 1 }, bison: { head: 4, body: 3 } },
+    spear: { mammoth: { head: 20, body: 10 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 }, hare: { head: 2, body: 1 }, bison: { head: 32, body: 14 }, reindeer: { head: 30, body: 12 } },
+    dart: { mammoth: { head: 24, body: 12 }, deer: { head: 30, body: 14 }, wolf: { head: 25, body: 12 }, hare: { head: 2, body: 1 }, bison: { head: 36, body: 16 }, reindeer: { head: 30, body: 14 } },
+    stone: { mammoth: { head: 6, body: 4 }, deer: { head: 12, body: 12 }, wolf: { head: 8, body: 6 }, hare: { head: 1, body: 1 }, bison: { head: 8, body: 5 }, reindeer: { head: 12, body: 12 } },
+    rock: { mammoth: { head: 3, body: 2 }, deer: { head: 6, body: 4 }, wolf: { head: 4, body: 3 }, hare: { head: 1, body: 1 }, bison: { head: 4, body: 3 }, reindeer: { head: 6, body: 4 } },
   };
   // New-arsenal projectiles (kylie/wood-spear/bow) damage table for the hunt path —
   // fired via onHitAny ONLY (the legacy four ride onHit). arrow scales ×power (draw).
   // INTEGRATION-arsenal "DAMAGE table asks".
   type NewProjKind = 'stick' | 'woodenSpear' | 'arrow';
   const NEW_DAMAGE: Record<NewProjKind, Record<AnimalKind, { head: number; body: number }>> = {
-    woodenSpear: { mammoth: { head: 16, body: 8 }, deer: { head: 26, body: 11 }, wolf: { head: 22, body: 9 }, hare: { head: 2, body: 1 }, bison: { head: 28, body: 12 } },
-    arrow: { mammoth: { head: 18, body: 9 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 }, hare: { head: 2, body: 1 }, bison: { head: 34, body: 15 } },
-    stick: { mammoth: { head: 5, body: 4 }, deer: { head: 10, body: 8 }, wolf: { head: 8, body: 6 }, hare: { head: 1, body: 1 }, bison: { head: 12, body: 8 } },
+    woodenSpear: { mammoth: { head: 16, body: 8 }, deer: { head: 26, body: 11 }, wolf: { head: 22, body: 9 }, hare: { head: 2, body: 1 }, bison: { head: 28, body: 12 }, reindeer: { head: 26, body: 11 } },
+    arrow: { mammoth: { head: 18, body: 9 }, deer: { head: 30, body: 12 }, wolf: { head: 25, body: 10 }, hare: { head: 2, body: 1 }, bison: { head: 34, body: 15 }, reindeer: { head: 30, body: 12 } },
+    stick: { mammoth: { head: 5, body: 4 }, deer: { head: 10, body: 8 }, wolf: { head: 8, body: 6 }, hare: { head: 1, body: 1 }, bison: { head: 12, body: 8 }, reindeer: { head: 10, body: 8 } },
   };
   let longThrowCelebrated = false;
   let kylieCelebrated = false;
@@ -331,6 +361,7 @@ async function bootGame(
         noteLandedThrow(point, kind);
         // targetId scheme: 'mammoth-N' (member index) | `${animalKind}-G` (fauna global id).
         const [animal, idxStr] = targetId.split('-');
+        if (animal === 'reindeer') hitTest.disarmReindeerAssist();
         // HEIDELBERGENSIS perk: +20% thrown damage (others ×1.0). INTEGRATION-species5 ASK 1d.
         applyAnimalHit(animal as AnimalKind, Number(idxStr), zone, point,
           DAMAGE[kind][animal as AnimalKind][zone] * perk.throwDamageMul);
@@ -350,6 +381,7 @@ async function bootGame(
         feel.hit(zone, false);
         noteLandedThrow(point, kind);
         const [animal, idxStr] = targetId.split('-');
+        if (animal === 'reindeer') hitTest.disarmReindeerAssist();
         const base = NEW_DAMAGE[kind][animal as AnimalKind][zone];
         const dmg = kind === 'arrow' ? base * (0.5 + 0.5 * power) : base; // draw-scaled bow
         // HEIDELBERGENSIS perk: +20% thrown damage (others ×1.0). INTEGRATION-species5 ASK 1d.
@@ -377,7 +409,7 @@ async function bootGame(
   weapons.setIntersect((from, to) => hitTest.intersect(from, to));
   // true hunt start (full arsenal incl. club/bow) + SAPIENS marksman perk folded in:
   // faster (throwSpeedMul) + perfectly accurate (accuracyErrorRad 0) throws; other
-  // species ride their neutral 1.0 / 0.02 (afarensis 0.92 / 0.05). ASK 1c.
+  // species ride their neutral 1.0 / 0.01 (afarensis 0.92 / 0.03). ASK 1c.
   weapons.configure({
     current: startWeapon,
     throwSpeedMul: perk.throwSpeedMul,
@@ -409,6 +441,7 @@ async function bootGame(
   const wiring = new GameWiring({
     camera: engine.camera, audio, input, terrain, player, herd, fauna, session, hud, guide, blood,
     feel, settings, weapons,
+    onReindeerCrossingCue: () => hitTest.armReindeerAssist(12500),
   });
   wiring.sendAct = net ? (a) => net.sendAct(a) : null;
   wiring.isGuest = !!sync.guest;
@@ -473,7 +506,7 @@ async function bootGame(
   // Cave-painting SAGA CARD crowns the round (INTEGRATION-feast ASK 3). Self-injecting
   // overlay (z 950, above HUD) with the PLAY AGAIN hook; supersedes hud.showRoundEnd.
   session.on('roundEnd', (r) => {
-    if (isDaily && !practiceRun) saveDailyRecord(Math.round(r.saga.feast), r.saga, roundDateStr);
+    if (isDaily && !practiceRun) saveDailyRecord(Math.round(r.saga.feast), r.saga, roundDateStr, activeWorldId);
     audio.play(r.feastTier.tier >= 2 ? 'win' : 'lose');
     new SagaCard({ result: r, practice: practiceRun, onPlayAgain: () => location.reload() });
   });
@@ -484,7 +517,8 @@ async function bootGame(
   });
 
   (window as unknown as Record<string, unknown>).__ph =
-    { engine, terrain, sky, player, grass, herd, fauna, weapons, net, session, tribe, wiring, guide,
+    { engine, input, terrain, sky, player, grass, groundVignettes, herd, fauna, waterfowl, hitTest, weapons, net, session, tribe, wiring, guide,
+      world: activeWorld,
       thirdPerson, // debug/test handle: enabled, enter()/exit()/zoom(), body
       blueHour: {
         active: (): boolean => blueHourT > 0,
@@ -493,6 +527,13 @@ async function bootGame(
           blueHourT = 0;
           sky.setBlueHour(false);
           clouds.setBlueHour(false);
+          camp.setBlueHour(false);
+          terrain.setSunDirection(sky.sunDirection);
+          terrain.setBlueHour(false);
+          grass.setSunDirection(sky.sunDirection);
+          grass.setBlueHour(false);
+          weather.setSunDirection(sky.sunDirection);
+          weather.setBlueHour(false);
           engine.setSunDirection(sky.sunDirection);
           engine.setBlueHour(false);
           engine.renderer.toneMappingExposure = 1.12;
@@ -503,7 +544,7 @@ async function bootGame(
         clear: (): void => { noiseThreats.length = 0; },
         active: (): number => noiseThreats.length,
       },
-      daily: isDaily ? { date: roundDateStr, seed: activeSeed, practice: practiceRun, challenge: dailyChallenge } : null,
+      daily: isDaily ? { date: roundDateStr, seed: activeSeed, world: activeWorldId, practice: practiceRun, challenge: dailyChallenge } : null,
       animalKinds: ANIMAL_KINDS,
       // Verification signals: the applied per-species hunt feel + perk (species5).
       species: self.species, perk, huntProfile: buildHuntProfile(self.species),
@@ -588,6 +629,7 @@ async function bootGame(
       sync.guest?.update(dt, time); // drives herd/fauna applyWire per animal
     }
     hitTest.refresh(herd, terrain, fauna);
+    waterfowl.update(dt, time, player.position, herd.state());
     weapons.update(dt);
     pollViewToggle();
     rigBob = player.groundSpeed > 0.5 ? rigBob + dt * (2.8 + player.groundSpeed) : 0;
@@ -618,6 +660,13 @@ async function bootGame(
       if (blueHourT === 0) {
         sky.setBlueHour(false);
         clouds.setBlueHour(false);
+        camp.setBlueHour(false);
+        terrain.setSunDirection(sky.sunDirection);
+        terrain.setBlueHour(false);
+        grass.setSunDirection(sky.sunDirection);
+        grass.setBlueHour(false);
+        weather.setSunDirection(sky.sunDirection);
+        weather.setBlueHour(false);
         engine.setSunDirection(sky.sunDirection);
         engine.setBlueHour(false);
         engine.renderer.toneMappingExposure = 1.12;

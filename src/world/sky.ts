@@ -7,9 +7,11 @@ const SUN_ELEV_MIN_DEG = 8; // setTimeOfDay(0) — sun grazing the horizon
 const SUN_ELEV_MAX_DEG = 22; // setTimeOfDay(1) — high winter sun
 const SUN_ELEV_DEFAULT_DEG = 12; // low golden-hour sun → long shadows + amber key
 const BLUE_HOUR_ELEV_DEG = -3.5; // true dusk: sun below horizon so aurora/stars read
+const BLUE_HOUR_LIGHT_ELEV_DEG = 34; // playable moon key: sky sun stays below horizon
+const BLUE_HOUR_LIGHT_AZ_DEG = 25; // cool moon/dawn key, offset from the camp sightline
 const SUN_COLOR_HORIZON = new THREE.Color(0xffcf94); // 8°: deep warm amber (#ffd9a0 family)
 const SUN_COLOR_HIGH = new THREE.Color(0xfff3df); // 22°: warm near-white
-const BLUE_HOUR_SUN = new THREE.Color(0x86a8d8);
+const BLUE_HOUR_SUN = new THREE.Color(0xb7d0f6);
 // (lerp passes through the #ffd9a0 amber family at the 12° default — the canon key)
 const SUN_INTENSITY_HORIZON = 2.55;
 const SUN_INTENSITY_HIGH = 2.7; // brighter key so snow is luminous under ACES+1.08 exposure
@@ -20,8 +22,8 @@ const HEMI_SKY = 0xacc4e6; // cool steel-blue skylight (shadow fill is blue, per
 const HEMI_GROUND = 0x4a4636; // warm muted ground bounce
 const FOG_COLOR = 0x8fa6c4; // steel-blue haze — far band flattens to this silhouette tone
 const FOG_DENSITY = 0.00072; // far mountains read as a distinct blue-grey depth band
-const BLUE_HOUR_FOG = new THREE.Color(0x172844);
-const BLUE_HOUR_FOG_DENSITY = 0.00086;
+const BLUE_HOUR_FOG = new THREE.Color(0x516985);
+const BLUE_HOUR_FOG_DENSITY = 0.00046;
 // rim light: a low DirectionalLight from BEHIND-LEFT of the sun, cool-tinted, so
 // living things + ridgelines catch a back/edge highlight that pops them off the bg.
 const RIM_COLOR = new THREE.Color(0xbcd2f2); // cool steel-blue rim (complements amber key)
@@ -35,6 +37,7 @@ export class SkySystem {
   sun: THREE.DirectionalLight;
   private sky: Sky;
   private sunDir = new THREE.Vector3();
+  private lightDir = new THREE.Vector3();
   private rim: THREE.DirectionalLight;
   private rimDir = new THREE.Vector3();
   private hemi: THREE.HemisphereLight;
@@ -86,8 +89,13 @@ export class SkySystem {
     if (renderer) this.buildEnvironment();
   }
 
-  /** Direction from origin toward the sun (unit). Treat as read-only. */
+  /** Direction from origin toward the active scene key light (unit). Treat as read-only. */
   get sunDirection(): THREE.Vector3 {
+    return this.lightDir;
+  }
+
+  /** Direction used only by the Sky dome. In blue hour this stays below horizon. */
+  get skySunDirection(): THREE.Vector3 {
     return this.sunDir;
   }
 
@@ -122,6 +130,7 @@ export class SkySystem {
       THREE.MathUtils.degToRad(SUN_AZIMUTH_DEG),
     );
     this.sky.material.uniforms.sunPosition.value.copy(this.sunDir);
+    this.lightDir.copy(this.sunDir);
     this.sun.color.lerpColors(SUN_COLOR_HORIZON, SUN_COLOR_HIGH, s);
     this.sun.intensity = THREE.MathUtils.lerp(SUN_INTENSITY_HORIZON, SUN_INTENSITY_HIGH, s);
 
@@ -140,13 +149,18 @@ export class SkySystem {
       u.turbidity.value = 2.1;
       u.rayleigh.value = 3.6;
       u.mieCoefficient.value = 0.0015;
+      this.lightDir.setFromSphericalCoords(
+        1,
+        Math.PI / 2 - THREE.MathUtils.degToRad(BLUE_HOUR_LIGHT_ELEV_DEG),
+        THREE.MathUtils.degToRad(BLUE_HOUR_LIGHT_AZ_DEG),
+      );
       this.sun.color.copy(BLUE_HOUR_SUN);
-      this.sun.intensity = 0.28;
-      this.rim.color.set(0x6f91c8);
-      this.rim.intensity = 0.36;
-      this.hemi.color.set(0x6887b8);
-      this.hemi.groundColor.set(0x141b25);
-      this.hemi.intensity = this.renderer ? 0.46 : 0.74;
+      this.sun.intensity = 1.7;
+      this.rim.color.set(0xc1d6fb);
+      this.rim.intensity = 0.9;
+      this.hemi.color.set(0xb6cbed);
+      this.hemi.groundColor.set(0x68717c);
+      this.hemi.intensity = this.renderer ? 1.22 : 1.34;
       if (this.scene.fog instanceof THREE.FogExp2) {
         this.scene.fog.color.copy(BLUE_HOUR_FOG);
         this.scene.fog.density = BLUE_HOUR_FOG_DENSITY;
@@ -185,7 +199,7 @@ export class SkySystem {
 
   /** Keep the shadow box centered on the player so shadows stay sharp anywhere. */
   update(focus: THREE.Vector3): void {
-    this.sun.position.copy(focus).addScaledVector(this.sunDir, 320);
+    this.sun.position.copy(focus).addScaledVector(this.lightDir, 320);
     this.sun.target.position.copy(focus);
     this.rim.position.copy(focus).addScaledVector(this.rimDir, 300);
     this.rim.target.position.copy(focus);

@@ -31,6 +31,7 @@ import { FeelManager, BreathFog } from '../core/feel';
 import { Settings } from '../ui/settings';
 import { WeatherSystem } from '../world/weather';
 import type { EvolutionChallengeTarget } from './challenge';
+import { DEFAULT_WORLD_ID, type WorldPreset } from '../world/worlds';
 
 // EVOLUTION MODE glue. Two entry paths share this file:
 //   - HOST / SOLO (net null OR net.isHost): EvolutionMode + bots filling to 12 +
@@ -81,6 +82,7 @@ export interface EvoBootCtx {
   guest?: GuestSync | null;
   /** Accepted share-card duel. Host/solo uses this to seed a named ghost rival. */
   challenge?: EvolutionChallengeTarget | null;
+  world?: WorldPreset;
 }
 
 export function startEvolution(c: EvoBootCtx): void {
@@ -88,7 +90,7 @@ export function startEvolution(c: EvoBootCtx): void {
   const net = c.net ?? null;
   // Guest path: no EvolutionMode here — the host is authoritative.
   if (net && !net.isHost && c.guest) {
-    startEvolutionGuest({ engine, input, terrain, player, blood, self, net, guest: c.guest, worldFrame });
+    startEvolutionGuest({ engine, input, terrain, player, blood, self, net, guest: c.guest, worldFrame, world: c.world });
     return;
   }
   const host = c.host ?? null;
@@ -449,7 +451,7 @@ export function startEvolution(c: EvoBootCtx): void {
   // Debug/e2e handle — mirrors the hunt path's window.__ph so boot is observable.
   // bots.state() returns live positions for first-contact and combat assertions.
   (window as unknown as Record<string, unknown>).__ph = {
-    engine, terrain, player, evo, net, mode: 'evolution',
+    engine, terrain, player, evo, net, mode: 'evolution', world: c.world ?? { id: DEFAULT_WORLD_ID },
     evoChallenge: c.challenge ?? null,
     bots: { state: () => bots.states(), profiles: () => bots.profiles() },
     localStanding: () => evo.standings().find((st) => st.id === self.id),

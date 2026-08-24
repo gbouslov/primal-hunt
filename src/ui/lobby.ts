@@ -14,12 +14,16 @@ import type { PreviewMember } from './char-preview';
 import { GameAudio } from '../core/audio';
 import { SPECIES_LADDER } from '../game/species-ladder';
 import { huntPerk } from '../player/species-profile';
-import { loadDailyRecord, type DailyRecord } from '../game/daily-state';
+import { loadDailyRecord, todayUTC, type DailyRecord } from '../game/daily-state';
 import {
   parseDailyChallenge, parseEvolutionChallenge,
   type DailyChallengeTarget, type EvolutionChallengeTarget,
 } from '../game/challenge';
 import type { WeaponKind as HuntWeapon } from '../player/weapons';
+import { dailySeed } from '../core/rng';
+import {
+  DEFAULT_WORLD_ID, WORLD_IDS, WORLD_PRESETS, sanitizeWorldId, worldForDailySeed, type WorldId,
+} from '../world/worlds';
 
 /** Starting weapons offered as lobby cards (the iconic five). The rest of the hunt
  *  arsenal is reachable in-game on number keys / mousewheel — not crammed into the row. */
@@ -36,6 +40,7 @@ export type Session = {
   self: PlayerProfile & { appearance: CavemanAppearance; loadout: WeaponKind };
   /** True hunt starting weapon (full arsenal). main.ts: weapons.configure({ current: startWeapon }). */
   startWeapon: HuntWeapon;
+  world: WorldId;
   mode: GameMode;
   challenge?: DailyChallengeTarget | null;
   evoChallenge?: EvolutionChallengeTarget | null;
@@ -137,6 +142,7 @@ const click = (): void => GameAudio.get().play('uiClick');
 
 const dailyShareStyle = (s: DailyRecord['saga']): string => {
   if ((s.iceTraps ?? 0) > 0) return 'iceTrap';
+  if ((s.migrations ?? 0) > 0) return 'migration';
   if ((s.stampedes ?? 0) > 0) return 'stampede';
   if ((s.wolfRouts ?? 0) > 0) return 'wolfRout';
   if ((s.tribeDowns ?? 0) > 0) return 'tribeDown';
@@ -157,12 +163,15 @@ const dailyShareParams = (rec: DailyRecord): URLSearchParams => {
     mammoths: String(s.mammoths ?? 0),
     hares: String(s.hares ?? 0),
     bison: String(s.bison ?? 0),
+    reindeer: String(s.reindeer ?? 0),
+    world: rec.world ?? DEFAULT_WORLD_ID,
     deaths: String(s.deaths ?? 0),
     best: String(Math.round(s.bestThrowM ?? 0)),
     ice: String(s.iceTraps ?? 0),
     bolas: String(s.bolasSnared ?? 0),
     kylie: String(s.kylieArcs ?? 0),
     stampedes: String(s.stampedes ?? 0),
+    migrations: String(s.migrations ?? 0),
     wolves: String(s.wolfSteals ?? 0),
     routs: String(s.wolfRouts ?? 0),
     tribe: String(s.tribeDowns ?? 0),
@@ -185,6 +194,7 @@ export class Lobby {
   private hairIdx = 1;
   private paintIdx = 0;
   private startWeapon: StartWeapon = 'spear'; // lobby pick → in-game starting equip
+  private worldId: WorldId = DEFAULT_WORLD_ID;
   private gameMode: GameMode = 'evolution';
   private dailyChallenge: DailyChallengeTarget | null = null;
   private evoChallenge: EvolutionChallengeTarget | null = null;
@@ -233,6 +243,11 @@ export class Lobby {
 
   private selfMember(): LobbyMember { return { ...this.profile(), ready: this.ready }; }
 
+  private dailyWorld(): WorldId {
+    const date = this.dailyChallenge?.date || todayUTC();
+    return this.dailyChallenge?.world ?? worldForDailySeed(dailySeed(date));
+  }
+
   private loadLook(): void {
     try {
       const s = JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}') as Record<string, unknown>;
@@ -243,6 +258,7 @@ export class Lobby {
       if (typeof s.skinTone === 'number') this.skinTone = Math.min(4, Math.max(0, s.skinTone | 0));
       if (typeof s.hairIdx === 'number') this.hairIdx = Math.min(3, Math.max(0, s.hairIdx | 0));
       if (typeof s.paintIdx === 'number') this.paintIdx = Math.min(2, Math.max(0, s.paintIdx | 0));
+      this.worldId = sanitizeWorldId(s.world, this.worldId);
       if (typeof s.startWeapon === 'string' && s.startWeapon in WEAPONS) this.startWeapon = s.startWeapon as StartWeapon;
       else if (s.loadout === 'spear' || s.loadout === 'atlatl' || s.loadout === 'sling') this.startWeapon = s.loadout; // legacy key
       if (s.mode === 'hunt' || s.mode === 'evolution' || s.mode === 'daily') this.gameMode = s.mode;
@@ -250,6 +266,7 @@ export class Lobby {
     } catch { /* fresh defaults */ }
     const mode = new URLSearchParams(location.search).get('mode');
     if (mode === 'hunt' || mode === 'evolution' || mode === 'daily') this.gameMode = mode;
+    this.worldId = sanitizeWorldId(new URLSearchParams(location.search).get('world'), this.worldId);
     this.dailyChallenge = parseDailyChallenge(location.search);
     if (this.dailyChallenge) this.gameMode = 'daily';
     this.evoChallenge = parseEvolutionChallenge(location.search);
@@ -263,7 +280,7 @@ export class Lobby {
     localStorage.setItem(LOOK_KEY, JSON.stringify({
       species: this.species, gender: this.gender, skinTone: this.skinTone,
       hairIdx: this.hairIdx, paintIdx: this.paintIdx, startWeapon: this.startWeapon,
-      mode: this.gameMode, name: this.hunterName,
+      world: this.worldId, mode: this.gameMode, name: this.hunterName,
     }));
   }
 
@@ -345,8 +362,6 @@ export class Lobby {
       panel.append(ladder, el('div', 'ph-card-blurb ph-center',
         'ROCK → CLUB → SPEAR → HEAVY SPEAR → BOW · MELEE DEATHS DEMOTE'));
     }
-    panel.append(this.buildCustomize());
-
     const evoPicked = this.gameMode === 'evolution';
     const dailyPicked = this.gameMode === 'daily';
     const solo = el('button', 'ph-btn ph-btn-primary',
@@ -385,6 +400,7 @@ export class Lobby {
     if (evoPicked) actions.append(quickHunt);
     if (!dailyPicked) actions.append(create, joinRow);
     panel.append(actions);
+    panel.append(this.buildCustomize());
     panel.append(el('div', 'ph-flash'));
     panel.append(el('div', 'ph-foot', this.gameMode === 'evolution'
       ? 'EVOLUTION FIRST · CLUBBED PLAYERS DEVOLVE · FIRST SAPIENS KILL WINS'
@@ -467,6 +483,24 @@ export class Lobby {
       return b;
     })));
 
+    if (this.gameMode !== 'evolution') {
+      const activeWorld = this.gameMode === 'daily' ? this.dailyWorld() : this.worldId;
+      box.append(row('WORLD', WORLD_IDS.map((id) => {
+        const p = WORLD_PRESETS[id];
+        const b = el('button', `ph-world-card${activeWorld === id ? ' is-picked' : ''}`);
+        b.append(el('span', 'ph-world-title', p.title), el('span', 'ph-world-tag', p.tag));
+        b.title = p.blurb;
+        b.disabled = this.gameMode === 'daily';
+        b.onclick = () => this.pick(() => { this.worldId = id; });
+        parallax(b);
+        return b;
+      }), 'ph-row-world'));
+      if (this.gameMode === 'daily') {
+        box.append(el('div', 'ph-wcard-tag ph-center ph-wswitch-hint',
+          `TODAY'S WORLD — ${WORLD_PRESETS[activeWorld].blurb.toUpperCase()}`));
+      }
+    }
+
     // Starting weapon is hunt-only (Evolution's ladder dictates the weapon). Only the
     // iconic five are cards; the rest of the arsenal is on number keys / wheel in-game.
     if (this.gameMode !== 'evolution') {
@@ -512,6 +546,7 @@ export class Lobby {
     if (msg.kind === 'start') {
       if (!this.started) {
         this.gameMode = msg.mode ?? 'hunt'; // host's pick is authoritative
+        this.worldId = sanitizeWorldId(msg.world, this.worldId);
         this.begin(this.net);
       }
       return;
@@ -549,7 +584,7 @@ export class Lobby {
       this.gameMode === 'evolution' ? 'BEGIN EVOLUTION' : 'BEGIN HUNT');
     start.onclick = () => {
       if (!this.net?.isHost) return;
-      this.net.sendLobby({ kind: 'start', seed: Date.now(), mode: this.gameMode });
+      this.net.sendLobby({ kind: 'start', seed: Date.now(), mode: this.gameMode, world: this.worldId });
       this.begin(this.net);
     };
     const leave = el('button', 'ph-btn ph-btn-quiet', 'LEAVE');
@@ -573,6 +608,7 @@ export class Lobby {
     const u = new URL('/', location.origin);
     u.searchParams.set('party', this.net?.code ?? '');
     u.searchParams.set('mode', this.gameMode);
+    u.searchParams.set('world', this.gameMode === 'daily' ? this.dailyWorld() : this.worldId);
     if (this.gameMode === 'evolution' && this.evoChallenge) {
       const current = new URLSearchParams(location.search);
       const challenge = current.get('challenge');
@@ -674,6 +710,7 @@ export class Lobby {
       net: this.gameMode === 'daily' ? null : net,
       self: this.profile(),
       startWeapon: this.startWeapon,
+      world: this.gameMode === 'daily' ? this.dailyWorld() : this.worldId,
       mode: this.gameMode,
       challenge: this.gameMode === 'daily' ? this.dailyChallenge : null,
       evoChallenge: this.gameMode === 'evolution' ? this.evoChallenge : null,

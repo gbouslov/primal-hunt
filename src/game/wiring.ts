@@ -32,12 +32,21 @@ const SNOWLINE_Y = 62; // terrain splat snow ramps 52-78m — cheap surface heur
 const STEP_RATE = 2.1; // step cadence per metre of ground speed
 const SNOW_VISUAL_Y = 52; // blood tints vivid where the splat snow ramp starts
 const WOUND_HP: Record<AnimalKind, number> = {
-  mammoth: 30, deer: 30, wolf: 25, hare: 1, bison: 55,
+  mammoth: 30, deer: 30, wolf: 25, hare: 1, bison: 55, reindeer: 30,
 };
 const UP = new THREE.Vector3(0, 1, 0); // butcher gore-puff direction
 /** World bearing in degrees (0 = north = -Z, 90 = east) — matches hud compass math. */
 const bearingDeg = (dx: number, dz: number): number =>
   (Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360;
+const RANGE_LABEL: Record<AnimalKind, string> = {
+  mammoth: 'MAMMOTHS',
+  deer: 'DEER',
+  wolf: 'WOLVES',
+  hare: 'HARES',
+  bison: 'BISON',
+  reindeer: 'REINDEER',
+};
+type WildlifeCluster = { kind: AnimalKind; x: number; z: number; n: number };
 
 export interface WiringDeps {
   camera: THREE.PerspectiveCamera;
@@ -54,6 +63,7 @@ export interface WiringDeps {
   feel: FeelManager;
   settings: Settings;
   weapons: WeaponSystem;
+  onReindeerCrossingCue?: () => void;
 }
 
 export class GameWiring {
@@ -72,6 +82,7 @@ export class GameWiring {
   private growlT = 1.5; // wolf-proximity growl pacing
   private rangeT = 0; // ~0.5s throttle for the range readout recompute
   private missTips = 0; // first-minute miss-coaching tips fired (cap 2)
+  private reindeerCrossingTip = false; // opening migration → actionable throw moment
 
   constructor(private readonly d: WiringDeps) {
     const { session, hud, player, terrain, audio, guide } = d;
@@ -161,7 +172,14 @@ export class GameWiring {
       audio.play('tribeRoar');
       this.d.guide.notify('killAnimal');
       this.firstKill();
-      if (this.d.herd.wasMiredKill(idx)) session.noteIceTrap();
+      if (this.d.herd.wasMiredKill(idx)) {
+        session.noteIceTrap();
+        hud.sagaMoment('ICE DRIVE', 'Mammoth broke through the lake. Butcher fast: this one feeds legends.');
+        hud.clipMoment('ICE-DRIVE MAMMOTH', 'Frozen lake, falling giant, tribe roaring. This is the brag card.');
+      } else {
+        hud.sagaMoment('MAMMOTH DOWN', 'The ground shook. The tribe will tell this one around the fire.');
+        hud.clipMoment('MAMMOTH DOWN', 'The biggest body on the steppe hit the snow. Butcher it into a legend.');
+      }
       session.noteKill('mammoth'); // saga tally (solo = always local; coop may over-count a teammate's)
     } else {
       audio.play('trumpet', { x, z }); // alarm
@@ -174,6 +192,7 @@ export class GameWiring {
   private firstKill(): void {
     if (this.firstKillDone) return;
     this.firstKillDone = true;
+    this.d.guide.clearForClip();
     this.d.hud.addKill('FIRST BLOOD — THE TRIBE WILL FEAST');
     this.d.audio.evolveSting(); // reuse the existing choir-riser (no new synth)
     this.onFirstKill?.();
@@ -216,6 +235,18 @@ export class GameWiring {
       if (hare) audio.play('pickup');
       else audio.play('tribeRoar');
       this.firstKill();
+      hud.sagaMoment(
+        hare ? 'HARE POOF' : `${label} DOWN`,
+        hare ? 'Tiny win, loud laugh. Butcher it and feed the fire.'
+          : `${label} on the snow. Turn the hit into meat before the pack notices.`,
+      );
+      hud.clipMoment(
+        hare ? 'HARE POOF' : `${label} DOWN`,
+        hare ? 'First tiny win: fast, funny, already food for the fire.'
+          : e.kind === 'reindeer'
+            ? 'Clean throw through the migration. Butcher it, then dare a friend to beat the saga.'
+            : `${label} dropped. Butcher it and make the run worth sharing.`,
+      );
       session.noteKill(hare ? 'hare' : e.kind); // saga tally
     } else if (e.type === 'deerkill') {
       hud.addKill('WOLVES BROUGHT DOWN A DEER');
@@ -231,12 +262,21 @@ export class GameWiring {
       session.noteStampede();
       hud.addKill('RED DEER STAMPEDE');
       hud.killBurst('STAMPEDE', `${e.n} DEER CROSS THE STEPPE`);
+      hud.sagaMoment('STAMPEDE', `${e.n} red deer split the hunt. Chase the chaos or get trampled by it.`);
       hud.toast('RED DEER STAMPEDE — MOVE OR RIDE THE CHAOS', 3200);
+      audio.play('deerSnort', { x: e.x, z: e.z });
+    } else if (e.type === 'migration') {
+      session.noteMigration();
+      hud.addKill('REINDEER MIGRATION');
+      hud.killBurst('MIGRATION', `${e.n} REINDEER CROSS THE STEPPE`);
+      hud.sagaMoment('REINDEER RIVER', `${e.n} runners cut across the ice. Lead one throw and make the clip.`);
+      hud.toast('REINDEER RIVER — CUT ACROSS OR RIDE THE FLOW', 3200);
       audio.play('deerSnort', { x: e.x, z: e.z });
     } else if (e.type === 'wolfRouted') {
       session.noteWolfRout();
       hud.addKill(e.n > 1 ? 'WOLF PACK BROKE' : 'WOLF BROKE OFF');
       hud.killBurst('PACK BREAKS', e.n > 1 ? `${e.n} WOLVES BACK OFF` : 'THE WOLF BACKS OFF');
+      hud.sagaMoment('PACK BREAKS', e.n > 1 ? `${e.n} wolves backed off the wound.` : 'The wolf felt the wound and chose distance.');
       hud.toast(e.n > 1 ? 'WOLVES RESPECT THE WOUND' : 'WOLF RESPECTS THE WOUND', 2200);
       audio.play('wolfBark', { x: e.x, z: e.z });
     }
@@ -261,10 +301,12 @@ export class GameWiring {
           ? { type: 'meatSteal', carcass: e.carcass, x: e.x, z: e.z }
           : e.type === 'wolfRouted'
             ? { type: 'wolfRouted', x: e.x, z: e.z, n: e.n }
-          : e.type === 'kill'
+            : e.type === 'kill'
             ? { type: 'faunakill', animalId: e.id, kind: e.kind, byPlayer: '', x: e.x, z: e.z }
             : e.type === 'stampede'
               ? { type: 'stampede', x: e.x, z: e.z, n: e.n }
+              : e.type === 'migration'
+                ? { type: 'migration', x: e.x, z: e.z, n: e.n }
             : { type: 'deerkill', x: e.x, z: e.z },
     );
   }
@@ -308,7 +350,7 @@ export class GameWiring {
       (input.down('ShiftLeft') || input.down('ShiftRight')) && player.groundSpeed > 0.5);
     session.update(dt); // fires HUD vitals/hunger/timer via hud.bind()
     hud.setCompass(player.viewYaw);
-    this.markers(); // herd/deer centroid pips on the compass tape
+    this.markers(); // per-species wildlife centroid pips on the compass tape
     this.rangeT -= dt;
     if (this.rangeT <= 0) { this.rangeT = 0.5; this.rangeReadout(); }
     this.bloodTrail(); // wounded animals drip every ~2m (host, solo AND guests)
@@ -341,7 +383,7 @@ export class GameWiring {
       if (w[6] <= 0) continue;
       const d = Math.hypot(w[2] - px, w[3] - pz);
       const kind = ANIMAL_KINDS[w[1]] ?? 'deer';
-      if ((kind === 'deer' || kind === 'hare' || kind === 'bison') && w[5] > 0.6 && d < galD) {
+      if ((kind === 'deer' || kind === 'hare' || kind === 'bison' || kind === 'reindeer') && w[5] > 0.6 && d < galD) {
         galD = d; gal = [w[2], w[3]];
       }
       if (kind === 'wolf' && d < wolfD) { wolfD = d; wolf = [w[2], w[3]]; }
@@ -357,39 +399,50 @@ export class GameWiring {
     } else this.growlT = Math.max(this.growlT, 1.5);
   }
 
-  /** RANGE READOUT (first-minute beat 2): live distance to the nearest living herd
-   *  cluster, shown under the compass while the player faces within ~30° of it
-   *  (e.g. "MAMMOTHS · 140M"). Fades out when looking away. ~2Hz recompute. */
-  private rangeReadout(): void {
-    const { herd, player, hud } = this.d;
-    const p = player.position;
+  private wildlifeClusters(): WildlifeCluster[] {
+    const { herd, fauna } = this.d;
+    const out: WildlifeCluster[] = [];
     let hx = 0, hz = 0, hn = 0;
     for (const w of herd.state()) if (w[6] > 0) { hx += w[2]; hz += w[3]; hn++; }
-    if (!hn) { hud.setRange(null); return; }
-    const cx = hx / hn, cz = hz / hn;
-    const heading = (((-player.viewYaw * 180) / Math.PI) % 360 + 360) % 360;
-    const bearing = bearingDeg(cx - p.x, cz - p.z);
-    const off = Math.abs(((bearing - heading + 540) % 360) - 180); // 0..180°
-    if (off > 30) { hud.setRange(null); return; }
-    const distM = Math.round(Math.hypot(cx - p.x, cz - p.z));
-    hud.setRange(`MAMMOTHS · ${distM}M`);
+    if (hn) out.push({ kind: 'mammoth', x: hx / hn, z: hz / hn, n: hn });
+    out.push(...fauna.clusters());
+    return out;
   }
 
-  /** Compass animal markers: centroid bearings of the live herd + grazers. */
+  /** RANGE READOUT (first-minute beat 2): live distance to the nearest living
+   *  wildlife cluster, shown under the compass while the player faces within
+   *  ~30° of it (e.g. "BISON · 235M"). Fades out when looking away. */
+  private rangeReadout(): void {
+    const { player, hud, guide } = this.d;
+    const p = player.position;
+    const heading = (((-player.viewYaw * 180) / Math.PI) % 360 + 360) % 360;
+    let best: { c: WildlifeCluster; dist: number; score: number } | null = null;
+    for (const c of this.wildlifeClusters()) {
+      const bearing = bearingDeg(c.x - p.x, c.z - p.z);
+      const off = Math.abs(((bearing - heading + 540) % 360) - 180); // 0..180°
+      if (off > 30) continue;
+      const dist = Math.hypot(c.x - p.x, c.z - p.z);
+      const score = off * 12 + dist / 30;
+      if (!best || score < best.score) best = { c, dist, score };
+    }
+    if (best && best.c.kind === 'reindeer' && best.dist <= 65 && !this.reindeerCrossingTip) {
+      this.reindeerCrossingTip = true;
+      this.d.onReindeerCrossingCue?.();
+      hud.sagaMoment('REINDEER RIVER', 'Lead one runner now. A clean throw here becomes the clip.');
+      guide.notifyOnce('reindeerCrossing',
+        'REINDEER CROSSING — HOLD [F], LEAD A RUNNER, RELEASE [LMB]', true);
+      hud.toast('REINDEER CROSSING — THROW NOW', 1800);
+    }
+    hud.setRange(best ? `${RANGE_LABEL[best.c.kind]} · ${Math.round(best.dist)}M` : null);
+  }
+
+  /** Compass animal markers: centroid bearings of each live visible wildlife cluster. */
   private readonly bearings: number[] = [];
   private markers(): void {
-    const { herd, fauna, player, hud } = this.d;
+    const { player, hud } = this.d;
     this.bearings.length = 0;
-    let hx = 0, hz = 0, hn = 0;
-    for (const w of herd.state()) if (w[6] > 0) { hx += w[2]; hz += w[3]; hn++; }
-    let dx = 0, dz = 0, dn = 0;
-    for (const w of fauna.state()) {
-      const kind = ANIMAL_KINDS[w[1]] ?? 'deer';
-      if (kind !== 'wolf' && w[6] > 0) { dx += w[2]; dz += w[3]; dn++; }
-    }
     const p = player.position;
-    if (hn) this.bearings.push(bearingDeg(hx / hn - p.x, hz / hn - p.z));
-    if (dn) this.bearings.push(bearingDeg(dx / dn - p.x, dz / dn - p.z));
+    for (const c of this.wildlifeClusters()) this.bearings.push(bearingDeg(c.x - p.x, c.z - p.z));
     hud.setMarkers(this.bearings);
   }
 

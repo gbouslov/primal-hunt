@@ -14,6 +14,10 @@ export class Camp {
   group = new THREE.Group();
   private fire: THREE.PointLight;
   private core: THREE.MeshStandardMaterial;
+  private hideMat: THREE.MeshStandardMaterial;
+  private poleMat: THREE.MeshStandardMaterial;
+  private fireMul = 1;
+  private coreMul = 1;
   private t = 0;
 
   constructor(scene: THREE.Scene, terrain: Terrain) {
@@ -73,7 +77,7 @@ export class Camp {
     this.group.add(this.fire);
 
     // --- Two hide tents facing the fire (open cone slice = doorway).
-    const hideMat = new THREE.MeshStandardMaterial({
+    this.hideMat = new THREE.MeshStandardMaterial({
       map: hideMap,
       color: 0xb08a62,
       roughness: 0.97,
@@ -81,7 +85,7 @@ export class Camp {
     });
     // Pole color lifted from near-black 0x4f4030 to a visible weathered bark tone
     // so the tent poles and rack posts read as wood, not black rectangles.
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x8a6845, roughness: 1 });
+    this.poleMat = new THREE.MeshStandardMaterial({ color: 0x8a6845, roughness: 1 });
     for (const [tx, tz] of [
       [7.5, 11.5],
       [-2.5, 13.5],
@@ -89,13 +93,13 @@ export class Camp {
       const tent = new THREE.Group();
       const th = h(tx, tz);
       const face = Math.atan2(fx - tx, fz - tz); // doorway toward the fire
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.7, 9, 1, true, 0, Math.PI * 1.72), hideMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.7, 9, 1, true, 0, Math.PI * 1.72), this.hideMat);
       cone.castShadow = true;
       tent.add(cone);
       cone.position.y = 1.35;
       cone.rotation.y = -Math.PI * 0.86; // center the open slice on -Z (local forward)
       for (let i = 0; i < 3; i++) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 3.4, 5), poleMat);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 3.4, 5), this.poleMat);
         const a = (i / 3) * Math.PI * 2 + 0.4;
         pole.position.y = 1.6;
         pole.rotation.set(Math.cos(a) * 0.28, 0, Math.sin(a) * 0.28);
@@ -116,12 +120,12 @@ export class Camp {
     const rack = new THREE.Group();
     const rh = h(0.5, 3.5);
     for (const px of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.7, 6), poleMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.7, 6), this.poleMat);
       post.position.set(px, 0.85, 0);
       post.castShadow = true;
       rack.add(post);
     }
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), poleMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), this.poleMat);
     bar.rotation.z = Math.PI / 2;
     bar.position.y = 1.62;
     rack.add(bar);
@@ -144,7 +148,16 @@ export class Camp {
   update(dt: number): void {
     this.t += dt;
     const f = 0.78 + 0.16 * Math.sin(this.t * 13.7) + 0.06 * Math.sin(this.t * 29.3 + 2.0);
-    this.fire.intensity = 6 * f;
-    this.core.emissiveIntensity = 2.2 * f;
+    this.fire.intensity = 6 * this.fireMul * f;
+    this.core.emissiveIntensity = 2.2 * this.coreMul * f;
+  }
+
+  setBlueHour(on: boolean): void {
+    this.fireMul = on ? 0.58 : 1;
+    this.coreMul = on ? 0.42 : 1;
+    this.hideMat.emissive.set(on ? 0x18283d : 0x000000);
+    this.hideMat.emissiveIntensity = on ? 0.34 : 0;
+    this.poleMat.emissive.set(on ? 0x142034 : 0x000000);
+    this.poleMat.emissiveIntensity = on ? 0.16 : 0;
   }
 }

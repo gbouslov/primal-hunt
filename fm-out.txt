@@ -1,0 +1,7 @@
+vite up on http://127.0.0.1:5404/
+PASS  (a) range readout faces herd + plausible distance — text="MAMMOTHS · 164M" centroidN=7
+FAIL  (b) miss tip fires after a deliberate miss — tip="1 – 9/0 — WEAPONS; 5 TORCH DRIVES HERDS; 6 ROCK SPOOKS; 0 BOLAS ENTANGLE"
+PASS  (c) butcher pre-prompt shows near a staged carcass — prompt="HOLD E — BUTCHER" shown=true
+PASS  (d) opening banter toast fires within ~12s — toast="ZUMA: STAY LOW. THEY REMEMBER ZUMA."
+
+3/4 first-minute checks passed

@@ -9,6 +9,7 @@
 // z-index 950: above the HUD (900) so it crowns the round.
 
 import type { RoundResult, SagaStats } from '../game/session';
+import { DEFAULT_WORLD_ID } from '../world/worlds';
 
 const OCHRE = '#b8742f';
 const OCHRE_DK = '#8a4f22';
@@ -92,12 +93,15 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   const kylie = s.kylieArcs ?? 0;
   const hares = s.hares ?? 0;
   const bison = s.bison ?? 0;
+  const reindeer = s.reindeer ?? 0;
   const stampedes = s.stampedes ?? 0;
+  const migrations = s.migrations ?? 0;
   const wolfSteals = s.wolfSteals ?? 0;
   const wolfRouts = s.wolfRouts ?? 0;
   const tribeDowns = s.tribeDowns ?? 0;
   // Priority: the rarest/funniest beat first.
   if (ice > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the mammoth driven <em>through the frozen lake</em>' };
+  if (migrations > 0) return { lbl: 'THE ELDERS LAUGH', html: 'the reindeer river that <em>cut the hunt in two</em>' };
   if (stampedes > 0) return { lbl: 'THE ELDERS LAUGH', html: 'the red-deer stampede that <em>split the hunt in two</em>' };
   if (wolfRouts > 0) return { lbl: 'THE PACK REMEMBERS', html: `the wolf pack that <em>broke when blood hit snow</em>${wolfRouts > 1 ? ` — ${wolfRouts} times` : ''}` };
   if (tribeDowns > 0) return { lbl: 'THE ELDERS LAUGH', html: `the tribe-mate who got <em>flattened and crawled back up</em>${tribeDowns > 1 ? ` — ${tribeDowns} times` : ''}` };
@@ -105,6 +109,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
   if (bolas > 0) return { lbl: 'THE ELDERS LAUGH', html: `<em>${bolas} bolas snare${bolas === 1 ? '' : 's'}</em> turned the chase sideways` };
   if (wolfSteals > 0) return { lbl: 'THE ELDERS LAUGH', html: `the wolves who stole <em>${wolfSteals} piece${wolfSteals === 1 ? '' : 's'} from the feast</em>` };
   if (kylie > 0) return { lbl: 'THE TRIBE REMEMBERS', html: 'the throwing stick that <em>bent around fate</em>' };
+  if (reindeer > 0) return { lbl: 'THE TRIBE REMEMBERS', html: `the caribou that <em>fell from the migration river</em>${reindeer > 1 ? ` — ${reindeer} in all` : ''}` };
   if (bison > 0) return { lbl: 'THE TRIBE REMEMBERS', html: `the steppe bison that <em>hit the ground like thunder</em>${bison > 1 ? ` — ${bison} in all` : ''}` };
   if (hares > 0) return { lbl: 'THE ELDERS LAUGH', html: `the snow hare that went <em>poof by the fire</em>${hares > 1 ? ` — ${hares} in all` : ''}` };
   if (tier >= 4) return { lbl: 'THE TRIBE REMEMBERS', html: 'the night the fire <em>roared to the stars</em>' };
@@ -119,6 +124,7 @@ const sagaLine = (s: SagaStats, tier: number): { lbl: string; html: string } => 
 
 const shareStyle = (s: SagaStats): string => {
   if ((s.iceTraps ?? 0) > 0) return 'iceTrap';
+  if ((s.migrations ?? 0) > 0) return 'migration';
   if ((s.stampedes ?? 0) > 0) return 'stampede';
   if ((s.wolfRouts ?? 0) > 0) return 'wolfRout';
   if ((s.tribeDowns ?? 0) > 0) return 'tribeDown';
@@ -138,23 +144,27 @@ const randomPartyCode = (): string =>
 
 const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: URL; party: URL | null; text: string } => {
   const s = r.saga;
-  const date = new Date().toISOString().slice(0, 10);
+  const date = r.date || new Date().toISOString().slice(0, 10);
+  const world = r.world || DEFAULT_WORLD_ID;
   const style = shareStyle(s);
   const params = new URLSearchParams({
     meat: String(Math.round(s.feast)),
     mammoths: String(s.mammoths),
     hares: String(s.hares ?? 0),
     bison: String(s.bison ?? 0),
+    reindeer: String(s.reindeer ?? 0),
     deaths: String(s.deaths),
     best: String(Math.round(s.bestThrowM)),
     ice: String(s.iceTraps ?? 0),
     bolas: String(s.bolasSnared ?? 0),
     kylie: String(s.kylieArcs ?? 0),
     stampedes: String(s.stampedes ?? 0),
+    migrations: String(s.migrations ?? 0),
     wolves: String(s.wolfSteals ?? 0),
     routs: String(s.wolfRouts ?? 0),
     tribe: String(s.tribeDowns ?? 0),
     date,
+    world,
   });
   if (style) params.set('style', style);
   const recap = new URL(`/api/share-daily?${params}`, location.origin);
@@ -163,6 +173,7 @@ const shareUrls = (r: RoundResult, practice = false): { recap: URL; challenge: U
   if (party) {
     party.searchParams.set('mode', 'hunt');
     party.searchParams.set('party', randomPartyCode());
+    party.searchParams.set('world', world);
   }
   const line = sagaLine(s, r.feastTier.tier).html.replace(/<[^>]+>/g, '');
   const text = [
@@ -251,11 +262,13 @@ export class SagaCard {
       ['DEER TAKEN', String(s.deer)],
       ['HARE POOFS', String(s.hares ?? 0)],
       ['BISON TAKEN', String(s.bison ?? 0)],
+      ['REINDEER TAKEN', String(s.reindeer ?? 0)],
       ['WOLVES TAKEN', String(s.wolves)],
       ['DEATHS', String(s.deaths)],
       ['BEST THROW', s.bestThrowM > 0 ? `${Math.round(s.bestThrowM)} M` : '—'],
       ['ICE DRIVES', String(s.iceTraps ?? 0)],
       ['STAMPEDE', String(s.stampedes ?? 0)],
+      ['MIGRATION', String(s.migrations ?? 0)],
       ['BOLAS SNARES', String(s.bolasSnared ?? 0)],
       ['KYLIE ARCS', String(s.kylieArcs ?? 0)],
       ['WOLF THEFTS', String(s.wolfSteals ?? 0)],

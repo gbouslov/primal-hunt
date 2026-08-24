@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { loft, makeTube, updateTube, scaleUV, bakeTint, type Station } from './mammoth-geo';
-import { addEyeCatch, addRuff, makeCoat, slimLeg, type Critter } from './quadruped';
+import { addEyeCatch, addRuff, makeCoat, slimLeg, stealthHardPanicRadius, type Critter } from './quadruped';
 import type { DeathPosable } from './quadruped-gait';
 import { mulberry32 } from '../core/rng';
 
@@ -380,8 +380,9 @@ export function enterDeerFlee(c: Critter): void {
 
 /**
  * Mode transitions + steering intent for one deer. ALERT at 50 m (1 s head-up
- * freeze), FLEE at 40 m or any damage — fast zigzag bound, regroup after via
- * graze cohesion. cx/cz = live-herd centroid. tdist/flee come from sense().
+ * freeze), FLEE at 40 m or any damage. Stealth approaches get a softer personal
+ * space threshold: close enough makes the animal watch first, not instantly bolt.
+ * cx/cz = live-herd centroid. tdist/flee come from sense().
  */
 export function stepDeer(
   c: Critter, dt: number, time: number, cx: number, cz: number, onAlert: () => void,
@@ -390,7 +391,7 @@ export function stepDeer(
   c.modeT += dt;
   c.dirX = 0; c.dirZ = 0; c.target01 = 0; c.turn = 2;
   const d = c.tdist;
-  if (c.mode !== 'FLEE' && d < 40) enterDeerFlee(c);
+  if (c.mode !== 'FLEE' && d < stealthHardPanicRadius(c, 40)) enterDeerFlee(c);
   if (c.mode === 'GRAZE') { // transitions fall through so steering applies same-frame
     if (d < 50) { c.mode = 'ALERT'; c.modeT = 0; onAlert(); }
     else {
@@ -405,7 +406,7 @@ export function stepDeer(
   if (c.mode === 'ALERT') { // frozen, facing the threat
     if (d < Infinity) { c.dirX = c.tx - c.x; c.dirZ = c.tz - c.z; }
     if (d > 58) c.mode = 'GRAZE';
-    else if (c.modeT >= 1) enterDeerFlee(c);
+    else if (c.modeT >= 1 + 0.55 * c.tstealth) enterDeerFlee(c);
   }
   if (c.mode === 'FLEE') { // zigzag bounding away
     const zig = 0.55 * Math.sign(Math.sin(time * 1.8 + c.phase * 4));

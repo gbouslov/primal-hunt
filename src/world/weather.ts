@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { GRASS_WIND_DIR } from './grass';
+import { DEFAULT_WORLD_ID, worldPreset, type WorldPreset } from './worlds';
 
 // ---- tunables ---------------------------------------------------------------
 const SNOW_COUNT = 4000; // GPU points recycled around the player
@@ -12,6 +13,9 @@ const WIND_DRIFT = 1.6; // m/s horizontal drift at calm (follows grass wind)
 const SWAY_AMP = 0.45; // m of per-flake sinusoidal wander
 const FLAKE_SIZE = 0.055; // m — large enough to read at 1280x800 (0.035 was subpixel)
 const FLAKE_ALPHA = 0.62;
+const BLUE_HOUR_FLAKE_SIZE = 0.018; // night flakes should sparkle, not read as white orbs
+const BLUE_HOUR_ALPHA_MUL = 0.34;
+const BLUE_HOUR_SCATTER_GAIN = 0.05;
 const FADE_START = 0.5; // distance fade, fractions of BOX_XZ/2
 const FADE_END = 0.95;
 const FOV_DEG = 72; // engine camera fov (for point-size attenuation)
@@ -37,6 +41,7 @@ uniform vec3 uPlayer;
 uniform float uFallOff;  // accumulated fall distance (CPU-integrated)
 uniform vec2 uDriftOff;  // accumulated wind drift (CPU-integrated)
 uniform float uScale;    // px per metre at 1m
+uniform float uFlakeSize;
 uniform vec3 uSunDir;    // world-space direction toward the sun (unit)
 attribute float aSeed;
 varying float vFade;
@@ -66,7 +71,7 @@ void main() {
   vec3 viewDir = normalize(p - uPlayer);
   vScatter = pow(max(dot(viewDir, uSunDir), 0.0), ${SCATTER_POWER.toFixed(1)});
 
-  gl_PointSize = uScale * ${FLAKE_SIZE.toFixed(3)} * (0.7 + 0.6 * aSeed) / -mv.z;
+  gl_PointSize = uScale * uFlakeSize * (0.7 + 0.6 * aSeed) / -mv.z;
   gl_Position = projectionMatrix * mv;
 }
 `;
@@ -110,9 +115,17 @@ export class WeatherSystem {
   private gustClock: number;
   private gust = 0; // 0..1 envelope
   private rng: () => number;
+  private snowAlphaMul = 1;
+  private fallSpeedMul = 1;
+  private gustScale = 1;
+  private blueHour = false;
 
-  constructor(scene: THREE.Scene, sunDir?: THREE.Vector3, seed?: number) {
+  constructor(scene: THREE.Scene, sunDir?: THREE.Vector3, seed?: number, opts: { world?: WorldPreset | string } = {}) {
     const baseSeed = seed ?? WORLD_SEED;
+    const world = typeof opts.world === 'object' ? opts.world : worldPreset(opts.world ?? DEFAULT_WORLD_ID);
+    this.snowAlphaMul = world.weather.snowAlpha;
+    this.fallSpeedMul = world.weather.fallSpeed;
+    this.gustScale = world.weather.gustScale;
     this.rng = mulberry32(baseSeed + 99);
     const sun = sunDir
       ? sunDir.clone().normalize()
@@ -143,6 +156,7 @@ export class WeatherSystem {
         uFallOff: { value: 0 },
         uDriftOff: { value: this.driftOff },
         uScale: { value: 1 },
+        uFlakeSize: { value: FLAKE_SIZE },
         uAlpha: { value: FLAKE_ALPHA },
         uSunDir: { value: sun },
         uScatterGain: { value: SCATTER_GAIN },
@@ -155,7 +169,8 @@ export class WeatherSystem {
     scene.add(this.points);
 
     this.fog = scene.fog instanceof THREE.FogExp2 ? scene.fog : null;
-    this.baseFogDensity = this.fog?.density ?? 0;
+    this.baseFogDensity = (this.fog?.density ?? 0) * world.weather.fogScale;
+    if (this.fog) this.fog.density = this.baseFogDensity;
     this.gustClock = THREE.MathUtils.lerp(GUST_MIN_WAIT, GUST_MAX_WAIT, this.rng());
     WeatherSystem.instance = this;
   }
@@ -169,6 +184,17 @@ export class WeatherSystem {
    */
   setScatterGain(value: number): void {
     this.mat.uniforms.uScatterGain.value = value;
+  }
+
+  setSunDirection(dir: THREE.Vector3): void {
+    (this.mat.uniforms.uSunDir.value as THREE.Vector3).copy(dir).normalize();
+  }
+
+  /** Blue hour needs smaller/dimmer flakes; daytime snow settings become fake moon blobs. */
+  setBlueHour(on: boolean): void {
+    this.blueHour = on;
+    this.mat.uniforms.uFlakeSize.value = on ? BLUE_HOUR_FLAKE_SIZE : FLAKE_SIZE;
+    this.mat.uniforms.uScatterGain.value = on ? BLUE_HOUR_SCATTER_GAIN : SCATTER_GAIN;
   }
 
   /**
@@ -185,8 +211,8 @@ export class WeatherSystem {
 
   update(dt: number, playerPos: THREE.Vector3): void {
     this.time += dt;
-    this.fallOff += FALL_SPEED * dt;
-    const drift = WIND_DRIFT * (1 + GUST_DRIFT_MULT * this.gust);
+    this.fallOff += FALL_SPEED * this.fallSpeedMul * dt;
+    const drift = WIND_DRIFT * (1 + GUST_DRIFT_MULT * this.gust * this.gustScale);
     this.driftOff.addScaledVector(GRASS_WIND_DIR, drift * dt);
 
     // gust envelope: wait -> ramp(2.5s) -> hold(4s) -> decay(4s) -> rearm
@@ -202,13 +228,14 @@ export class WeatherSystem {
         this.gustClock = THREE.MathUtils.lerp(GUST_MIN_WAIT, GUST_MAX_WAIT, this.rng());
       }
     }
-    if (this.fog) this.fog.density = this.baseFogDensity * (1 + GUST_FOG_MULT * this.gust);
+    if (this.fog) this.fog.density = this.baseFogDensity * (1 + GUST_FOG_MULT * this.gust * this.gustScale);
 
     const u = this.mat.uniforms;
     u.uTime.value = this.time;
     u.uFallOff.value = this.fallOff;
     (u.uPlayer.value as THREE.Vector3).copy(playerPos);
-    u.uAlpha.value = FLAKE_ALPHA * (1 + GUST_SNOW_ALPHA * this.gust);
+    const nightAlpha = this.blueHour ? BLUE_HOUR_ALPHA_MUL : 1;
+    u.uAlpha.value = FLAKE_ALPHA * this.snowAlphaMul * nightAlpha * (1 + GUST_SNOW_ALPHA * this.gust * this.gustScale);
     // px-per-metre at 1m for the current viewport (cheap; tracks resizes for free)
     u.uScale.value = window.innerHeight / (2 * Math.tan(THREE.MathUtils.degToRad(FOV_DEG / 2)));
   }

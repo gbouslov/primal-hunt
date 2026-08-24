@@ -127,18 +127,18 @@ async function main(): Promise<number> {
       s.on('roundEnd', (r: any) => { ended = r; });
       // log some saga signals
       s.noteThrow(); s.noteThrow();
-      s.noteHit(42); s.noteBolas(); s.noteKylie(); s.noteIceTrap(); s.noteStampede(); s.noteWolfSteal(); s.noteWolfRout(); s.noteTribeDown();
-      s.noteKill('mammoth'); s.noteKill('deer'); s.noteKill('hare'); s.noteKill('bison');
+      s.noteHit(42); s.noteBolas(); s.noteKylie(); s.noteIceTrap(); s.noteStampede(); s.noteMigration(); s.noteWolfSteal(); s.noteWolfRout(); s.noteTribeDown();
+      s.noteKill('mammoth'); s.noteKill('deer'); s.noteKill('hare'); s.noteKill('bison'); s.noteKill('reindeer');
       for (let m = 0; m < 3; m++) s.butcherHold(0, 999);
       s.feed(); s.feed(); // feast ~28 → GOOD FIRE
       for (let i = 0; i < 70; i++) s.update(0.1); // 7s > 5s round → sundown
       return ended && {
         starved: ended.starved, win: ended.win, tier: ended.feastTier.label,
-        mammoths: ended.saga.mammoths, deer: ended.saga.deer, hares: ended.saga.hares, bison: ended.saga.bison,
+        mammoths: ended.saga.mammoths, deer: ended.saga.deer, hares: ended.saga.hares, bison: ended.saga.bison, reindeer: ended.saga.reindeer,
         best: ended.saga.bestThrowM,
         ice: ended.saga.iceTraps, bolas: ended.saga.bolasSnared,
         kylie: ended.saga.kylieArcs,
-        stampedes: ended.saga.stampedes, wolves: ended.saga.wolfSteals, routs: ended.saga.wolfRouts,
+        stampedes: ended.saga.stampedes, migrations: ended.saga.migrations, wolves: ended.saga.wolfSteals, routs: ended.saga.wolfRouts,
         tribe: ended.saga.tribeDowns,
         feast: ended.saga.feast,
       };
@@ -147,17 +147,17 @@ async function main(): Promise<number> {
       roundEnd ? `starved=${roundEnd.starved} win=${roundEnd.win}` : 'no roundEnd fired');
     check('roundEnd carries feast tier + saga stats',
       !!roundEnd && roundEnd.tier === 'GOOD FIRE' && roundEnd.mammoths === 1 && roundEnd.best === 42
-      && roundEnd.deer === 1 && roundEnd.hares === 1 && roundEnd.bison === 1
+      && roundEnd.deer === 1 && roundEnd.hares === 1 && roundEnd.bison === 1 && roundEnd.reindeer === 1
       && roundEnd.ice === 1 && roundEnd.bolas === 1 && roundEnd.kylie === 1
-      && roundEnd.stampedes === 1 && roundEnd.wolves === 1 && roundEnd.routs === 1 && roundEnd.tribe === 1,
-      roundEnd ? `tier=${roundEnd.tier} mammoths=${roundEnd.mammoths} deer=${roundEnd.deer} hares=${roundEnd.hares} bison=${roundEnd.bison} best=${roundEnd.best} ice=${roundEnd.ice} bolas=${roundEnd.bolas} kylie=${roundEnd.kylie} stampedes=${roundEnd.stampedes} wolves=${roundEnd.wolves} routs=${roundEnd.routs} tribe=${roundEnd.tribe}` : '—');
+      && roundEnd.stampedes === 1 && roundEnd.migrations === 1 && roundEnd.wolves === 1 && roundEnd.routs === 1 && roundEnd.tribe === 1,
+      roundEnd ? `tier=${roundEnd.tier} mammoths=${roundEnd.mammoths} deer=${roundEnd.deer} hares=${roundEnd.hares} bison=${roundEnd.bison} reindeer=${roundEnd.reindeer} best=${roundEnd.best} ice=${roundEnd.ice} bolas=${roundEnd.bolas} kylie=${roundEnd.kylie} stampedes=${roundEnd.stampedes} migrations=${roundEnd.migrations} wolves=${roundEnd.wolves} routs=${roundEnd.routs} tribe=${roundEnd.tribe}` : '—');
 
     const challengeResult = await page.evaluate(async (base) => {
       const { HuntSession } = await import(`${base}src/game/session.ts`);
       const beat = new HuntSession({
         tribe: 'sapiens', roundSeconds: 1,
-        challenge: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, bison: 0, deaths: 0,
-          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0,
+        challenge: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, bison: 0, reindeer: 0, deaths: 0,
+          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, migrations: 0,
           wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, style: 'longThrow' },
       });
       let beatEnd: any = null;
@@ -166,8 +166,8 @@ async function main(): Promise<number> {
       beat.update(2);
       const miss = new HuntSession({
         tribe: 'sapiens', roundSeconds: 1,
-        challenge: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, bison: 0, deaths: 0,
-          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0,
+        challenge: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, bison: 0, reindeer: 0, deaths: 0,
+          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, migrations: 0,
           wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, style: 'longThrow' },
       });
       let missEnd: any = null;
@@ -207,13 +207,13 @@ async function main(): Promise<number> {
         mode: 'coop', win: true, winner: null, starved: false,
         feastTier: { tier: 4, label: 'LEGENDARY FEAST' },
         scores: { sapiens: 36, neanderthal: 0 }, survivedS: 720,
-        challenge: { target: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, bison: 0, deaths: 0,
-          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0,
+        challenge: { target: { date: '2026-06-12', targetMeat: 54, mammoths: 1, hares: 0, bison: 0, reindeer: 0, deaths: 0,
+          bestThrowM: 42, iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, migrations: 0,
           wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, style: 'longThrow' },
         finalMeat: 100, delta: 46, state: 'beat' },
-        saga: { mammoths: 3, deer: 2, hares: 3, bison: 1, wolves: 1, throws: 14, hits: 9,
+        saga: { mammoths: 3, deer: 2, hares: 3, bison: 1, reindeer: 2, wolves: 1, throws: 14, hits: 9,
           deaths: 1, spearsLost: 5, bestThrowM: 47, longestChaseS: 18,
-          iceTraps: 1, bolasSnared: 2, kylieArcs: 1, stampedes: 1, wolfSteals: 1, wolfRouts: 1, tribeDowns: 1, feast: 100 },
+          iceTraps: 1, bolasSnared: 2, kylieArcs: 1, stampedes: 1, migrations: 1, wolfSteals: 1, wolfRouts: 1, tribeDowns: 1, feast: 100 },
       };
       new SagaCard({ result: result as any, onPlayAgain: () => {} });
     }, URL_ROOT);
@@ -258,14 +258,39 @@ async function main(): Promise<number> {
       shareActions.href.includes('style=iceTrap')
       && shareActions.href.includes('hares=3')
       && shareActions.href.includes('bison=1')
+      && shareActions.href.includes('reindeer=2')
       && shareActions.href.includes('ice=1')
       && shareActions.href.includes('bolas=2')
       && shareActions.href.includes('kylie=1')
       && shareActions.href.includes('stampedes=1')
+      && shareActions.href.includes('migrations=1')
       && shareActions.href.includes('wolves=1')
       && shareActions.href.includes('routs=1')
       && shareActions.href.includes('tribe=1'),
       shareActions.href);
+
+    await page.evaluate(() => document.querySelector('.ph-saga')?.remove());
+    const migrationShare = await page.evaluate(async (base) => {
+      const { SagaCard } = await import(`${base}src/ui/saga.ts`);
+      const result = {
+        mode: 'coop', win: true, winner: null, starved: false,
+        feastTier: { tier: 2, label: 'GREAT HUNT' },
+        scores: { sapiens: 24, neanderthal: 0 }, survivedS: 720,
+        saga: { mammoths: 0, deer: 0, hares: 0, bison: 0, reindeer: 3, wolves: 0, throws: 6, hits: 3,
+          deaths: 0, spearsLost: 1, bestThrowM: 22, longestChaseS: 8,
+          iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, migrations: 1, wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, feast: 24 },
+      };
+      new SagaCard({ result: result as any, onPlayAgain: () => {} });
+      await new Promise((r) => requestAnimationFrame(r));
+      return {
+        href: document.querySelector<HTMLAnchorElement>('.ph-saga-btn[href*="challenge"]')?.href ?? '',
+        line: document.querySelector('.ph-saga-line')?.textContent ?? '',
+      };
+    }, URL_ROOT);
+    check('saga challenge URL preserves migration style',
+      migrationShare.href.includes('style=migration') && migrationShare.href.includes('reindeer=3')
+      && migrationShare.href.includes('migrations=1') && /reindeer|river|hunt in two/i.test(migrationShare.line),
+      `${migrationShare.href} line=${migrationShare.line}`);
 
     await page.evaluate(() => document.querySelector('.ph-saga')?.remove());
     const kylieShare = await page.evaluate(async (base) => {

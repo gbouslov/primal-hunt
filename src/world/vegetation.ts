@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { Terrain, WORLD_SIZE } from './terrain';
+import { DEFAULT_WORLD_ID, worldPreset, type WorldPreset } from './worlds';
 const treesReady = import('./trees'); // fetch starts at page load, resolves before world boot
 
 const TREES = 700;
@@ -8,9 +9,15 @@ const ROCKS = 450;
 const TUFTS = 5500;
 
 /** Instanced ez-tree taiga pines, boulders, and dry-grass tufts scattered deterministically. */
-export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Promise<void> {
+export async function buildVegetation(
+  scene: THREE.Scene, terrain: Terrain, opts: { world?: WorldPreset | string } = {},
+): Promise<void> {
   const { generateTreeVariants, LEAVES_CAST_SHADOW } = await treesReady;
-  const rng = mulberry32(WORLD_SEED + 1);
+  const world = typeof opts.world === 'object' ? opts.world : worldPreset(opts.world ?? DEFAULT_WORLD_ID);
+  const rng = mulberry32(WORLD_SEED + 1 + world.terrainSeedOffset);
+  const treeTarget = Math.round(TREES * world.vegetation.trees);
+  const rockTarget = Math.round(ROCKS * world.vegetation.rocks);
+  const tuftTarget = Math.round(TUFTS * world.vegetation.tufts);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const tilt = new THREE.Quaternion();
@@ -24,7 +31,7 @@ export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Pro
 
   let placed = 0;
   let guard = 0;
-  while (placed < TREES && guard++ < TREES * 30) {
+  while (placed < treeTarget && guard++ < treeTarget * 30) {
     const x = (rng() * 2 - 1) * (WORLD_SIZE / 2 - 20);
     const z = (rng() * 2 - 1) * (WORLD_SIZE / 2 - 20);
     const h = terrain.height(x, z);
@@ -77,13 +84,13 @@ export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Pro
   }
   rockGeo.computeVertexNormals();
   const rockMat = new THREE.MeshStandardMaterial({ roughness: 0.98, flatShading: true });
-  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, ROCKS);
+  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockTarget);
   rocks.castShadow = true;
   rocks.receiveShadow = true;
 
   placed = 0;
   guard = 0;
-  while (placed < ROCKS && guard++ < ROCKS * 30) {
+  while (placed < rockTarget && guard++ < rockTarget * 30) {
     const x = (rng() * 2 - 1) * (WORLD_SIZE / 2 - 10);
     const z = (rng() * 2 - 1) * (WORLD_SIZE / 2 - 10);
     const h = terrain.height(x, z);
@@ -117,11 +124,11 @@ export async function buildVegetation(scene: THREE.Scene, terrain: Terrain): Pro
   blade.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   blade.computeVertexNormals();
   const tuftMat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 });
-  const tufts = new THREE.InstancedMesh(blade, tuftMat, TUFTS);
+  const tufts = new THREE.InstancedMesh(blade, tuftMat, tuftTarget);
 
   placed = 0;
   guard = 0;
-  while (placed < TUFTS && guard++ < TUFTS * 20) {
+  while (placed < tuftTarget && guard++ < tuftTarget * 20) {
     const x = (rng() * 2 - 1) * (WORLD_SIZE / 2 - 10);
     const z = (rng() * 2 - 1) * (WORLD_SIZE / 2 - 10);
     const h = terrain.height(x, z);

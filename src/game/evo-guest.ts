@@ -25,6 +25,7 @@ import { EvoHUD } from '../ui/evo-hud';
 import { SKIN_RAMPS } from '../ui/char-preview';
 import type { Standing } from './evolution';
 import { KILLS_PER_RUNG, maxHpAt, RUNG_COUNT, rungData, type EvoWeaponKind, type Rung } from './species-ladder';
+import { DEFAULT_WORLD_ID, type WorldPreset } from '../world/worlds';
 
 // EVOLUTION MODE — GUEST path. Runs NO EvolutionMode (host is authoritative).
 // Renders host-simulated bots (snapshot players[]) + other human peers (pstate),
@@ -53,6 +54,7 @@ export interface EvoGuestCtx {
   net: NetRoom;
   guest: GuestSync;
   worldFrame: (dt: number, time: number) => void;
+  world?: WorldPreset;
 }
 
 export function startEvolutionGuest(c: EvoGuestCtx): void {
@@ -284,7 +286,7 @@ export function startEvolutionGuest(c: EvoGuestCtx): void {
   hud.toast('11 RIVALS · LAST SPECIES STANDING', 4000);
 
   (window as unknown as Record<string, unknown>).__ph = {
-    engine, terrain, player, net, mode: 'evolution', evoGuest: true,
+    engine, terrain, player, net, mode: 'evolution', evoGuest: true, world: c.world ?? { id: DEFAULT_WORLD_ID },
     bots: { state: () => [...lastStates.values()] }, // bots+humans the guest can see
     selfId: self.id,
     evoGuestDebug: {

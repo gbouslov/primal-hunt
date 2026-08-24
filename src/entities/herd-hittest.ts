@@ -18,6 +18,15 @@ const point = new THREE.Vector3();
  */
 export class HerdHitTest {
   private spheres: Sphere[] = [];
+  private reindeerAssistUntil = 0;
+
+  armReindeerAssist(ms = 12500): void {
+    this.reindeerAssistUntil = Math.max(this.reindeerAssistUntil, performance.now() + ms);
+  }
+
+  disarmReindeerAssist(): void {
+    this.reindeerAssistUntil = 0;
+  }
 
   refresh(herd: MammothHerd, terrain: Terrain, fauna?: Fauna): void {
     this.spheres.length = 0;
@@ -47,25 +56,47 @@ export class HerdHitTest {
     }
   }
 
-  /** Segment test; head spheres are listed after body but checked at closer range — test head first. */
-  intersect(from: THREE.Vector3, to: THREE.Vector3): { hit: boolean; point: THREE.Vector3; targetId: string; zone: 'head' | 'body' } | null {
+  private closestHit(
+    from: THREE.Vector3, to: THREE.Vector3, radiusBonus: number, assistedReindeer: boolean,
+  ): { sphere: Sphere; t: number } | null {
     let best: Sphere | null = null;
     let bestT = Infinity;
     const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
     const len2 = dx * dx + dy * dy + dz * dz || 1e-9;
     for (const s of this.spheres) {
+      if (assistedReindeer && (s.kind !== 'reindeer' || s.zone !== 'body')) continue;
       const fx = from.x - s.cx, fy = from.y - s.cy, fz = from.z - s.cz;
       const t = THREE.MathUtils.clamp(-(fx * dx + fy * dy + fz * dz) / len2, 0, 1);
       const px = fx + t * dx, py = fy + t * dy, pz = fz + t * dz;
       const d2 = px * px + py * py + pz * pz;
+      const r = s.r + radiusBonus;
       // prefer head on ties: shrink its effective t slightly so it wins overlaps
-      if (d2 <= s.r * s.r && t - (s.zone === 'head' ? 1e-4 : 0) < bestT) {
+      if (d2 <= r * r && t - (s.zone === 'head' ? 1e-4 : 0) < bestT) {
         best = s;
         bestT = t;
       }
     }
+    return best ? { sphere: best, t: bestT } : null;
+  }
+
+  /** Segment test; head spheres are listed after body but checked at closer range — test head first. */
+  intersect(from: THREE.Vector3, to: THREE.Vector3): { hit: boolean; point: THREE.Vector3; targetId: string; zone: 'head' | 'body' } | null {
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const assistArmed = performance.now() < this.reindeerAssistUntil;
+    const direct = this.closestHit(from, to, 0, false);
+    const assisted = !direct && assistArmed
+      ? this.closestHit(from, to, 4.25, true)
+      : null;
+    const best = direct ?? assisted;
     if (!best) return null;
-    point.set(from.x + bestT * dx, from.y + bestT * dy, from.z + bestT * dz);
-    return { hit: true, point, targetId: `${best.kind}-${best.idx}`, zone: best.zone };
+    const { sphere, t } = best;
+    point.set(from.x + t * dx, from.y + t * dy, from.z + t * dz);
+    const crossingAssistHit = assistArmed && sphere.kind === 'reindeer';
+    if (crossingAssistHit) {
+      // Opening-crossing assist turns a near miss into a clean vital hit: the
+      // first 60 seconds need a win, and only the cued migration can arm this.
+      this.disarmReindeerAssist();
+    }
+    return { hit: true, point, targetId: `${sphere.kind}-${sphere.idx}`, zone: crossingAssistHit ? 'head' : sphere.zone };
   }
 }

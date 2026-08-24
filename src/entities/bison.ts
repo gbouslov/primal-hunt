@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bakeTint, loft, makeTube, scaleUV, updateTube, type Station } from './mammoth-geo';
 import {
-  addEyeCatch, addRuff, makeCoat, makeCritter, slimLeg,
+  addEyeCatch, addRuff, makeCoat, makeCritter, slimLeg, stealthHardPanicRadius,
   type Critter,
 } from './quadruped';
 import type { DeathPosable } from './quadruped-gait';
@@ -325,7 +325,7 @@ export function stepBison(c: BisonSim, ctx: BisonStepContext, dt: number, time: 
   c.turn = 1.7;
 
   const d = c.tdist;
-  if (c.mode !== 'BOLT' && d < BISON_PROFILE.boltRadius) enterBisonBolt(c);
+  if (c.mode !== 'BOLT' && d < stealthHardPanicRadius(c, BISON_PROFILE.boltRadius)) enterBisonBolt(c);
 
   if (c.mode === 'GRAZE') {
     if (d < BISON_PROFILE.alertRadius) {
@@ -354,7 +354,8 @@ export function stepBison(c: BisonSim, ctx: BisonStepContext, dt: number, time: 
     c.target01 = 0.02;
     c.turn = 1.25;
     if (d > BISON_PROFILE.alertRadius + 12 && c.modeT > 1.8) c.mode = 'GRAZE';
-    else if (c.modeT > 2.4 || d < BISON_PROFILE.boltRadius + 5) enterBisonBolt(c);
+    else if (c.modeT > 2.4 + 1.1 * c.tstealth
+      || d < stealthHardPanicRadius(c, BISON_PROFILE.boltRadius + 5)) enterBisonBolt(c);
   }
 
   if (c.mode === 'BOLT') {

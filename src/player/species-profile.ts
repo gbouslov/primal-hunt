@@ -119,12 +119,12 @@ export interface HuntPerk {
 
 const NEUTRAL: HuntPerk = {
   detectionMul: 1, staminaRegenMul: 1, throwDamageMul: 1, maxHpMul: 1,
-  knockbackResist: 0, throwSpeedMul: 1, accuracyErrorRad: 0.02, label: '',
+  knockbackResist: 0, throwSpeedMul: 1, accuracyErrorRad: 0.01, label: '',
 };
 
 export const HUNT_PERKS: Record<SpeciesId, HuntPerk> = {
   // Smallest, quietest: animals notice you 20% later → stalk in close.
-  afarensis: { ...NEUTRAL, detectionMul: 0.8, throwSpeedMul: 0.92, accuracyErrorRad: 0.05,
+  afarensis: { ...NEUTRAL, detectionMul: 0.8, throwSpeedMul: 0.92, accuracyErrorRad: 0.03,
     label: 'STALKER — animals spot you 20% later' },
   // The persistence hunter: stamina drains 25% slower → run the herd down.
   erectus: { ...NEUTRAL, staminaRegenMul: 1.35, label: 'PERSISTENCE — 25% less stamina drain' },

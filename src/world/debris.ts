@@ -36,9 +36,9 @@ const N_ROCK_GARDENS = 18;      // boulder gardens (dominant + 3-6 satellites)
 const N_DEADFALL_TANGLES = 12;  // fallen log + branches + 2 rocks
 const N_GRAVEYARD_BONES = 55;   // escalating corridor bones (the 55 already in bones())
 
-const GLB_DEFER_MS = 35_000;
-const GLB_STAGGER_MS = 1_800;
-const LANDMARK_DEFER_MS = 52_000;
+const GLB_DEFER_MS = 9_000;
+const GLB_STAGGER_MS = 900;
+const LANDMARK_DEFER_MS = 18_000;
 const LOAD_STEP_MS = 350;
 
 // Wind direction: NNE (mammoth-steppe prevailing). Debris accumulates in lee of obstacles.

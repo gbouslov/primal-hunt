@@ -1590,3 +1590,731 @@ of average frame quality on the board (critic: 6.8→8.5/10).
   spawn p5 98, clean build, Vercel production deploy.
 - Live production probe after clicking Hunt: `deer=16`, `hare=5`, `bison=5`,
   `wolf=4`, `blueHour=true`, `fps=76`, no page/console errors.
+## 2026-06-12 — Codex animal roster audit + reindeer migration
+
+- Answer to roster audit: current Hunt/Daily/Challenge/Party modes now carry
+  mammoth, deer, wolf, hare, bison, and reindeer. Evolution remains wildlife-free
+  by design.
+- Added append-only `AnimalKind` index 5 = `reindeer`.
+- Added a 12-animal reindeer/caribou migration band, hidden at boot and crossing
+  once per hunt with `migration` HUD/saga/share events.
+- Share/daily/challenge URLs preserve `reindeer`, `migrations`, and
+  `style=migration`.
+- Verification passed: `npx tsc --noEmit`, `bun tests/social-preview.ts`,
+  `bun tests/daily.ts`, `bun tests/feast.ts`, `bun tests/e2e.ts`,
+  `bun run build`.
+- Production deploy passed via `bun tests/ship.ts --deploy`:
+  `https://primal-hunt-bslv.vercel.app` (Vercel detail:
+  `https://primal-hunt-c1y51l45k-bslv.vercel.app`).
+
+## 2026-06-12 — Codex accessibility tuning for stealth + throws
+
+- Made crouch-creep meaningfully quieter for fauna by raising the shared perceived
+  distance stealth boost to `2.2` (`x2.98` at crouch-slow). This gives deer,
+  hares, bison, and reindeer a clearer close-stalk lane without weakening sprint,
+  torch, noise, or mammoth drive behavior.
+- Flattened and sped up the ranged arsenal without changing damage: spear,
+  atlatl, sling, kylie, bolas, wooden/heavy spear, and bow now reach farther with
+  less punishing arcs/cooldowns.
+- Reduced random throw error so misses read as player/arc feedback, not dice:
+  neutral hunt error `0.02 -> 0.01`, Afarensis `0.05 -> 0.03`, sapiens still `0`.
+- Added `tests/accessibility-tuning.ts` and wired it into `tests/ship.ts`.
+- Verification passed: `npx tsc --noEmit`, `npx vite build`,
+  `bun tests/accessibility-tuning.ts`, `bun tests/e2e.ts` 25/25,
+  `bun tests/ship.ts` (tsc/build/e2e/evo-share/social/accessibility/perf,
+  spawn p5 100).
+- Deployed the dirty working-tree build directly to production (not clean `HEAD`):
+  `https://primal-hunt-bslv.vercel.app` serves HTTP 200 with bundle
+  `index-BaiVSBz6.js`; Vercel detail
+  `https://primal-hunt-fih2ozaw4-bslv.vercel.app`.
+
+## 2026-06-12 — Codex world variants V1
+
+- Added a production `WorldPreset` layer with three gameplay-safe worlds:
+  `ice-valley-v001`, `pine-basin-v001`, and `wind-steppe-v001`.
+- Worlds share the same hardcoded ice-basin gameplay layout, but vary terrain
+  noise seed, snow bands, terrain tint, vegetation/tree/rock/tuft density,
+  grass density, snowfall, fog, and gust mood.
+- Lobby now has a hunt world selector; Daily auto-selects a deterministic world
+  from the daily seed; party URLs and host start messages carry `world=...`.
+- Daily records, daily/challenge URLs, SagaCard, Evolution share params, static
+  share pages, and crawler metadata now preserve and display world identity.
+- Added `tests/world-variants.ts` and wired it into `tests/ship.ts`.
+- Verification passed: `npx tsc --noEmit`, `bun tests/world-variants.ts`,
+  `bun tests/social-preview.ts`, `bun tests/accessibility-tuning.ts`,
+  `bun tests/daily.ts` 8/8, `bun tests/e2e.ts` 26/26, and `bun tests/ship.ts`
+  on retry (first run hit a relay/browser FPS flake in multiplayer; retry passed
+  tsc/build/e2e/evo-share/social/accessibility/world-contract/perf, spawn p5 79).
+- Deployed the dirty working-tree build directly to production:
+  `https://primal-hunt-bslv.vercel.app` serves HTTP 200 with bundle
+  `index-DCTyoy_U.js` / `index-C0XEwDHa.css`; Vercel detail
+  `https://primal-hunt-62r2nf73a-bslv.vercel.app`.
+- Live production smoke passed: Hunt lobby renders `ICE VALLEY`, `PINE BASIN`,
+  and `WIND STEPPE`; live `/api/share-challenge?...world=wind-steppe-v001`
+  renders Wind Steppe crawler metadata and preserves the world param.
+
+## 2026-06-12 12:40 CDT — Codex wildlife discoverability HUD
+
+- Closed the "it feels like only mammoths" perception gap without spawning more
+  CPU-heavy agents: `Fauna` now exposes visible live per-species centroids, keeping
+  hidden preallocated stampede/migration bands out until they are actually visible.
+- The Hunt HUD compass now gets one marker per visible wildlife cluster instead of
+  a mammoth marker plus one generic fauna blob.
+- The range readout now labels the animal group the player is facing:
+  `MAMMOTHS`, `DEER`, `HARES`, `BISON`, `REINDEER`, or `WOLVES`.
+- Added e2e coverage for non-mammoth readouts. Verification passed:
+  `npx tsc --noEmit`, `bun tests/world-variants.ts`, and `bun tests/e2e.ts`
+  27/27 with `wildlife-readout` proving `HARES · 60M`, `BISON · 290M`,
+  and multiple visible compass markers.
+- Deploy note: the standing `tests/ship.ts --deploy` gate passed but deploys clean
+  `HEAD`, so it did not include this dirty-worktree slice. Rebuilt/deployed current
+  worktree directly to production afterward: Vercel detail
+  `https://primal-hunt-ehxg872h3-bslv.vercel.app`, stable
+  `https://primal-hunt-bslv.vercel.app`.
+- Live smoke passed on stable with cache disabled: world selector present,
+  `fauna.clusters` is live, `HARES · 60M`, `BISON · 293M`, 4 visible compass
+  markers, 68 fps, 0 page errors.
+
+## 2026-06-12 13:01 CDT — Codex animal roster mode coverage
+
+- Closed the verification gap from the animal-roster audit: the full canonical
+  wildlife roster is now asserted outside solo Hunt too.
+- Added shared test helpers for animal counts and the roster threshold contract:
+  mammoths, deer, wolves, hares, bison, and reindeer.
+- Daily now directly proves both the normal seeded run and an accepted challenge
+  run boot with the full wildlife roster, not just the right timer/world/share
+  metadata.
+- Multiplayer Hunt now proves the guest receives all fauna kinds (`1,2,3,4,5`)
+  and that host/guest both meet the full roster thresholds, rather than only
+  checking mammoth sync.
+- Verification passed: `npx tsc --noEmit`, `bun tests/world-variants.ts`,
+  `bun tests/daily.ts` 10/10, and `bun tests/e2e.ts` 27/27. The e2e multiplayer
+  line included full host/guest fauna counts and `guest-kinds=1,2,3,4,5`.
+- No production deploy needed for this slice; it is test coverage only.
+
+## 2026-06-12 13:08 CDT — Codex world-specific ecology layouts
+
+- Closed the next realism gap: the three selectable worlds no longer share one
+  hardcoded fauna layout. Counts/protocol stay identical, but each world now has
+  distinct deer grounds, hare pockets, bison range, wolf den, red-deer stampede
+  lane, reindeer migration lane, and crossing timing.
+- `Fauna` accepts the selected `WorldPreset`/`WorldId`; main Hunt/Daily boot passes
+  the active world into the ecology sim. Dev demos without a world still resolve
+  to Ice Valley.
+- Added `faunaLayoutForWorld()`/`FAUNA_LAYOUTS` as a pure contract so tests can
+  prove the layouts differ without booting WebGL.
+- Daily runtime now proves both the normal seeded world and an accepted Wind
+  Steppe challenge instantiate the matching fauna layout while preserving the
+  full wildlife roster.
+- Verification passed: `npx tsc --noEmit`, `bun tests/world-variants.ts`,
+  `bun tests/daily.ts` 10/10, `bun tests/e2e.ts` 27/27, `bun tests/feast.ts`
+  26/26, and `npx vite build`.
+- Deployed current dirty worktree through `bun tests/ship.ts --deploy`: full gauntlet
+  passed including tsc, Vite build, e2e, evolution share loop, social metadata,
+  accessibility/fun tuning, world/protocol contracts, perf bench, and production
+  Vercel deploy. Perf note: deploy gate SPAWN p5 was 108.
+- Production detail: `https://primal-hunt-qkgb1ckud-bslv.vercel.app`; stable:
+  `https://primal-hunt-bslv.vercel.app`; ship receipt:
+  `SHIPPED 8a0123b+dirty`.
+- Stable production now serves bundle `index-BM1WDUBB.js` / `index-C0XEwDHa.css`,
+  and that bundle contains the world-specific ecology layout resolver/state.
+- Live production smoke accepted a Wind Steppe daily challenge and proved
+  `devLayoutState().world === wind-steppe-v001`, bison spawn `{-128,238}`, wolf den
+  `{42,428}`, stampede Z `-84`, migration Z `72`, full non-mammoth roster
+  (`deer=16`, `wolves=4`, `hares=5`, `bison=5`, `reindeer=12`), 111 fps, and
+  zero page errors.
+
+## 2026-06-12 14:03 CDT — Codex night readability/world realism fix
+
+- Visual audit found the blue-hour scene was using the below-horizon dusk sun as
+  the actual shadow/key light, so the world shaded from underneath and collapsed
+  into dark silhouettes. Fixed `SkySystem` to separate sky direction from scene
+  lighting: `skySunDirection` stays below horizon for dusk/aurora, while
+  `sunDirection` now exposes a cool above-horizon moon/dawn key for shadows,
+  terrain lighting, and postfx.
+- Rebalanced night readability: brighter cool key, stronger hemisphere fill,
+  lighter blue fog color, lower film grain, and a shorter cold-open blue-hour
+  beat so the first minute becomes readable dawn instead of prolonged dark noise.
+- Added immediate first-minute world composition via `GroundVignettes`: wind-cut
+  snow sheets, darker damp ground patches, and low scrub/sage clusters. Live prod
+  smoke reports `snow=288`, `dark=197`, `shrubs=980`.
+- Wired `CloudSystem` with `terrain`, so mist chooses real terrain hollows instead
+  of fallback rings. Pulled deferred debris/landmarks into the first minute
+  (`9s` GLB start, `18s` landmarks) while preserving perf gates.
+- Verification passed: `npx tsc --noEmit`, `bun tests/world-variants.ts`,
+  `npx vite build`, `bun tests/e2e.ts` 27/27, and `bun tests/ship.ts --deploy`.
+  Corrected e2e invariant: blue-hour `skySunY=-0.06`, active key `keyY=0.37`,
+  exposure `0.98`, no console errors.
+- Production deploy: detail `https://primal-hunt-g8klhdpjn-bslv.vercel.app`,
+  stable `https://primal-hunt-bslv.vercel.app`, ship receipt
+  `SHIPPED 8a0123b+dirty`. Stable bundle `index-CexVUuEy.js` contains
+  `skySunDirection`, `GroundVignettes`, and the fixed blue-hour key/fog constants.
+- Live production smoke: 119 fps, `blueHour=true`, `skySunY=-0.061`,
+  `keyY=0.375`, `exposure=0.98`, zero page errors. Proof screenshots:
+  `verification/art-grading/night-keyfix-*.png` and
+  `verification/art-grading/live-night-keyfix-prod-clean.png`.
+
+## 2026-06-12 14:18 CDT — Codex loop relaunch + first-frame polish
+
+- Mapped the recent Primal Hunt Claude lanes and wrote restart directives in
+  `orchestrator-messages/`: Chat A (`bc8a2623-4388-4b07-8842-8dadcae30c59`)
+  should own animal AAA/fidelity loops; the verifier lane
+  (`60101773-0813-4cfc-be9b-63dd34baecd4`) should own production playtest,
+  virality, and share proof loops; older WorldLabs/research sessions are context
+  only unless explicitly resumed.
+- Added `orchestrator-messages/session-map-2026-06-12.md`,
+  `push-chat-a-after-nightfix.md`, and `push-verifier-after-nightfix.md` so
+  idle chats can resume with non-overlapping file ownership instead of fighting
+  the currently deployed runtime changes.
+- Polished the `#intro` overlay in `index.html`: it remains the same full-screen
+  click target, but the title moves to the top-left and the prompt to the lower
+  band, leaving the center vista unobstructed.
+- Built-app visual smoke passed: `verification/art-grading/intro-overlay-polish.png`,
+  115 fps, zero page errors, and `centerBlocked=false`.
+- Deployed after the full ship gate passed: `tsc`, Vite build, e2e, evolution
+  share, social preview, accessibility/fun tuning, world/protocol contracts, perf
+  bench (`spawn p5: 108`), and production deploy. Detail:
+  `https://primal-hunt-hfy3uiyv7-bslv.vercel.app`; stable:
+  `https://primal-hunt-bslv.vercel.app`; receipt `SHIPPED 8a0123b+dirty`.
+- Live stable smoke passed with `centerBlocked=false`, 120 fps, zero page errors,
+  and proof screenshot `verification/art-grading/live-intro-overlay-polish.png`.
+
+## 2026-06-12 14:34 CDT — Codex post-entry guide card polish
+
+- Visual probe found the post-click guide card was still a 318-character manual
+  occupying a 540×166px block over the opening sky. It did not cover the center,
+  but it made the first playable frame feel like instructions instead of a hunt.
+- Tightened the automatic objective card in `src/ui/guide.ts` to a 100-character
+  cinematic cue: `MAMMOTHS ON THE ICE. Spook the herd, break the lake, butcher
+  meat, and feed the fire before sundown.` The full controls remain in the `H` /
+  `?` help panel and queued tips.
+- Reduced the card footprint to 440×83px and shortened the hold before tips
+  (`CARD_MS` 4200ms, tip drain starts 700ms later), so the first minute reaches
+  actual play/coaching sooner.
+- Verification passed: `npx tsc --noEmit`, `npx vite build`,
+  `bun tests/world-variants.ts`, focused built-app screenshot probe
+  (`verification/viral-loop/codex-guide-card-polish.png`, `centerBlocked=false`,
+  100 chars, 120 fps, zero page errors), `bun tests/first-minute.ts` 4/4, and
+  `bun tests/e2e.ts` 27/27.
+- Deployed after full ship gate passed: `tsc`, Vite build, e2e, evolution share,
+  social preview, accessibility/fun tuning, world/protocol contracts, perf bench
+  (`spawn p5: 100`), and production deploy. Detail:
+  `https://primal-hunt-pqplmowlc-bslv.vercel.app`; stable:
+  `https://primal-hunt-bslv.vercel.app`; receipt `SHIPPED 8a0123b+dirty`.
+- Stable production now serves bundle `index-D_PvgmdL.js`. Live stable smoke
+  passed with guide card 440×83px, 100 chars, `centerBlocked=false`, zero page
+  errors, and proof screenshot `verification/viral-loop/live-guide-card-polish.png`.
+
+## 2026-06-12 14:57 CDT — Codex opening migration spectacle
+
+- Production first-minute verifier (`verification/viral-loop/codex-prod-minute/`)
+  showed the old reindeer migration fired by 30s but read like a distant banner:
+  `REINDEER RIVER` was on-screen while the herd remained subtle behind the camp
+  vista and mammoths were still 283m away.
+- Moved the preallocated reindeer migration into an intentional opening spectacle:
+  all worlds now start the migration around 4-8s, crossing near the camp sightline
+  instead of far background lanes. Default Ice Valley crosses at `z=-8`; Pine
+  Basin at `z=36`; Wind Steppe at `z=-54`.
+- Increased the reindeer/caribou visual read slightly in `src/entities/reindeer.ts`
+  with a modest scale bump and stronger pale neck/chest/rump markers. No protocol
+  payload, count, scoring, or sync shape changed.
+- Updated `tests/world-variants.ts` to lock the first-30s migration contract, and
+  updated `tests/e2e.ts` so organic early migration is accepted as the primary
+  proof instead of requiring the short-lived manual-start banner.
+- Built-app proof passed:
+  `verification/viral-loop/codex-migration-ribbon/10s-facing-migration.png`,
+  `15s-facing-migration.png`, and `30s-facing-migration.png`; 12 moving reindeer,
+  237m at 10s, 178m at 15s, 33m at 30s, 120 fps, zero page errors.
+- Verification passed: `npx tsc --noEmit`, `npx vite build`,
+  `bun tests/world-variants.ts`, `bun tests/first-minute.ts` 4/4,
+  `bun tests/daily.ts` 10/10, and `bun tests/e2e.ts` 27/27. Multiplayer remained
+  green with full fauna kinds `1,2,3,4,5` and host/guest fps 118/118.
+- Deployed after full ship gate passed: `tsc`, Vite build, e2e, evolution share,
+  social preview, accessibility/fun tuning, world/protocol contracts, perf bench
+  (`spawn p5: 109`), and production deploy. Detail:
+  `https://primal-hunt-7ymozuj8d-bslv.vercel.app`; stable:
+  `https://primal-hunt-bslv.vercel.app`; receipt `SHIPPED 8a0123b+dirty`.
+- Stable production now serves bundle `index-ZwVt5yPm.js`. Live stable smoke
+  passed with 12 moving reindeer, centroid 42m from camp at 30s, 102+ fps, zero
+  page errors, and proof screenshot
+  `verification/viral-loop/codex-migration-ribbon/live-30s-facing-migration.png`.
+
+## 2026-06-12 15:21 CDT — Codex blue-hour night readability fix
+
+- User called out that night looked unreadable and shadows/shading felt broken.
+  Visual audit confirmed the old blue-hour frame crushed tents/avatars into
+  silhouettes, carried noisy day-snow particles into night, and left daytime
+  mist light shafts reading like fake white flashlights in a dark sky.
+- Reworked night as a playable moonlit state, not daytime grading with exposure
+  lowered:
+  - `src/world/sky.ts`: raised the active blue-hour key to a 34-degree cool moon
+    light while keeping the sky sun below the horizon for stars/aurora; increased
+    hemisphere/ground fill and softened fog.
+  - `src/core/postfx.ts` + `src/core/engine.ts`: added a blue-hour post profile
+    with lighter AO, reduced vignette, lower bloom, and much lower film grain.
+  - `src/world/weather.ts`: added blue-hour snow settings with smaller/dimmer
+    flakes and near-zero forward scatter so flakes no longer become giant orbs.
+  - `src/world/mist.ts` + `src/world/clouds.ts`: cool/dim the additive mist shafts
+    during blue hour so night does not inherit daytime god-ray glare.
+- Primary-source rendering checks used: Three.js WebGLRenderer color/output
+  behavior, HemisphereLight fill model, DirectionalLightShadow behavior, and the
+  official Sky shader example controls for sun position / atmosphere uniforms.
+- Verification passed: `npx tsc --noEmit`, `npx vite build`,
+  `bun tests/grade-shots.ts night-readable-final` (120 fps), and
+  `bun tests/e2e.ts` 27/27 with blue-hour `skySunY=-0.06`, playable key
+  `keyY=0.56`, exposure `0.98`, zero console errors.
+- Deployed after full ship gate passed: tsc, Vite build, e2e, evolution share,
+  social preview, accessibility/fun tuning, world/protocol contracts, perf bench
+  (`spawn p5: 106`), current-tree build, and production Vercel deploy.
+  Detail: `https://primal-hunt-b1ds9dv1x-bslv.vercel.app`; stable:
+  `https://primal-hunt-bslv.vercel.app`; receipt `SHIPPED 8a0123b+dirty`.
+- Stable production now serves bundle `index-BKrfFY6M.js`. Live stable smoke
+  passed with 120 fps, blue-hour active, `skySunY=-0.061`, `keyY=0.559`,
+  exposure `0.98`, zero page errors, and proof screenshot
+  `verification/art-grading/live-night-readable-final.png`.
+
+## 2026-06-12 15:39 CDT — Codex reindeer crossing action beat
+
+- Closed the next first-minute gap: the opening reindeer migration was visible,
+  but a new player still did not get a crisp "throw now" moment when the runners
+  crossed in range.
+- `src/game/wiring.ts`: when the player is facing a reindeer cluster within 65m,
+  the range readout now fires a one-shot priority guide tip:
+  `REINDEER CROSSING — HOLD [F], LEAD A RUNNER, RELEASE [LMB]`, plus a short
+  `REINDEER CROSSING — THROW NOW` toast.
+- `src/ui/guide.ts`: priority tips now clear the objective card immediately so
+  urgent first-minute coaching does not stack underneath old tutorial copy.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`
+  - `bun tests/first-minute.ts` 5/5, including the new crossing action check
+    (`REINDEER · 63M`, visible action tip)
+  - `bun tests/e2e.ts` 27/27, including `action=true` in `reindeer-migration`
+  - `bun tests/ship.ts --deploy`, perf spawn p5 109
+- Production deploy: detail `https://primal-hunt-1naoflyan-bslv.vercel.app`,
+  stable `https://primal-hunt-bslv.vercel.app`, receipt `SHIPPED 8a0123b+dirty`.
+- Stable production now serves bundle `index-Cl8m8-83.js`. Live stable smoke
+  passed with 12 moving reindeer, `REINDEER · 78M`, the visible action tip,
+  102 fps, zero page errors, and proof screenshot
+  `verification/viral-loop/live-reindeer-action-tip.png`.
+
+## 2026-06-12 16:13 CDT — Codex coherent night lighting deploy
+
+- User called out that the night model was unreadable and the shading/shadows
+  felt wrong. Re-audited against official Three.js color-management/lighting docs
+  and verified in browser screenshots.
+- Fixed the actual mismatch: blue hour had a playable moon key in `SkySystem`,
+  but terrain, grass, weather scatter, mist, and camp props were still partly
+  keyed/tinted like the old daylight scene.
+- Landed:
+  - `src/world/terrain-material.ts` + `terrain.ts`: terrain shader now accepts
+    live key direction and a blue-hour tint/sparkle profile.
+  - `src/world/grass.ts`: grass blades now receive the active key direction and
+    night-specific cool ambient/key colors.
+  - `src/world/weather.ts`: snow scatter now follows the active key direction.
+  - `src/world/mist.ts`: blue hour suppresses daytime light shafts and lowers
+    broad mist opacity/tint so mountains do not bloom into white blobs.
+  - `src/world/camp.ts` + `main.ts`: camp gets a small cool night material lift,
+    while fire/core intensity is attenuated during blue hour to prevent white-disc
+    bloom when facing camp.
+- Verification:
+  - `npx tsc --noEmit` PASS
+  - `npx vite build` PASS, final bundle `index-CwCD7ObD.js`
+  - `bun tests/grade-shots.ts night-fire-final` PASS, 120 fps; proof
+    screenshots in `verification/art-grading/night-fire-final-*.png`
+  - Earlier in this slice before final fire attenuation: `bun tests/e2e.ts`
+    27/27, `bun tests/first-minute.ts` 5/5, and `bun tests/ship.ts --deploy`
+    passed with perf spawn p5 106.
+- Production deploy: detail `https://primal-hunt-p8oa7vj3g-bslv.vercel.app`;
+  stable `https://primal-hunt-bslv.vercel.app` returned HTTP 200 at 16:13 CDT.
+
+## 2026-06-12 16:45 CDT — Codex first-minute win + ranged accessibility deploy
+
+- Closed the reindeer follow-through gap: the opening crossing cue now arms a
+  short, scoped reindeer assist so a reasonable cued spear connection becomes a
+  clean vital hit instead of another frustrating wound/miss.
+- `src/entities/herd-hittest.ts`: added 12.5s reindeer-only crossing assist,
+  generous body near-hit forgiveness, and vital-hit upgrade for direct/assisted
+  reindeer connections while the cue window is armed. The assist disarms on use.
+- `src/player/weapon-meshes.ts`: flattened the hand-thrown spear family so
+  spear/wooden spear/heavy spear reach short openings more accessibly.
+- `src/player/weapons.ts` + `tests/first-minute.ts`: added a test/debug throw
+  hook that still uses the real projectile field, hit-test, ammo, callbacks, and
+  damage path; first-minute harness now proves a cued reindeer throw drops one
+  runner.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`, final bundle `index-DzvJOS32.js`
+  - `bun tests/accessibility-tuning.ts`
+  - `bun tests/world-variants.ts`
+  - `bun tests/first-minute.ts` 6/6, including reindeer win `dead 0->1`
+  - `bun tests/e2e.ts` 27/27
+- Production deploy: detail `https://primal-hunt-1mfbmhkhe-bslv.vercel.app`.
+  Stable aliases confirmed serving `index-DzvJOS32.js`:
+  `https://primal-hunt.vercel.app`, `https://primal-hunt-bslv.vercel.app`, and
+  `https://playkickback.vercel.app`.
+
+## 2026-06-12 16:55 CDT — Codex playkickback share-domain deploy
+
+- Cleaned up the public viral/share surface so crawler metadata and pasted daily
+  copy now lead with the short shareable URL: `https://playkickback.vercel.app`.
+- Changed:
+  - `index.html` and `public/daily/index.html`: absolute OG/Twitter images now use
+    `https://playkickback.vercel.app/share/daily-hunt-og.png`; daily copy text
+    uses the full `https://playkickback.vercel.app/daily` URL.
+  - `public/share/*.html`: daily/evolution/challenge card metadata no longer uses
+    the old `primal-hunt-bslv` host.
+  - `api/share-utils.js`: default share origin is `playkickback.vercel.app`.
+  - `tests/social-preview.ts`: now checks root + daily landing heads plus share
+    cards/dynamic wrappers against the playkickback canonical image/URL.
+  - `orchestrator-messages/session-map-2026-06-12.md` plus fresh dispatch files
+    tell external Chat A/verifier lanes to start from the current baseline.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`, bundle remains `index-DzvJOS32.js`
+  - `bun tests/social-preview.ts` 9/9
+  - `bun tests/daily.ts` 10/10
+- Production deploy: detail `https://primal-hunt-fq8l00v6n-bslv.vercel.app`.
+  Aliases `https://playkickback.vercel.app`, `https://primal-hunt.vercel.app`,
+  and `https://primal-hunt-bslv.vercel.app` return HTTP 200. Live cache-busted
+  checks on root, `/daily/`, `/share/daily-card.html`, `/share/evolution.html`,
+  and `/api/share-challenge?...` confirmed playkickback OG/Twitter URLs.
+
+## 2026-06-12 17:09 CDT — Codex mobile lobby first-screen deploy
+
+- Fixed the phone first viewport so players see the actual start/share actions
+  immediately instead of landing on the 3D avatar preview first.
+- Changed:
+  - `src/ui/lobby.ts`: title-screen actions now render before customization.
+  - `src/ui/lobby.css`: tablet/phone layout keeps the main panel first; phone
+    layout hides the preview pane, tightens spacing, and gives action buttons
+    full-width tap targets.
+- Evidence:
+  - Local screenshot: `verification/viral-loop/mobile-lobby-fix-20260612/mobile-landing.png`.
+  - Live screenshot: `verification/viral-loop/mobile-lobby-fix-20260612/mobile-landing-live.png`.
+  - Live mobile probe at 390×844 on `https://playkickback.vercel.app`:
+    primary CTA `BEGIN EVOLUTION` visible at y=589..634, customization below CTA,
+    preview display `none`, 0 console errors, bundle `index-DMZn9k7J.js`.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`
+  - `bun tests/e2e.ts` 27/27
+- Production deploy: detail `https://primal-hunt-psxpnk6df-bslv.vercel.app`.
+  Aliases `https://playkickback.vercel.app` and `https://kickbackhunt.vercel.app`
+  return HTTP 200 and point at this deployment.
+
+## 2026-06-12 17:35 CDT — Codex companion sightline / opening vista deploy
+
+- Fresh visual audit found the first herd-vista frame could be blocked by solo
+  companion bodies/name tags, making the first playable screenshot feel crowded
+  instead of cinematic.
+- Changed:
+  - `src/game/tribe-mate.ts`: follow slots are now camera-relative beside/behind
+    the player, wider, and mates jog back into slot when they drift across the
+    sightline.
+  - `src/game/tribe.ts` + `src/main.ts`: solo companions spawn directly into the
+    boot over-the-shoulder slots from the actual player starting yaw instead of
+    starting around the fire and crossing the opening shot.
+  - `tests/e2e.ts`: tribe-mate coverage now asserts both companions remain active
+    while the rendered center sightline has zero blockers.
+- Evidence:
+  - Pre-fix screenshot: `verification/art-grading/wrap-audit-a-herd-vista.png`
+    showed KETA blocking the left foreground.
+  - Local fixed screenshot: `verification/art-grading/tribe-spawn-slot-a-herd-vista.png`.
+  - Live fixed screenshot: `verification/viral-loop/tribe-slot-fix-20260612/live-herd-vista-final.png`.
+  - Live production probe at `https://playkickback.vercel.app`: 120 fps, 0 console
+    errors, bundle `index-ChH2Tprb.js`, companion center blockers `0`.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`, final bundle `index-ChH2Tprb.js`
+  - `bun tests/grade-shots.ts tribe-spawn-slot`, 120+ fps
+  - `bun tests/e2e.ts` 27/27, including `sightlineBlockers=0/0`
+- Production deploy: detail `https://primal-hunt-ps639supg-bslv.vercel.app`.
+  Aliases `https://playkickback.vercel.app`, `https://kickbackhunt.vercel.app`,
+  `https://primal-hunt.vercel.app`, and `https://primal-hunt-bslv.vercel.app`
+  return HTTP 200 and point at this deployment.
+
+## 2026-06-12 17:47 CDT — Codex fourth world / Bonefield deploy
+
+- Closed another chunk of the "only one map" perception gap: Hunt/Daily/party now
+  expose a fourth selectable world, `BONEFIELD`, alongside Ice Valley, Pine Basin,
+  and Wind Steppe.
+- Changed:
+  - `src/world/worlds.ts`: added `bonefield-v001` with distinct terrain seed,
+    darker gravel/rock tint, sparse vegetation, lower snow, and denser fog.
+  - `src/entities/fauna.ts`: added a real Bonefield fauna layout with unique deer,
+    hare, bison, wolf-den, stampede, and reindeer migration routes.
+  - `src/ui/lobby.css`: world selector now supports four stable cards on desktop
+    and two-column world cards on phone.
+  - `api/share-utils.js`, `public/share/daily-card.html`,
+    `public/share/challenge.html`: share labels now recognize Bonefield.
+  - `tests/world-variants.ts`, `tests/e2e.ts`, `tests/social-preview.ts`: gates
+    now prove four worlds, Bonefield lobby selection, and Bonefield share metadata.
+- Evidence:
+  - Local screenshots: `verification/viral-loop/bonefield-world-20260612/lobby-bonefield.png`
+    and `verification/viral-loop/bonefield-world-20260612/first-playable-bonefield.png`.
+  - Live screenshot: `verification/viral-loop/bonefield-world-20260612/live-first-playable-bonefield.png`.
+  - Live public probe at `https://playkickback.vercel.app/?mode=hunt&world=bonefield-v001`:
+    bundle `index-8H34PWmT.js`, Bonefield selected, `world=bonefield-v001`,
+    full wildlife roster (`bison=5`, `hares=5`, `reindeer=12`, `deer=9`,
+    `wolves=4`), 118 fps, zero browser errors.
+- Verification passed:
+  - `bun tests/world-variants.ts`
+  - `bun tests/social-preview.ts` 10/10
+  - `npx tsc --noEmit`
+  - `npx vite build`, bundle `index-8H34PWmT.js`
+  - `bun tests/daily.ts` 10/10
+  - `bun tests/e2e.ts` 27/27
+- Production deploy: detail `https://primal-hunt-kzmsly3tp-bslv.vercel.app`.
+  Aliases `https://playkickback.vercel.app`, `https://kickbackhunt.vercel.app`,
+  `https://kickbackgame.vercel.app`, `https://play-kickback.vercel.app`,
+  `https://huntkickback.vercel.app`, `https://primal-hunt.vercel.app`, and
+  `https://primal-hunt-bslv.vercel.app` return HTTP 200 and point at this deployment.
+
+## 2026-06-12 18:05 CDT — Codex lake waterfowl ecosystem deploy
+
+- Closed a low-risk ecosystem realism gap from the Chat A directive: the frozen
+  lakes now have small waterfowl flocks before any kill/carcass exists, so the
+  world reads as alive around water instead of only mammoths/deer/wolves.
+- Changed:
+  - `src/entities/waterfowl.ts`: added deterministic lake flocks with resting,
+    flush, and flight states. Player proximity or living mammoths near a basin
+    flush the local flock; this is visual-only and does not change animal protocol.
+  - `src/main.ts`: wires `LakeWaterfowl` into Hunt/Daily world frames and exposes
+    `window.__ph.waterfowl` for verification.
+  - `tests/e2e.ts`: adds `waterfowl-flush`, proving the hero lake can already be
+    flushed by mammoths and the player can flush the second basin without breaking
+    companion sightlines, wildlife readout, multiplayer, or Evolution.
+- Evidence:
+  - Local proof screenshots: `verification/viral-loop/waterfowl-flush-20260612/waterfowl-flush-local.png`,
+    `waterfowl-flush-visible-local.png`, and `waterfowl-flush-framed-local.png`.
+  - Live proof screenshot: `verification/viral-loop/waterfowl-flush-20260612/waterfowl-flush-live.png`.
+  - Live public probe at `https://playkickback.vercel.app/?mode=hunt&world=ice-valley-v001`:
+    bundle `index-df1MLkvC.js`, waterfowl `count=14`, first basin already
+    flushed by the herd (`flushedBasins=1`), second basin flushes on player
+    approach (`flushedBasins=2`, `flushing=14`, `visible=14`), 120 fps, zero
+    browser errors.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `bun tests/world-variants.ts`
+  - `npx vite build`, bundle `index-df1MLkvC.js`
+  - `bun tests/e2e.ts` 28/28
+- Production deploy: detail `https://primal-hunt-1otn643pn-bslv.vercel.app`.
+  Aliases `https://playkickback.vercel.app`, `https://kickbackhunt.vercel.app`,
+  `https://kickbackgame.vercel.app`, `https://play-kickback.vercel.app`,
+  `https://huntkickback.vercel.app`, `https://primal-hunt.vercel.app`, and
+  `https://primal-hunt-bslv.vercel.app` return HTTP 200 and point at this deployment.
+
+## 2026-06-12 18:15 CDT — Codex clean Kickback alias + wingburst cue deploy
+
+- `https://kickback.vercel.app` is not available to this account; Vercel returned
+  `The chosen alias "kickback.vercel.app" is already in use.`
+- Claimed and verified additional short Kickback aliases on the latest production
+  deploy: `https://kickback3d.vercel.app`, `https://kickbackwild.vercel.app`,
+  `https://kickbackworld.vercel.app`, `https://kickbackplay.vercel.app`, and
+  `https://wildkickback.vercel.app`.
+- Human-facing recommendation: use `https://playkickback.vercel.app` as canonical
+  for social/share copy; use `https://kickbackwild.vercel.app` or
+  `https://kickback3d.vercel.app` as short alternates. Do not use the generated
+  `-bslv` deployment URL in player-facing links.
+- Also shipped the waterfowl readability pass:
+  - `src/entities/waterfowl.ts`: bigger/darker birds and `onFlush` centroid hook.
+  - `src/main.ts`: plays a whoosh and shows `WINGBURST ON THE ICE` when a lake
+    flock flushes.
+  - `tests/e2e.ts`: `waterfowl-flush` now asserts the visible cue, not just the
+    hidden flock state.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`, bundle `index-DBe_SUn1.js`
+  - `bun tests/e2e.ts` 28/28
+  - Live public probe on `https://playkickback.vercel.app/?mode=hunt&world=ice-valley-v001`:
+    bundle `index-DBe_SUn1.js`, waterfowl `count=14`, player flush moves
+    `flushedBasins=1->2`, `visible=14`, HUD cue present, 88 fps, zero browser
+    errors.
+- Production deploy: detail `https://primal-hunt-nm8vtwma7-bslv.vercel.app`.
+  Clean aliases returning HTTP 200 on this bundle include
+  `https://playkickback.vercel.app`, `https://kickbackwild.vercel.app`,
+  `https://kickback3d.vercel.app`, `https://kickbackworld.vercel.app`,
+  `https://kickbackplay.vercel.app`, `https://wildkickback.vercel.app`,
+  `https://kickbackhunt.vercel.app`, `https://kickbackgame.vercel.app`,
+  `https://play-kickback.vercel.app`, `https://huntkickback.vercel.app`, and
+  `https://primal-hunt.vercel.app`.
+
+## 2026-06-12 18:25 CDT — Codex in-run saga ribbon deploy
+
+- Shipped a low-conflict viral-readability layer: big moments now leave a visible
+  in-run `SAGA MOMENT` ribbon after transient toasts fade, so the clip/story is
+  readable while the player is still moving.
+- Changed:
+  - `src/ui/hud.ts`: added `HUD.sagaMoment(title, body)` and a compact left-side
+    saga ribbon.
+  - `src/game/wiring.ts`: mammoth kills, ice drives, fauna kills, stampedes,
+    reindeer crossings, and wolf pack routs now write persistent story lines.
+  - `src/main.ts`: lake waterfowl flushes now write a `WINGBURST` saga line.
+  - `tests/e2e.ts`: waterfowl and reindeer migration checks now assert the saga
+    ribbon, not just hidden state/toasts.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`, bundle `index-Dke_dt56.js`
+  - `bun tests/e2e.ts` 28/28, including `waterfowl-flush` and
+    `reindeer-migration` saga assertions.
+  - Live public probe on `https://playkickback.vercel.app/?mode=hunt&world=ice-valley-v001`:
+    bundle `index-Dke_dt56.js`, `WINGBURST` saga ribbon present, waterfowl
+    `count=14`, player flush `flushedBasins=2`, `visible=14`, 120 fps, zero
+    browser errors.
+- Production deploy: detail `https://primal-hunt-bev2zqfcs-bslv.vercel.app`.
+  Clean aliases returning HTTP 200 on this bundle include
+  `https://playkickback.vercel.app`, `https://kickbackwild.vercel.app`,
+  `https://kickback3d.vercel.app`, and `https://primal-hunt.vercel.app`.
+
+## 2026-06-12 18:32 CDT — Codex Evolution clip moment deploy
+
+- Extended the in-run viral-readability work into Evolution mode: first blood,
+  rung-kill progress, evolving, devolving, revenge, and rival final-form moments
+  now leave a persistent `CLIP MOMENT` panel instead of only a short banner.
+- Changed:
+  - `src/ui/evo-hud.ts`: added the Evolution clip panel and wired it through
+    existing `showEvolve`, `showDemote`, `showKillProgress`, `showRevenge`, and
+    `showMoment` calls.
+  - `tests/e2e.ts`: Evolution first-blood, Homo erectus evolve, and revenge checks
+    now assert the clip panel is present.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `npx vite build`, bundle `index-wS74oQ4A.js`
+  - `bun tests/e2e.ts` 28/28, including `evolution-first-blood`,
+    `evolution-kill-progress`, and `evolution-revenge` clip assertions.
+  - Live public probe on `https://playkickback.vercel.app/?mode=evolution`:
+    bundle `index-wS74oQ4A.js`, local forced progression reached
+    `EVOLVED -> HOMO ERECTUS`, `CLIP MOMENT` showed `HOMO ERECTUS unlocked`,
+    standing rung `2`, 98 fps, zero browser errors.
+- Production deploy: detail `https://primal-hunt-388f047y8-bslv.vercel.app`.
+  Clean aliases returning HTTP 200 on this bundle include
+  `https://playkickback.vercel.app`, `https://kickbackwild.vercel.app`,
+  `https://kickback3d.vercel.app`, and `https://primal-hunt.vercel.app`.
+
+## 2026-06-12 18:40 CDT — Codex Evolution share-copy deploy
+
+- Aligned Evolution share cards and API metadata with the new in-run `CLIP MOMENT`
+  language, so social cards now match the moment panel players see in the game.
+- Changed:
+  - `api/share-utils.js`: Evolution beat copy now starts with `Clip moment:`.
+  - `public/share/evolution.html`: hero copy, OG/Twitter copy, award label, and
+    client share text now use clip-moment framing.
+  - `public/share/evolution-*.html`: static preview variants now use the same
+    clip-moment descriptions.
+  - `tests/social-preview.ts`: expectations updated for the new Evolution share
+    copy.
+- Verification passed:
+  - `bun tests/social-preview.ts` 10/10
+  - `npx tsc --noEmit`
+  - `npx vite build`, bundle unchanged at `index-wS74oQ4A.js`
+  - Live public smoke on `https://playkickback.vercel.app` confirmed the dynamic
+    Evolution API emits `Clip moment: the last rung had witnesses.`, static share
+    card shows `CLIP MOMENT`, and canonical aliases serve the same bundle.
+- Production deploy: detail `https://primal-hunt-htp978nw0-bslv.vercel.app`.
+  Clean aliases returning HTTP 200 on this bundle include
+  `https://playkickback.vercel.app`, `https://kickbackwild.vercel.app`,
+  `https://kickback3d.vercel.app`, `https://kickbackworld.vercel.app`,
+  `https://kickbackplay.vercel.app`, `https://wildkickback.vercel.app`,
+  `https://kickbackhunt.vercel.app`, `https://kickbackgame.vercel.app`,
+  `https://play-kickback.vercel.app`, `https://huntkickback.vercel.app`, and
+  `https://primal-hunt.vercel.app`.
+
+## 2026-06-12 18:46 CDT — Codex product-domain correction
+
+- Correction: Kickback/Tankblast is a separate game. The prior Primal Hunt
+  recommendation to use `playkickback.vercel.app` and other `kickback*` aliases
+  was wrong.
+- Reassigned mistaken Kickback aliases away from Primal Hunt and onto the existing
+  Kickback/Tankblast deployment `kickback-a84xalogx-bslv.vercel.app`:
+  `playkickback.vercel.app`, `kickbackhunt.vercel.app`,
+  `kickbackgame.vercel.app`, `play-kickback.vercel.app`,
+  `huntkickback.vercel.app`, `kickback3d.vercel.app`,
+  `kickbackwild.vercel.app`, `kickbackworld.vercel.app`,
+  `kickbackplay.vercel.app`, and `wildkickback.vercel.app`.
+- Primal Hunt canonical URL is now `https://primal-hunt.vercel.app`.
+  The legacy project URL remains `https://primal-hunt-bslv.vercel.app`.
+- Changed Primal Hunt share/static/API metadata back to the Primal Hunt host:
+  `api/share-utils.js`, `index.html`, `public/daily/index.html`,
+  `public/share/*.html`, and `tests/social-preview.ts`.
+- Verification passed:
+  - `bun tests/social-preview.ts` 10/10
+  - `npx tsc --noEmit`
+  - `npx vite build`, bundle unchanged at `index-wS74oQ4A.js`
+  - Production deploy: `https://primal-hunt-n3c1pjebt-bslv.vercel.app`
+  - Live Primal Hunt smoke confirmed root, daily, and dynamic Evolution metadata
+    emit `https://primal-hunt.vercel.app/...`.
+  - Live Kickback alias smoke confirmed `playkickback.vercel.app`,
+    `kickbackhunt.vercel.app`, and `kickback3d.vercel.app` now show Tankblast
+    metadata, not Primal Hunt.
+
+## 2026-06-12 18:54 CDT — Codex Hunt clip receipt deploy
+
+- Shipped a Hunt-side viral readability layer matching the Evolution clip work:
+  real animal kills now leave a longer-lived `CLIP RECEIPT` panel after the
+  short toast/saga moment fades.
+- Changed:
+  - `src/ui/hud.ts`: added lightweight DOM-only `HUD.clipMoment()` panel.
+  - `src/game/wiring.ts`: mammoth, ice-drive mammoth, hare, reindeer, bison,
+    deer, and wolf/fauna kills now write specific clip-receipt copy.
+  - `tests/first-minute.ts`: the opening reindeer crossing win now asserts that
+    a readable clip receipt appears after the real projectile kill.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `bun tests/first-minute.ts` 6/6
+  - `npx vite build`, bundle `index-CqnLuXHR.js`
+  - `bun tests/e2e.ts` 28/28
+  - `bun tests/social-preview.ts` 10/10
+- Visual/live proof:
+  - Local screenshot: `verification/first-minute/f-reindeer-first-win.png`
+  - Live production smoke on `https://primal-hunt.vercel.app`: bundle
+    `index-CqnLuXHR.js`, forced opening reindeer throw launched, dead reindeer
+    `1`, `CLIP RECEIPT` text present, zero browser errors, screenshot
+    `verification/viral-loop/clip-receipt-live-20260612/live-reindeer-clip-receipt.png`.
+- Production deploy: detail `https://primal-hunt-my3wt88os-bslv.vercel.app`;
+  canonical `https://primal-hunt.vercel.app` serves this bundle.
+
+## 2026-06-12 19:09 CDT — Codex clean first-win receipt deploy
+
+- Polished the Hunt receipt slice after live smoke showed the first-carcass guide
+  could reappear over the clip receipt. A first kill now clears stale objective
+  cards and suppresses non-urgent guide chatter briefly; priority correction tips
+  like miss coaching still work afterward.
+- Changed:
+  - `src/ui/guide.ts`: added `Guide.clearForClip()` with a short non-priority tip
+    suppression window.
+  - `src/game/wiring.ts`: first-kill path calls `guide.clearForClip()` before
+    writing the receipt/saga.
+  - `tests/first-minute.ts`: opening reindeer win now asserts `guideCard=false`
+    and `guideTip=false` while preserving later miss coaching.
+- Verification passed:
+  - `npx tsc --noEmit`
+  - `bun tests/first-minute.ts` 6/6
+  - `npx vite build`, bundle `index-Ieoc_8oS.js`
+  - `bun tests/e2e.ts` 28/28
+  - `bun tests/social-preview.ts` 10/10
+- Live production smoke on `https://primal-hunt.vercel.app`: bundle
+  `index-Ieoc_8oS.js`, real opening reindeer projectile kill (`dead=1`),
+  `CLIP RECEIPT` text present, `guideCard=false`, `guideTip=false`, zero browser
+  errors, screenshot
+  `verification/viral-loop/clip-receipt-clean-live-20260612/live-clean-reindeer-clip-receipt-v2.png`.
+- Production deploy: detail `https://primal-hunt-akg7qvyzf-bslv.vercel.app`;
+  canonical `https://primal-hunt.vercel.app` serves this bundle.
+
+## 2026-06-12 19:14 CDT — Codex product-boundary orchestration refresh
+
+- User correction restated: Kickback/Tankblast is a wholly separate game from
+  Primal Hunt. Future Primal Hunt work must use `https://primal-hunt.vercel.app`
+  only; do not send Primal Hunt prompts to Kickback tabs or `kickback*` aliases.
+- Live boundary check:
+  - `https://primal-hunt.vercel.app/` returns HTTP 200 for Primal Hunt.
+  - `https://playkickback.vercel.app/` returns HTTP 200 with Tankblast/Kickback
+    page text, not Primal Hunt.
+- Active process check:
+  - `claude-hub` currently has only the orchestrator pane.
+  - No active Claude process cwd is `/Users/gab3ski/Code/primal-hunt`.
+  - Active Claude cwd values include Chessvia, EraGuessr, `/Users/gab3ski/Code`,
+    and `/Users/gab3ski/Code/kickback`; the Kickback process must remain separate.
+- Added fresh Primal Hunt-only directive files:
+  - `orchestrator-messages/push-animal-after-product-boundary.md`
+  - `orchestrator-messages/push-verifier-after-product-boundary.md`

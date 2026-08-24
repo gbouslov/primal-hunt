@@ -152,6 +152,7 @@ function fallbackBandPositions(
  *  Total sprites: MIST_COUNT (13) + SHAFT_COUNT (2) = 15. No per-frame allocations. */
 export class MistSystem {
   private planes: THREE.Sprite[] = [];
+  private baseMistOpacity: number[] = [];
   private driftAngles: number[] = [];
   private shafts: THREE.Sprite[] = [];
   private tex: THREE.CanvasTexture;
@@ -225,6 +226,7 @@ export class MistSystem {
           color: new THREE.Color(r1, g1, b1),
           blending: THREE.NormalBlending,
         });
+        this.baseMistOpacity.push(opacity);
 
         const sprite = new THREE.Sprite(mat);
         const w = THREE.MathUtils.lerp(band.wMin, band.wMax, rng());
@@ -341,6 +343,21 @@ export class MistSystem {
         shaft.position.x = playerPos.x + Math.sin(shaftAz) * dist;
         shaft.position.z = playerPos.z + Math.cos(shaftAz) * dist;
       }
+    }
+  }
+
+  setBlueHour(on: boolean): void {
+    for (let i = 0; i < this.planes.length; i++) {
+      const mat = this.planes[i].material as THREE.SpriteMaterial;
+      const base = this.baseMistOpacity[i] ?? mat.opacity;
+      mat.opacity = on ? base * 0.34 : base;
+      mat.color.set(on ? 0x8ea8c6 : 0xffffff);
+    }
+    for (const shaft of this.shafts) {
+      const mat = shaft.material as THREE.SpriteMaterial;
+      mat.opacity = on ? 0 : SHAFT_OPACITY;
+      mat.color.set(on ? 0xb8cff0 : 0xfff2c7);
+      shaft.visible = this.mistEnabled && !on;
     }
   }
 

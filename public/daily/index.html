@@ -9,11 +9,11 @@
   <meta property="og:title" content="Primal Hunt Daily" />
   <meta property="og:description" content="Same steppe. One hunt. Every day. Feed the fire and share your saga." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="/share/daily-hunt-og.png" />
+  <meta property="og:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Primal Hunt Daily" />
   <meta name="twitter:description" content="Same steppe. One hunt. Every day." />
-  <meta name="twitter:image" content="/share/daily-hunt-og.png" />
+  <meta name="twitter:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     * { box-sizing: border-box; }
@@ -81,7 +81,7 @@
         <pre id="share-text">PRIMAL HUNT DAILY
 Same steppe. One hunt. Every day.
 Feed the fire, then send me your saga card.
-primal-hunt.app/daily</pre>
+https://primal-hunt.vercel.app/daily</pre>
         <div class="actions">
           <a href="/">ENTER STEPPE</a>
           <button class="secondary" id="copy-share" type="button">COPY</button>
@@ -105,7 +105,7 @@ primal-hunt.app/daily</pre>
 Same steppe. One hunt. Every day.
 Daily code: ${code}
 Feed the fire, then send me your saga card.
-primal-hunt.app/daily`;
+https://primal-hunt.vercel.app/daily`;
     document.getElementById('daily-date').textContent = `${monthDay.toUpperCase()} / ${code}`;
     document.getElementById('share-text').textContent = shareText;
     document.getElementById('copy-share').addEventListener('click', async () => {

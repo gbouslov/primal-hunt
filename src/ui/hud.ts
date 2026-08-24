@@ -53,6 +53,16 @@ const CSS = `
 .ph-hud-burst span{display:block;margin-top:7px;font-size:12px;letter-spacing:.32em;color:#e0a35c}
 .ph-hud-feed{position:absolute;top:54px;left:22px;display:flex;flex-direction:column;gap:4px;max-width:300px}
 .ph-hud-kill{font-size:12px;letter-spacing:.16em;color:#c9bfa9;background:rgba(10,12,15,.55);border-left:2px solid #b8742f;padding:4px 10px;transition:opacity .6s}
+.ph-hud-saga{position:absolute;left:22px;top:154px;width:min(330px,calc(100vw - 44px));padding:10px 13px 11px;background:linear-gradient(160deg,rgba(30,24,17,.86),rgba(10,12,15,.74));border:1px solid rgba(224,163,92,.34);border-left:3px solid #e0a35c;box-shadow:0 14px 38px rgba(0,0,0,.42),inset 0 0 24px rgba(184,116,47,.08);opacity:0;transform:translateX(-8px);transition:opacity .22s,transform .22s;pointer-events:none}
+.ph-hud-saga.is-on{opacity:1;transform:translateX(0)}
+.ph-hud-saga-k{font-size:9px;letter-spacing:.42em;color:#8d9aa6}
+.ph-hud-saga-t{margin-top:3px;font-size:16px;font-weight:800;letter-spacing:.22em;color:#f4e4be;text-shadow:0 2px 8px rgba(0,0,0,.82)}
+.ph-hud-saga-b{margin-top:3px;font-size:11px;letter-spacing:.14em;line-height:1.35;color:#e0a35c}
+.ph-hud-clip{position:absolute;left:22px;top:252px;width:min(330px,calc(100vw - 44px));padding:9px 12px 10px;background:linear-gradient(160deg,rgba(7,9,12,.83),rgba(32,22,13,.76));border:1px solid rgba(232,223,200,.18);border-left:3px solid #f4e4be;box-shadow:0 16px 40px rgba(0,0,0,.36),inset 0 0 22px rgba(224,163,92,.08);opacity:0;transform:translateX(-8px);transition:opacity .22s,transform .22s;pointer-events:none}
+.ph-hud-clip.is-on{opacity:1;transform:translateX(0)}
+.ph-hud-clip-k{font-size:9px;letter-spacing:.42em;color:#e0a35c}
+.ph-hud-clip-t{margin-top:3px;font-size:14px;font-weight:800;letter-spacing:.2em;color:#f4e4be;text-shadow:0 2px 8px rgba(0,0,0,.82)}
+.ph-hud-clip-b{margin-top:3px;font-size:10px;letter-spacing:.13em;line-height:1.35;color:#cfc4ab}
 .ph-hud-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 42%,rgba(140,22,10,.6));opacity:0;transition:opacity .55s}
 .ph-hud-vignette.is-hit{opacity:1;transition:opacity .05s}
 .ph-hud-vignette.is-pulse{opacity:calc(var(--pulse,0.5)*.85);background:radial-gradient(ellipse at center,transparent 52%,rgba(170,18,8,.7));transition:opacity .09s}
@@ -138,6 +148,12 @@ export class HUD implements WeaponHudSink {
   private readonly promptBar: HTMLDivElement;
   private readonly toasts: HTMLDivElement;
   private readonly killFeed: HTMLDivElement;
+  private readonly sagaEl: HTMLDivElement;
+  private readonly sagaTitle: HTMLDivElement;
+  private readonly sagaBody: HTMLDivElement;
+  private readonly clipEl: HTMLDivElement;
+  private readonly clipTitle: HTMLDivElement;
+  private readonly clipBody: HTMLDivElement;
   private readonly vignette: HTMLDivElement;
   private readonly crosshair: HTMLDivElement;
   private readonly drawRing: HTMLDivElement;
@@ -208,6 +224,16 @@ export class HUD implements WeaponHudSink {
 
     this.toasts = el('div', 'ph-hud-toasts');
     this.killFeed = el('div', 'ph-hud-feed');
+    this.sagaEl = el('div', 'ph-hud-saga');
+    this.sagaEl.append(el('div', 'ph-hud-saga-k', 'SAGA MOMENT'));
+    this.sagaTitle = el('div', 'ph-hud-saga-t');
+    this.sagaBody = el('div', 'ph-hud-saga-b');
+    this.sagaEl.append(this.sagaTitle, this.sagaBody);
+    this.clipEl = el('div', 'ph-hud-clip');
+    this.clipEl.append(el('div', 'ph-hud-clip-k', 'CLIP RECEIPT'));
+    this.clipTitle = el('div', 'ph-hud-clip-t');
+    this.clipBody = el('div', 'ph-hud-clip-b');
+    this.clipEl.append(this.clipTitle, this.clipBody);
     this.vignette = el('div', 'ph-hud-vignette');
     this.crosshair = el('div', 'ph-hud-cross');
     this.drawRing = el('div', 'ph-hud-draw');
@@ -230,7 +256,7 @@ export class HUD implements WeaponHudSink {
     this.death.append(dp);
 
     this.root.append(vitals, gear, top, compass, this.rangeEl, this.promptEl, this.toasts,
-      this.killFeed, this.vignette, this.crosshair, this.drawRing,
+      this.killFeed, this.sagaEl, this.clipEl, this.vignette, this.crosshair, this.drawRing,
       this.weapEl, this.weapFlash, this.death);
     document.body.append(this.root);
     registerWeaponHud(this); // any WeaponSystem built after this auto-binds its weapon read
@@ -349,6 +375,26 @@ export class HUD implements WeaponHudSink {
       b.classList.remove('is-in');
       window.setTimeout(() => b.remove(), 260);
     }, 1250);
+  }
+
+  private sagaT?: number;
+  /** Persistent in-run brag line: keeps big events readable after the toast fades. */
+  sagaMoment(title: string, body: string, ms = 5200): void {
+    this.sagaTitle.textContent = title;
+    this.sagaBody.textContent = body;
+    this.sagaEl.classList.add('is-on');
+    window.clearTimeout(this.sagaT);
+    this.sagaT = window.setTimeout(() => this.sagaEl.classList.remove('is-on'), ms);
+  }
+
+  private clipT?: number;
+  /** Longer-lived first-person receipt for moments worth clipping or sharing. */
+  clipMoment(title: string, body: string, ms = 14000): void {
+    this.clipTitle.textContent = title;
+    this.clipBody.textContent = body;
+    this.clipEl.classList.add('is-on');
+    window.clearTimeout(this.clipT);
+    this.clipT = window.setTimeout(() => this.clipEl.classList.remove('is-on'), ms);
   }
 
   flashDamage(): void {

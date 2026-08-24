@@ -411,5 +411,6 @@ export class CloudSystem {
 
   setBlueHour(on: boolean): void {
     this.aurora.setWonderMode(on);
+    this.mist.setBlueHour(on);
   }
 }

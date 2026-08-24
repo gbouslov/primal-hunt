@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import type { Terrain } from '../world/terrain';
+import { DEFAULT_WORLD_ID, worldPreset, type WorldId, type WorldPreset } from '../world/worlds';
 import { encodeAnimal, type AnimalKind, type AnimalWire } from '../net/protocol';
 import { Deer, enterDeerFlee, stepDeer } from './deer';
+import { Reindeer } from './reindeer';
 import { SnowHare } from './hare';
 import { SteppeBison, BISON_PROFILE, makeBisonSim, stepBison, enterBisonBolt, type BisonSim } from './bison';
 import { Wolf, stepWolfPack, makeMeatChunk, type CarcassInfo, type PackCtx, type WolfSim } from './wolf';
 import { Scavengers } from './scavengers';
 import {
   applySteer, makeCritter, moveCritter, pushBounds, sense, separate,
+  stealthHardPanicRadius,
   type Critter, type FaunaThreat,
 } from './quadruped';
 import {
@@ -24,6 +27,7 @@ export type FaunaEvent =
   | { type: 'kill'; id: number; kind: AnimalKind; x: number; z: number }
   | { type: 'deerkill'; deerId: number; wolfId: number; x: number; z: number }
   | { type: 'stampede'; x: number; z: number; n: number }
+  | { type: 'migration'; x: number; z: number; n: number }
   | { type: 'wolfRouted'; wolfId: number; x: number; z: number; n: number }
   /** A wolf tore a chunk off an undefended carcass. carcass = session butcher key
    *  (mammoth member index | FAUNA_ID_OFFSET + fauna id); the orchestrator decrements
@@ -39,9 +43,12 @@ export interface FaunaSphere {
   zone: 'head' | 'body';
 }
 
+export type FaunaCluster = { kind: AnimalKind; x: number; z: number; n: number };
+
 interface DeerMember extends Critter {
-  deer: Deer | SnowHare | SteppeBison; snare: THREE.Group; isHare?: boolean; isBison?: boolean;
+  deer: Deer | SnowHare | SteppeBison | Reindeer; snare: THREE.Group; isHare?: boolean; isBison?: boolean; isReindeer?: boolean;
   isStampede?: boolean; stampedeLane?: number;
+  isMigration?: boolean; migrationLane?: number;
 }
 interface BisonMember extends BisonSim {
   deer: SteppeBison; snare: THREE.Group; isBison: true;
@@ -49,24 +56,81 @@ interface BisonMember extends BisonSim {
 interface WolfMember extends WolfSim { wolf: Wolf; meatChunk: THREE.Mesh; snare: THREE.Group }
 
 const WOLF_ID = 100; // global ids: deer 0..n-1, wolves 100..103
-const DEER_SPAWN = { x: -160, z: 110 }; // within a short walk of camp (discoverability)
-const HARE_SPAWNS = [
-  { x: 24, z: -12 }, { x: 36, z: -26 }, { x: 50, z: -42 }, { x: 58, z: -14 }, { x: 72, z: -36 },
-] as const;
-const BISON_SPAWN = { x: -235, z: 175 };
-const DEN = { x: 80, z: 380 };
 const DEER_MS = 9; // flee speed, m/s at speed01 = 1
 const HARE_MS = 7.4; // fast enough to be funny, slow enough to hit
 const BISON_MS = BISON_PROFILE.maxSpeed; // heavy panic grazer: slower than deer, much bulkier
 const WOLF_MS = 9.8; // slightly faster — zigzag is the deer's equalizer
 const STAMPEDE_COUNT = 7;
 const STAMPEDE_MS = 12.5;
-const STAMPEDE_X0 = -330;
-const STAMPEDE_X1 = 330;
-const STAMPEDE_Z = -52; // between camp and the mammoth vista, so it crosses the opening shot
+const MIGRATION_COUNT = 12;
+const MIGRATION_MS = 10.8;
 const BITE_DMG = 12;
 const STEAL_RANGE = 120; // a carcass within this draws the pack to scavenge
 const DEFEND_RADIUS = 10; // player this close (and facing) makes wolves hesitate
+
+export type FaunaLayout = {
+  world: WorldId;
+  deerSpawn: { x: number; z: number };
+  hareSpawns: readonly { x: number; z: number }[];
+  bisonSpawn: { x: number; z: number };
+  den: { x: number; z: number };
+  stampede: { atMin: number; atJitter: number; x0: number; x1: number; z: number };
+  migration: { atMin: number; atJitter: number; x0: number; x1: number; z: number };
+};
+
+const BASE_HARES = [
+  { x: 24, z: -12 }, { x: 36, z: -26 }, { x: 50, z: -42 }, { x: 58, z: -14 }, { x: 72, z: -36 },
+] as const;
+
+export const FAUNA_LAYOUTS: Record<WorldId, FaunaLayout> = {
+  'ice-valley-v001': {
+    world: 'ice-valley-v001',
+    deerSpawn: { x: -160, z: 110 },
+    hareSpawns: BASE_HARES,
+    bisonSpawn: { x: -235, z: 175 },
+    den: { x: 80, z: 380 },
+    stampede: { atMin: 48, atJitter: 24, x0: -330, x1: 330, z: -52 },
+    migration: { atMin: 4, atJitter: 2, x0: 262, x1: -262, z: -8 },
+  },
+  'pine-basin-v001': {
+    world: 'pine-basin-v001',
+    deerSpawn: { x: -92, z: 142 },
+    hareSpawns: [
+      { x: 18, z: 22 }, { x: 28, z: 44 }, { x: 42, z: 31 }, { x: 58, z: 58 }, { x: 74, z: 35 },
+    ],
+    bisonSpawn: { x: -272, z: 112 },
+    den: { x: 142, z: 292 },
+    stampede: { atMin: 56, atJitter: 22, x0: -308, x1: 292, z: 82 },
+    migration: { atMin: 5, atJitter: 2, x0: 268, x1: -268, z: 36 },
+  },
+  'wind-steppe-v001': {
+    world: 'wind-steppe-v001',
+    deerSpawn: { x: -214, z: 84 },
+    hareSpawns: [
+      { x: 54, z: -58 }, { x: 72, z: -74 }, { x: 90, z: -46 }, { x: 108, z: -66 }, { x: 126, z: -38 },
+    ],
+    bisonSpawn: { x: -128, z: 238 },
+    den: { x: 42, z: 428 },
+    stampede: { atMin: 38, atJitter: 20, x0: -362, x1: 362, z: -84 },
+    migration: { atMin: 4, atJitter: 3, x0: 276, x1: -276, z: -54 },
+  },
+  'bonefield-v001': {
+    world: 'bonefield-v001',
+    deerSpawn: { x: -124, z: 196 },
+    hareSpawns: [
+      { x: 22, z: -46 }, { x: 38, z: -72 }, { x: 54, z: -34 }, { x: 76, z: -58 }, { x: 96, z: -24 },
+    ],
+    bisonSpawn: { x: -302, z: 64 },
+    den: { x: 118, z: 344 },
+    stampede: { atMin: 46, atJitter: 18, x0: -344, x1: 344, z: 118 },
+    migration: { atMin: 6, atJitter: 3, x0: 284, x1: -284, z: 58 },
+  },
+};
+
+export function faunaLayoutForWorld(world?: WorldPreset | WorldId): FaunaLayout {
+  const id = typeof world === 'object' ? world.id : world;
+  return FAUNA_LAYOUTS[worldPreset(id ?? DEFAULT_WORLD_ID).id];
+}
 
 /**
  * Host-authoritative deer herd + wolf pack. Deer: GRAZE/ALERT/FLEE/DEAD,
@@ -87,15 +151,20 @@ export class Fauna {
   private stampedeAt = 55;
   private stampedeStarted = false;
   private stampedeDone = false;
+  private migrationAt = 32;
+  private migrationStarted = false;
+  private migrationDone = false;
+  private readonly layout: FaunaLayout;
 
-  constructor(scene: THREE.Object3D, terrain: Terrain, seed = WORLD_SEED + 6100) {
+  constructor(scene: THREE.Object3D, terrain: Terrain, seed = WORLD_SEED + 6100, opts: { world?: WorldPreset | WorldId } = {}) {
     this.terrain = terrain;
+    this.layout = faunaLayoutForWorld(opts.world);
     this.scavengers = new Scavengers(scene, terrain);
     const rng = mulberry32(seed);
     for (let i = 0; i < 9; i++) { // looser spread than the mammoth herd
       const a = rng() * Math.PI * 2;
       const r = 6 + rng() * 26;
-      const x = DEER_SPAWN.x + Math.cos(a) * r, z = DEER_SPAWN.z + Math.sin(a) * r;
+      const x = this.layout.deerSpawn.x + Math.cos(a) * r, z = this.layout.deerSpawn.z + Math.sin(a) * r;
       const yaw = rng() * Math.PI * 2;
       const deer = new Deer(i === 0 || rng() < 0.3); // at least one big-antlered male
       this.place(deer.group, x, z, yaw, scene);
@@ -103,8 +172,8 @@ export class Fauna {
       deer.group.add(snare);
       this.deerM.push({ ...makeCritter(x, z, yaw, 30, rng() * Math.PI * 2, 'GRAZE'), deer, snare });
     }
-    for (let i = 0; i < HARE_SPAWNS.length; i++) {
-      const p = HARE_SPAWNS[i];
+    for (let i = 0; i < this.layout.hareSpawns.length; i++) {
+      const p = this.layout.hareSpawns[i];
       const x = p.x + (rng() - 0.5) * 7;
       const z = p.z + (rng() - 0.5) * 7;
       const yaw = rng() * Math.PI * 2;
@@ -117,8 +186,8 @@ export class Fauna {
     for (let i = 0; i < 5; i++) {
       const a = rng() * Math.PI * 2;
       const r = 8 + rng() * 24;
-      const x = BISON_SPAWN.x + Math.cos(a) * r;
-      const z = BISON_SPAWN.z + Math.sin(a) * r;
+      const x = this.layout.bisonSpawn.x + Math.cos(a) * r;
+      const z = this.layout.bisonSpawn.z + Math.sin(a) * r;
       const yaw = rng() * Math.PI * 2;
       const deer = new SteppeBison(seed + 340 + i);
       this.place(deer.group, x, z, yaw, scene);
@@ -128,11 +197,11 @@ export class Fauna {
     }
     // Rare red-deer crossing (GAME-DESIGN §3): preallocated so multiplayer guests
     // have matching animal ids; hidden until the host starts the once-per-run beat.
-    this.stampedeAt = 48 + rng() * 24;
+    this.stampedeAt = this.layout.stampede.atMin + rng() * this.layout.stampede.atJitter;
     for (let i = 0; i < STAMPEDE_COUNT; i++) {
       const lane = (i - (STAMPEDE_COUNT - 1) / 2) * 4.5 + (rng() - 0.5) * 2.5;
-      const x = STAMPEDE_X0 - i * 8 - rng() * 18;
-      const z = STAMPEDE_Z + lane;
+      const x = this.layout.stampede.x0 - i * 8 - rng() * 18;
+      const z = this.layout.stampede.z + lane;
       const deer = new Deer(i === 0); // one antlered lead stag, the rest slimmer hinds
       deer.group.visible = false;
       this.place(deer.group, x, z, Math.PI / 2, scene);
@@ -143,9 +212,26 @@ export class Fauna {
         deer, snare, isStampede: true, stampedeLane: lane,
       });
     }
+    // Reindeer/caribou migration: preallocated so party snapshots retain stable
+    // ids, hidden until the once-per-hunt ecology beat crosses the camp route.
+    this.migrationAt = this.layout.migration.atMin + rng() * this.layout.migration.atJitter;
+    for (let i = 0; i < MIGRATION_COUNT; i++) {
+      const lane = (i - (MIGRATION_COUNT - 1) / 2) * 3.1 + (rng() - 0.5) * 1.8;
+      const x = this.layout.migration.x0 + i * 6 + rng() * 24;
+      const z = this.layout.migration.z + lane;
+      const deer = new Reindeer(seed + 730 + i);
+      deer.group.visible = false;
+      this.place(deer.group, x, z, -Math.PI / 2, scene);
+      const snare = makeSnareVfx('deer');
+      deer.group.add(snare);
+      this.deerM.push({
+        ...makeCritter(x, z, -Math.PI / 2, 30, rng() * Math.PI * 2, 'MIGRATION_WAIT'),
+        deer, snare, isReindeer: true, isMigration: true, migrationLane: lane,
+      });
+    }
     for (let i = 0; i < 4; i++) {
       const a = rng() * Math.PI * 2;
-      const x = DEN.x + Math.cos(a) * 6, z = DEN.z + Math.sin(a) * 6;
+      const x = this.layout.den.x + Math.cos(a) * 6, z = this.layout.den.z + Math.sin(a) * 6;
       const yaw = rng() * Math.PI * 2;
       const wolf = new Wolf();
       this.place(wolf.group, x, z, yaw, scene);
@@ -177,6 +263,7 @@ export class Fauna {
   update(dt: number, time: number, threats: FaunaThreat[] = [], herdState?: AnimalWire[]): void {
     dt = Math.min(dt, 0.1);
     this.maybeStartStampede(time);
+    this.maybeStartMigration(time);
     // Deer fear players AND actively hunting wolves.
     const deerThreats = [...threats];
     for (let i = 0; i < this.wolfM.length; i++) {
@@ -187,7 +274,7 @@ export class Fauna {
     }
     let cx = 0, cz = 0, alive = 0;
     for (const m of this.deerM) {
-      if (m.mode === 'DEAD' || m.isStampede) continue;
+      if (m.mode === 'DEAD' || m.isStampede || m.isMigration) continue;
       cx += m.x; cz += m.z; alive++;
     }
     if (alive > 0) { cx /= alive; cz /= alive; }
@@ -198,15 +285,19 @@ export class Fauna {
         this.stepStampede(m, dt, time);
         continue;
       }
+      if (m.isMigration) {
+        this.stepMigration(m, dt, time);
+        continue;
+      }
       sense(m, deerThreats);
       if (m.isHare) stepHare(m, dt, time);
       else if (m.isBison) stepBison(m as BisonMember, { cx, cz }, dt, time);
       else stepDeer(m, dt, time, cx, cz, () => {});
     }
     for (const m of this.deerM) { // panic contagion: deer runners spook nearby deer, not the whole mixed ecosystem
-      if (m.isStampede || m.isHare || m.mode !== 'FLEE') continue;
+      if (m.isStampede || m.isMigration || m.isHare || m.mode !== 'FLEE') continue;
       for (const o of this.deerM) {
-        if (o.isStampede || o.isHare) continue;
+        if (o.isStampede || o.isMigration || o.isHare) continue;
         if ((o.mode === 'GRAZE' || o.mode === 'ALERT') && Math.hypot(o.x - m.x, o.z - m.z) < 48) {
           enterDeerFlee(o);
           o.fleeX = m.fleeX; o.fleeZ = m.fleeZ; // follow the same escape line
@@ -214,7 +305,7 @@ export class Fauna {
       }
     }
     for (const m of this.deerM) {
-      if (m.isStampede) continue; // moved by stepStampede(), not herd separation
+      if (m.isStampede || m.isMigration) continue; // moved by crossing lanes, not herd separation
       if (m.mode === 'DEAD') continue;
       separate(m, this.deerM, m.isHare ? 2.2 : m.isBison ? BISON_PROFILE.separationRadius : 5, m.isHare ? 1.2 : m.isBison ? 2.2 : 1.8);
       pushBounds(m);
@@ -261,7 +352,10 @@ export class Fauna {
       if (d < chargeD) { chargeD = d; charge = { x: w[2], z: w[3] }; }
     }
     const k = deerAlive > 0 ? Math.min(0.85, this.hungerT / 180) : 0; // hunger drive
-    const home = { x: DEN.x + (deerCx - DEN.x) * k, z: DEN.z + (deerCz - DEN.z) * k };
+    const home = {
+      x: this.layout.den.x + (deerCx - this.layout.den.x) * k,
+      z: this.layout.den.z + (deerCz - this.layout.den.z) * k,
+    };
     const ctx: PackCtx = {
       wolves: this.wolfM,
       home,
@@ -379,9 +473,9 @@ export class Fauna {
     if (fromDir && l > 1e-4) {
       fx = fromDir.x / l; fz = fromDir.z / l;
     } else {
-      const dh = Math.hypot(hit.x - DEN.x, hit.z - DEN.z);
-      fx = (hit.x - DEN.x) / Math.max(dh, 1e-3);
-      fz = (hit.z - DEN.z) / Math.max(dh, 1e-3);
+      const dh = Math.hypot(hit.x - this.layout.den.x, hit.z - this.layout.den.z);
+      fx = (hit.x - this.layout.den.x) / Math.max(dh, 1e-3);
+      fz = (hit.z - this.layout.den.z) / Math.max(dh, 1e-3);
     }
     let n = 0;
     for (let i = 0; i < this.wolfM.length; i++) {
@@ -431,6 +525,7 @@ export class Fauna {
     if (id >= WOLF_ID) return 'wolf';
     if (this.deerM[id]?.isHare) return 'hare';
     if (this.deerM[id]?.isBison) return 'bison';
+    if (this.deerM[id]?.isReindeer) return 'reindeer';
     return 'deer';
   }
 
@@ -456,7 +551,9 @@ export class Fauna {
     const prevSpeed = m.speed01, prevHp = m.hp;
     m.x = x; m.z = z; m.yaw = yaw; m.speed01 = speed01; m.hp = hp;
     if ((m as DeerMember).isStampede) {
-      g.visible = hp > 0 && (speed01 > 0.2 || x > STAMPEDE_X0 + 30);
+      g.visible = hp > 0 && (speed01 > 0.2 || x > this.layout.stampede.x0 + 30);
+    } else if ((m as DeerMember).isMigration) {
+      g.visible = hp > 0 && (speed01 > 0.2 || x < this.layout.migration.x0 - 30);
     }
     // Guest derives flinch/death locally: a live hp drop jerks the body; a fatal
     // one latches the last-known ground speed for the momentum tumble.
@@ -479,7 +576,7 @@ export class Fauna {
     this.updateSnare(m, time);
   }
 
-  /** AnimalWire tuples — mammoth herd owns kind index 0; fauna uses deer/wolf/hare/bison. */
+  /** AnimalWire tuples — mammoth herd owns kind index 0; fauna uses deer/wolf/hare/bison/reindeer. */
   state(): AnimalWire[] {
     const out: AnimalWire[] = this.deerM.map((m, i) => encodeAnimal({
       id: i, kind: this.kindOf(i), x: m.x, z: m.z, yaw: m.yaw, speed01: m.speed01, hp: m.hp,
@@ -491,6 +588,31 @@ export class Fauna {
       }));
     }
     return out;
+  }
+
+  /** Visible live wildlife centroids for HUD signposting. Preallocated stampede /
+   *  migration bands are hidden until their ecology beat starts, so keep them out
+   *  of the compass/range readout until players can actually see them. */
+  clusters(): FaunaCluster[] {
+    const acc = new Map<AnimalKind, { x: number; z: number; n: number }>();
+    const add = (kind: AnimalKind, x: number, z: number): void => {
+      const c = acc.get(kind) ?? { x: 0, z: 0, n: 0 };
+      c.x += x; c.z += z; c.n++;
+      acc.set(kind, c);
+    };
+    for (let i = 0; i < this.deerM.length; i++) {
+      const m = this.deerM[i];
+      if (m.mode === 'DEAD') continue;
+      if ((m.isStampede || m.isMigration) && !m.deer.group.visible) continue;
+      add(this.kindOf(i), m.x, m.z);
+    }
+    for (let i = 0; i < this.wolfM.length; i++) {
+      const m = this.wolfM[i];
+      if (m.mode !== 'DEAD') add('wolf', m.x, m.z);
+    }
+    return [...acc.entries()].map(([kind, c]) => ({
+      kind, x: c.x / c.n, z: c.z / c.n, n: c.n,
+    }));
   }
 
   /** Per-frame hit spheres for spear/projectile tests (pattern: herd-hittest). */
@@ -513,6 +635,14 @@ export class Fauna {
         out.push({
           id: i, kind: 'bison', cx: m.x + Math.sin(m.yaw) * 1.15, cy: h + 1.45,
           cz: m.z + Math.cos(m.yaw) * 1.15, r: 0.55, zone: 'head',
+        });
+        continue;
+      }
+      if (m.isReindeer) {
+        out.push({ id: i, kind: 'reindeer', cx: m.x, cy: h + 1.08, cz: m.z, r: 0.66, zone: 'body' });
+        out.push({
+          id: i, kind: 'reindeer', cx: m.x + Math.sin(m.yaw) * 0.9, cy: h + 1.72,
+          cz: m.z + Math.cos(m.yaw) * 0.9, r: 0.38, zone: 'head',
         });
         continue;
       }
@@ -572,6 +702,11 @@ export class Fauna {
     this.startStampede();
   }
 
+  private maybeStartMigration(time: number): void {
+    if (this.migrationStarted || this.migrationDone || time < this.migrationAt) return;
+    this.startMigration();
+  }
+
   private startStampede(): void {
     if (this.stampedeStarted || this.stampedeDone) return;
     this.stampedeStarted = true;
@@ -585,7 +720,7 @@ export class Fauna {
       m.deer.group.visible = true;
       n++;
     }
-    if (n > 0) this.emit({ type: 'stampede', x: 0, z: STAMPEDE_Z, n });
+    if (n > 0) this.emit({ type: 'stampede', x: 0, z: this.layout.stampede.z, n });
   }
 
   private stepStampede(m: DeerMember, dt: number, time: number): void {
@@ -604,26 +739,81 @@ export class Fauna {
     applySteer(m, dt);
     moveCritter(m, m.deer.group, dt, this.terrain, STAMPEDE_MS, 5);
     // Keep the crossing band coherent and readable even over uneven terrain.
-    m.z += ((STAMPEDE_Z + (m.stampedeLane ?? 0)) - m.z) * Math.min(1, dt * 3);
+    m.z += ((this.layout.stampede.z + (m.stampedeLane ?? 0)) - m.z) * Math.min(1, dt * 3);
     m.deer.group.position.z = m.z;
     m.deer.update(dt, time, 1, 1);
     this.updateSnare(m, time);
-    if (m.x > STAMPEDE_X1) {
+    if (m.x > this.layout.stampede.x1) {
       m.deer.group.visible = false;
-      if (this.deerM.every((o) => !o.isStampede || o.mode === 'DEAD' || o.x > STAMPEDE_X1)) {
+      if (this.deerM.every((o) => !o.isStampede || o.mode === 'DEAD' || o.x > this.layout.stampede.x1)) {
         this.stampedeDone = true;
         this.stampedeStarted = false;
       }
     }
   }
 
+  private startMigration(): void {
+    if (this.migrationStarted || this.migrationDone) return;
+    this.migrationStarted = true;
+    let n = 0;
+    for (const m of this.deerM) {
+      if (!m.isMigration || m.mode === 'DEAD') continue;
+      m.mode = 'MIGRATION';
+      m.modeT = 0;
+      m.speed01 = 0.42;
+      m.yaw = -Math.PI / 2;
+      m.deer.group.visible = true;
+      n++;
+    }
+    if (n > 0) this.emit({ type: 'migration', x: 0, z: this.layout.migration.z, n });
+  }
+
+  private stepMigration(m: DeerMember, dt: number, time: number): void {
+    if (m.mode === 'DEAD') { this.fall(m, m.deer.group, dt); return; }
+    if (!this.migrationStarted || this.migrationDone) {
+      m.target01 = 0;
+      m.speed01 = 0;
+      m.deer.group.visible = false;
+      return;
+    }
+    m.modeT += dt;
+    m.dirX = -1;
+    m.dirZ = 0.06 * Math.sin(time * 2.7 + m.phase * 4);
+    m.target01 = 0.92;
+    m.turn = 4.5;
+    applySteer(m, dt);
+    moveCritter(m, m.deer.group, dt, this.terrain, MIGRATION_MS, 4);
+    m.z += ((this.layout.migration.z + (m.migrationLane ?? 0)) - m.z) * Math.min(1, dt * 2.6);
+    m.deer.group.position.z = m.z;
+    m.deer.update(dt, time, 0.88, 1);
+    this.updateSnare(m, time);
+    if (m.x < this.layout.migration.x1) {
+      m.deer.group.visible = false;
+      if (this.deerM.every((o) => !o.isMigration || o.mode === 'DEAD' || o.x < this.layout.migration.x1)) {
+        this.migrationDone = true;
+        this.migrationStarted = false;
+      }
+    }
+  }
+
   // Debug/test hook; intentionally no-op after the one crossing has finished.
   devStartStampede(): void { this.startStampede(); }
+  devStartMigration(): void { this.startMigration(); }
 
   devStampedeState(): { started: boolean; done: boolean; count: number; moving: number; minX: number; maxX: number } {
     const s = this.deerM.filter((m) => m.isStampede);
     return {
       started: this.stampedeStarted, done: this.stampedeDone, count: s.length,
+      moving: s.filter((m) => m.speed01 > 0.55 && m.deer.group.visible).length,
+      minX: Math.min(...s.map((m) => m.x)),
+      maxX: Math.max(...s.map((m) => m.x)),
+    };
+  }
+
+  devMigrationState(): { started: boolean; done: boolean; count: number; moving: number; minX: number; maxX: number } {
+    const s = this.deerM.filter((m) => m.isMigration);
+    return {
+      started: this.migrationStarted, done: this.migrationDone, count: s.length,
       moving: s.filter((m) => m.speed01 > 0.55 && m.deer.group.visible).length,
       minX: Math.min(...s.map((m) => m.x)),
       maxX: Math.max(...s.map((m) => m.x)),
@@ -636,13 +826,32 @@ export class Fauna {
     }));
   }
 
-  devEcosystemState(): { bison: number; hares: number; deer: number; wolves: number; modes: string[] } {
+  devEcosystemState(): { bison: number; hares: number; reindeer: number; deer: number; wolves: number; modes: string[] } {
     return {
       bison: this.deerM.filter((m) => m.isBison && m.mode !== 'DEAD').length,
       hares: this.deerM.filter((m) => m.isHare && m.mode !== 'DEAD').length,
-      deer: this.deerM.filter((m) => !m.isHare && !m.isBison && !m.isStampede && m.mode !== 'DEAD').length,
+      reindeer: this.deerM.filter((m) => m.isReindeer && m.mode !== 'DEAD').length,
+      deer: this.deerM.filter((m) => !m.isHare && !m.isBison && !m.isReindeer && !m.isStampede && m.mode !== 'DEAD').length,
       wolves: this.wolfM.filter((m) => m.mode !== 'DEAD').length,
       modes: this.deerM.filter((m) => m.isBison).map((m) => m.mode),
+    };
+  }
+
+  devLayoutState(): {
+    world: WorldId;
+    deerSpawn: { x: number; z: number };
+    bisonSpawn: { x: number; z: number };
+    den: { x: number; z: number };
+    stampedeZ: number;
+    migrationZ: number;
+  } {
+    return {
+      world: this.layout.world,
+      deerSpawn: this.layout.deerSpawn,
+      bisonSpawn: this.layout.bisonSpawn,
+      den: this.layout.den,
+      stampedeZ: this.layout.stampede.z,
+      migrationZ: this.layout.migration.z,
     };
   }
 
@@ -662,7 +871,7 @@ function stepHare(c: Critter, dt: number, time: number): void {
   if (c.mode === 'DEAD') return;
   c.modeT += dt;
   c.dirX = 0; c.dirZ = 0; c.target01 = 0.08; c.turn = 5.5;
-  if (c.tdist < 58 || c.mode === 'FLEE') {
+  if (c.tdist < stealthHardPanicRadius(c, 58) || c.mode === 'FLEE') {
     c.mode = 'FLEE';
     const zig = 0.85 * Math.sin(time * 5.2 + c.phase * 8);
     const a = Math.atan2(c.fleeX, c.fleeZ) + zig;

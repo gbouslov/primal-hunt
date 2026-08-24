@@ -4,22 +4,22 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Primal Hunt Evolution Challenge</title>
-  <meta name="description" content="Share an Evolution win: kills, rung, rivals, and the final climb from ape to archer." />
+  <meta name="description" content="Share an Evolution clip moment: kills, rung, closest rival, and the climb from ape to archer." />
   <meta name="theme-color" content="#07090d" />
   <meta property="og:site_name" content="Primal Hunt" />
   <meta property="og:title" content="Primal Hunt Evolution Challenge" />
-  <meta property="og:description" content="Kills, rung, closest rival, and match beat from an Evolution run." />
+  <meta property="og:description" content="Kills, rung, closest rival, and the clip moment from an Evolution run." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
-  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Primal Hunt Evolution cave-painting social preview" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Primal Hunt Evolution Challenge" />
-  <meta name="twitter:description" content="Kills, rung, closest rival, and match beat from an Evolution run." />
-  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:description" content="Kills, rung, closest rival, and the clip moment from an Evolution run." />
+  <meta name="twitter:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <meta name="twitter:image:alt" content="Primal Hunt Evolution cave-painting social preview" />
   <style>
     * { box-sizing: border-box; }
@@ -93,7 +93,7 @@
     <section class="awards" aria-label="Evolution match awards">
       <div class="award"><span>APEX PREDATOR</span><b id="top-award">-</b></div>
       <div class="award"><span>CLOSEST RIVAL</span><b id="rival-award">-</b></div>
-      <div class="award"><span>MATCH BEAT</span><b id="beat-award">-</b></div>
+      <div class="award"><span>CLIP MOMENT</span><b id="beat-award">-</b></div>
     </section>
     <div class="line" id="beat-line">Climb from ape to archer. Get clubbed, go back to ape.</div>
     <div class="mine" id="mine"></div>
@@ -127,18 +127,18 @@
     const beatKey = params.get('beat') || '';
     const beatFor = () => {
       if (beatKey === 'clean' || (!beatKey && deaths === 0)) {
-        return { label: 'NO-DEATH ASCENT', line: 'No clubs. No respawn. Just the climb.' };
+        return { label: 'NO-DEATH ASCENT', line: 'Clip moment: no clubs, no respawn, just the climb.' };
       }
       if (beatKey === 'blood' || (!beatKey && kills >= 10)) {
-        return { label: 'BLOOD KING', line: 'Ten bodies fed the ladder.' };
+        return { label: 'BLOOD KING', line: 'Clip moment: ten bodies fed the ladder.' };
       }
       if (beatKey === 'duel' || (!beatKey && rivalRung >= 4)) {
-        return { label: 'FINAL-FORM DUEL', line: 'The last rung had witnesses.' };
+        return { label: 'FINAL-FORM DUEL', line: 'Clip moment: the last rung had witnesses.' };
       }
       if (beatKey === 'comeback' || (!beatKey && deaths >= 3)) {
-        return { label: 'COMEBACK CLIMB', line: 'Clubbed back. Climbed anyway.' };
+        return { label: 'COMEBACK CLIMB', line: 'Clip moment: clubbed back, climbed anyway.' };
       }
-      return { label: 'LAST ONE STANDING', line: 'The ladder chose a survivor.' };
+      return { label: 'LAST ONE STANDING', line: 'Clip moment: the ladder chose a survivor.' };
     };
     const beat = beatFor();
     const displayDate = new Intl.DateTimeFormat(undefined, {
@@ -165,12 +165,13 @@
     const partyCode = Array.from({ length: 4 }, () => partyAlphabet[Math.floor(Math.random() * partyAlphabet.length)]).join('');
     document.getElementById('play-link').href = `/?mode=evolution&challenge=${encodeURIComponent(shareUrl.searchParams.toString())}`;
     document.getElementById('party-link').href = `/?mode=evolution&party=${partyCode}&challenge=${encodeURIComponent(shareUrl.searchParams.toString())}`;
+    const clipLine = beat.line.replace(/^Clip moment:\s*/i, '');
     const shareText = `PRIMAL HUNT EVOLUTION - ${displayDate}
 ${winner} stood alone: ${kills} kills / rung ${rung}
 ${me && me !== winner ? `${me}: ${myKills} kills / rung ${myRung}` : `${deaths} death${deaths === 1 ? '' : 's'} on the ladder`}
 Apex predator: ${apex} (${topKills} kills)
 Closest rival: ${rival || 'none'}${rival ? ` at rung ${rivalRung}` : ''}
-Match beat: ${beat.label} - ${beat.line}
+Clip moment: ${beat.label} - ${clipLine}
 Climb from ape to archer. Get clubbed, go back to ape.
 ${shareUrl.href}`;
     document.getElementById('copy').addEventListener('click', async () => {

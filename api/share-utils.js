@@ -1,5 +1,12 @@
 const IMAGE_PATH = '/share/daily-hunt-og.png';
 
+export const worldLabel = (world) => ({
+  'ice-valley-v001': 'Ice Valley',
+  'pine-basin-v001': 'Pine Basin',
+  'wind-steppe-v001': 'Wind Steppe',
+  'bonefield-v001': 'Bonefield',
+})[world] || 'Ice Valley';
+
 export const escapeHtml = (value) => String(value ?? '')
   .replaceAll('&', '&amp;')
   .replaceAll('<', '&lt;')
@@ -13,7 +20,7 @@ export const intParam = (params, name, fallback = 0) => {
 };
 
 export const originFor = (req) => {
-  const host = req.headers?.host || 'primal-hunt-bslv.vercel.app';
+  const host = req.headers?.host || 'primal-hunt.vercel.app';
   const proto = req.headers?.['x-forwarded-proto'] || 'https';
   return `${proto}://${host}`;
 };
@@ -23,6 +30,7 @@ export const styleLabel = (style) => ({
   iceTrap: 'ice trap legend',
   wolfRout: 'wolf-pack break',
   wolfSteal: 'wolf theft',
+  migration: 'migration river',
   stampede: 'stampede run',
   bolas: 'bolas snare',
   longThrow: 'long throw',
@@ -38,18 +46,18 @@ export const beatFor = (params) => {
   const deaths = intParam(params, 'deaths', 0);
   const rivalRung = intParam(params, 'rivalRung', 0);
   if (beat === 'clean' || (!beat && deaths === 0)) {
-    return { key: 'clean', label: 'No-Death Ascent', line: 'No clubs. No respawn. Just the climb.' };
+    return { key: 'clean', label: 'No-Death Ascent', line: 'Clip moment: no clubs, no respawn, just the climb.' };
   }
   if (beat === 'blood' || (!beat && kills >= 10)) {
-    return { key: 'blood', label: 'Blood King', line: 'Ten bodies fed the ladder.' };
+    return { key: 'blood', label: 'Blood King', line: 'Clip moment: ten bodies fed the ladder.' };
   }
   if (beat === 'duel' || (!beat && rivalRung >= 4)) {
-    return { key: 'duel', label: 'Final-Form Duel', line: 'The last rung had witnesses.' };
+    return { key: 'duel', label: 'Final-Form Duel', line: 'Clip moment: the last rung had witnesses.' };
   }
   if (beat === 'comeback' || (!beat && deaths >= 3)) {
-    return { key: 'comeback', label: 'Comeback Climb', line: 'Clubbed back. Climbed anyway.' };
+    return { key: 'comeback', label: 'Comeback Climb', line: 'Clip moment: clubbed back, climbed anyway.' };
   }
-  return { key: 'survivor', label: 'Last One Standing', line: 'The ladder chose a survivor.' };
+  return { key: 'survivor', label: 'Last One Standing', line: 'Clip moment: the ladder chose a survivor.' };
 };
 
 export const sendShareHtml = (req, res, {

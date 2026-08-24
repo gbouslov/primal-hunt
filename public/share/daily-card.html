@@ -10,8 +10,8 @@
   <meta property="og:title" content="Primal Hunt Daily Saga" />
   <meta property="og:description" content="Meat, mammoths, deaths, and best throw from a Daily Hunt run." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
-  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Primal Hunt Daily Saga" />
   <meta name="twitter:description" content="Meat, mammoths, deaths, and best throw from a Daily Hunt run." />
-  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <meta name="twitter:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
@@ -136,17 +136,26 @@
     const mammoths = intParam('mammoths', 0);
     const hares = intParam('hares', 0);
     const bison = intParam('bison', 0);
+    const reindeer = intParam('reindeer', 0);
     const deaths = intParam('deaths', 0);
     const best = intParam('best', 0);
     const ice = intParam('ice', 0);
     const bolas = intParam('bolas', 0);
     const kylie = intParam('kylie', 0);
     const stampedes = intParam('stampedes', 0);
+    const migrations = intParam('migrations', 0);
     const wolves = intParam('wolves', 0);
     const routs = intParam('routs', 0);
     const tribe = intParam('tribe', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
+    const world = params.get('world') || 'ice-valley-v001';
+    const worldNames = {
+      'ice-valley-v001': 'ICE VALLEY',
+      'pine-basin-v001': 'PINE BASIN',
+      'wind-steppe-v001': 'WIND STEPPE',
+      'bonefield-v001': 'BONEFIELD',
+    };
     const playUrl = new URL('/', location.origin);
     playUrl.searchParams.set('mode', 'daily');
     playUrl.searchParams.set('challenge', '1');
@@ -170,6 +179,7 @@
       multiKill: 'DOUBLE FEAST',
       iceTrap: 'ICE TRAP LEGEND',
       stampede: 'RED DEER STAMPEDE',
+      migration: 'REINDEER MIGRATION',
       bolas: 'BOLAS SNARE',
       wolfSteal: 'WOLVES STOLE MEAT',
       wolfRout: 'WOLF PACK BROKE',
@@ -184,6 +194,7 @@
     const styleLine = styleLabels[style] || '';
     const line = style === 'iceTrap' ? 'DROVE A MAMMOTH THROUGH THE FROZEN LAKE'
       : style === 'bolas' ? 'SNARED THE RUNNER AND TURNED THE CHASE'
+      : style === 'migration' ? `${migrations || 1} REINDEER MIGRATION${(migrations || 1) === 1 ? '' : 'S'} CUT THE HUNT IN TWO`
       : style === 'stampede' ? 'THE HERD EXPLODED ACROSS THE STEPPE'
       : style === 'wolfSteal' ? 'WOLVES STOLE FROM THE FEAST AND GOT AWAY'
       : style === 'wolfRout' ? `${routs || 1} WOLF PACK BREAK${(routs || 1) === 1 ? '' : 'S'} WHEN BLOOD HIT SNOW`
@@ -197,7 +208,7 @@
       : best >= 25 ? `A ${best}M THROW CROSSED THE STEPPE`
       : meat > 0 ? 'THE TRIBE ATE BY YOUR HAND'
       : 'THE FIRE WAITS FOR YOUR RUN';
-    document.getElementById('date').textContent = `PRIMAL HUNT - ${displayDate.toUpperCase()} / ${dailyCode}`;
+    document.getElementById('date').textContent = `PRIMAL HUNT - ${displayDate.toUpperCase()} / ${dailyCode} / ${worldNames[world] || 'ICE VALLEY'}`;
     document.getElementById('title').textContent = title;
     document.getElementById('meat').textContent = String(meat);
     document.getElementById('mammoths').textContent = String(mammoths);
@@ -211,32 +222,38 @@
     shareUrl.searchParams.set('mammoths', String(mammoths));
     shareUrl.searchParams.set('hares', String(hares));
     shareUrl.searchParams.set('bison', String(bison));
+    shareUrl.searchParams.set('reindeer', String(reindeer));
     shareUrl.searchParams.set('deaths', String(deaths));
     shareUrl.searchParams.set('best', String(best));
     shareUrl.searchParams.set('ice', String(ice));
     shareUrl.searchParams.set('bolas', String(bolas));
     shareUrl.searchParams.set('kylie', String(kylie));
     shareUrl.searchParams.set('stampedes', String(stampedes));
+    shareUrl.searchParams.set('migrations', String(migrations));
     shareUrl.searchParams.set('wolves', String(wolves));
     shareUrl.searchParams.set('routs', String(routs));
     shareUrl.searchParams.set('tribe', String(tribe));
     shareUrl.searchParams.set('date', date);
+    shareUrl.searchParams.set('world', world);
     if (style) shareUrl.searchParams.set('style', style);
     const challengeUrl = new URL('/api/share-challenge', location.origin);
     challengeUrl.searchParams.set('meat', String(meat));
     challengeUrl.searchParams.set('mammoths', String(mammoths));
     challengeUrl.searchParams.set('hares', String(hares));
     challengeUrl.searchParams.set('bison', String(bison));
+    challengeUrl.searchParams.set('reindeer', String(reindeer));
     challengeUrl.searchParams.set('deaths', String(deaths));
     challengeUrl.searchParams.set('best', String(best));
     challengeUrl.searchParams.set('ice', String(ice));
     challengeUrl.searchParams.set('bolas', String(bolas));
     challengeUrl.searchParams.set('kylie', String(kylie));
     challengeUrl.searchParams.set('stampedes', String(stampedes));
+    challengeUrl.searchParams.set('migrations', String(migrations));
     challengeUrl.searchParams.set('wolves', String(wolves));
     challengeUrl.searchParams.set('routs', String(routs));
     challengeUrl.searchParams.set('tribe', String(tribe));
     challengeUrl.searchParams.set('date', date);
+    challengeUrl.searchParams.set('world', world);
     if (style) challengeUrl.searchParams.set('style', style);
     document.getElementById('challenge-link').href = challengeUrl.href;
     const shareText = `PRIMAL HUNT - ${displayDate}

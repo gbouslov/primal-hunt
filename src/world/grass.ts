@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32, WORLD_SEED } from '../core/rng';
 import { Terrain } from './terrain';
 import { createGrassMaterial } from './grass-shader';
+import { DEFAULT_WORLD_ID, worldPreset, type WorldPreset } from './worlds';
 
 // --- Tunables -------------------------------------------------------------
 export const GRASS_TILE = 24; // meters per tile
@@ -80,12 +81,15 @@ export class GrassSystem {
   private ptx = Number.MIN_SAFE_INTEGER;
   private ptz = Number.MIN_SAFE_INTEGER;
   private primed = false;
+  private densityMul = 1;
   private scratchO = new Float32Array(GRASS_BLADES_PER_TILE * 3);
   private scratchP = new Float32Array(GRASS_BLADES_PER_TILE * 4);
   private scratchM = new Float32Array(GRASS_BLADES_PER_TILE * 4);
 
-  constructor(scene: THREE.Scene, terrain: Terrain) {
+  constructor(scene: THREE.Scene, terrain: Terrain, opts: { world?: WorldPreset | string } = {}) {
     this.terrain = terrain;
+    const world = typeof opts.world === 'object' ? opts.world : worldPreset(opts.world ?? DEFAULT_WORLD_ID);
+    this.densityMul = world.vegetation.grass;
     this.mat = createGrassMaterial({
       windStrength: GRASS_WIND_STRENGTH,
       windDir: GRASS_WIND_DIR,
@@ -132,6 +136,27 @@ export class GrassSystem {
     }
   }
 
+  setSunDirection(dir: THREE.Vector3): void {
+    const u = this.mat.uniforms;
+    (u.uSunDir.value as THREE.Vector3).copy(dir).normalize();
+  }
+
+  setBlueHour(on: boolean): void {
+    const u = this.mat.uniforms;
+    const sun = u.uSunColor.value as THREE.Color;
+    const sky = u.uSkyAmb.value as THREE.Color;
+    const ground = u.uGroundAmb.value as THREE.Color;
+    if (on) {
+      sun.set(0xbdd6ff).multiplyScalar(0.82);
+      sky.set(0xb7cbed).multiplyScalar(0.82);
+      ground.set(0x5e6878).multiplyScalar(0.72);
+    } else {
+      sun.set(0xfff0dd).multiplyScalar(1.4);
+      sky.set(0xb9c9e2).multiplyScalar(0.58);
+      ground.set(0x57503f).multiplyScalar(0.52);
+    }
+  }
+
   /** Reassign the 5x5 tile ring around the player tile; queue rebuilds inner-first. */
   private retile(tx: number, tz: number): void {
     const needed = new Map<string, { ix: number; iz: number; ring: number; target: number }>();
@@ -139,7 +164,7 @@ export class GrassSystem {
       for (let dx = -GRASS_RING; dx <= GRASS_RING; dx++) {
         const ring = Math.max(Math.abs(dx), Math.abs(dz));
         const density = GRASS_RING_DENSITY[Math.min(ring, GRASS_RING_DENSITY.length - 1)];
-        const target = Math.round(GRASS_BLADES_PER_TILE * density);
+        const target = Math.min(GRASS_BLADES_PER_TILE, Math.round(GRASS_BLADES_PER_TILE * density * this.densityMul));
         needed.set(`${tx + dx},${tz + dz}`, { ix: tx + dx, iz: tz + dz, ring, target });
       }
     }
@@ -166,7 +191,7 @@ export class GrassSystem {
         slot.iz = n.iz;
         this.byKey.set(key, slot);
       }
-      const seed = ((n.ix * 73856093) ^ (n.iz * 19349663) ^ WORLD_SEED) >>> 0;
+      const seed = ((n.ix * 73856093) ^ (n.iz * 19349663) ^ WORLD_SEED ^ this.terrain.world.terrainSeedOffset) >>> 0;
       this.queue.push({
         slot, ix: n.ix, iz: n.iz, ring: n.ring, target: n.target,
         rng: mulberry32(seed), placed: 0, attempts: 0,

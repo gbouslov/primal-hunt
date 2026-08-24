@@ -74,6 +74,7 @@ export class Engine {
 
   setBlueHour(on: boolean): void {
     this.postfx.setGodRaysEnabled(on ? false : this.quality === 'high');
+    this.postfx.setBlueHour(on);
   }
 
   /**

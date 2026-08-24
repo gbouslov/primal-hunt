@@ -19,8 +19,8 @@ const EYE_STAND = 1.7, EYE_CROUCH = 1.05, CROUCH_LERP = 8;
 const AI_HZ = 8;
 const AI_DT = 1 / AI_HZ;
 
-/** A mate stays in this band behind the player when following (metres). */
-const FOLLOW_NEAR = 8, FOLLOW_FAR = 15;
+/** A mate stays beside/behind the player when following (metres). */
+export const FOLLOW_NEAR = 11, FOLLOW_FAR = 19, FOLLOW_SIDE = 8.5, FOLLOW_SLOT_EPS = 3.2;
 /** Flank half-angle off the player→target vector (±40°), and stand-off from a herd. */
 const FLANK_ANGLE = (40 * Math.PI) / 180, FLANK_STANDOFF = 34;
 /** Throw cadence while pressing a hunt (s); damage is applied by TribeMates. */
@@ -197,15 +197,19 @@ export class TribeMate {
       case 'follow': {
         this.fear01 = 0;
         if (ctx.playerCrouched) { this.crouchCache = true; this.capCache = CROUCH_SPEED; }
-        // sit in the FOLLOW band behind the player; pause when close enough
-        const behind = ctx.pyaw + Math.PI; // opposite of view dir
-        const anchorX = ctx.px + Math.sin(behind) * FOLLOW_NEAR + this.side * 2.5;
-        const anchorZ = ctx.pz + Math.cos(behind) * FOLLOW_NEAR;
+        // Maintain a camera-relative over-the-shoulder slot. The old world-X side
+        // offset let a mate stand in the opening sightline; rotate the slot by
+        // player yaw so both companions stay beside/behind the player.
+        const viewX = Math.sin(ctx.pyaw), viewZ = Math.cos(ctx.pyaw);
+        const rightX = Math.cos(ctx.pyaw), rightZ = -Math.sin(ctx.pyaw);
+        const anchorX = ctx.px - viewX * FOLLOW_NEAR + rightX * this.side * FOLLOW_SIDE;
+        const anchorZ = ctx.pz - viewZ * FOLLOW_NEAR + rightZ * this.side * FOLLOW_SIDE;
         const dp = dist(this.x, this.z, ctx.px, ctx.pz);
-        if (dp > FOLLOW_FAR) {
-          const d = dist(this.x, this.z, anchorX, anchorZ) || 1;
+        const da = dist(this.x, this.z, anchorX, anchorZ);
+        if (dp > FOLLOW_FAR || da > FOLLOW_SLOT_EPS) {
+          const d = da || 1;
           this.wishX = (anchorX - this.x) / d; this.wishZ = (anchorZ - this.z) / d;
-          this.capCache = dp > FOLLOW_FAR + 8 ? SPRINT : WALK;
+          this.capCache = dp > FOLLOW_FAR + 8 || da > 7 ? SPRINT : WALK;
         }
         // else: close enough — facing happens in the per-frame path below
         break;

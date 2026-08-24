@@ -117,6 +117,7 @@ uniform sampler2D mudDiff;  uniform sampler2D mudNor;  uniform sampler2D mudRA;
 uniform sampler2D microNorTex;
 uniform float uMicroDetail;
 uniform vec3 uSunDir;   // normalized world-space sun direction (toward sun)
+uniform float uBlueHour;
 float phHash( vec2 p ) {
 	vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
 	p3 += dot( p3, p3.yzx + 33.33 );
@@ -232,10 +233,14 @@ diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * ${f(MACRO_NORM)}, ${f(MACRO_T
     float phShadowFacing = clamp( -dot( phWNormal, uSunDir ), 0.0, 1.0 );
     // Warm amber multiply on sun-facing surfaces (strength 0.70 blend → tint cap).
     // vec3(1.15, 1.05, 0.84) = warm amber that pushes straw toward gold.
-    vec3 phWarmTint = mix( vec3( 1.0 ), vec3( 1.15, 1.05, 0.84 ), phSunFacing * 0.70 );
+    vec3 phLitTarget = mix( vec3( 1.15, 1.05, 0.84 ), vec3( 0.90, 0.98, 1.18 ), uBlueHour );
+    float phLitStrength = mix( 0.70, 0.46, uBlueHour );
+    vec3 phWarmTint = mix( vec3( 1.0 ), phLitTarget, phSunFacing * phLitStrength );
     // Subtle cool pull on anti-sun hemisphere (shadow side steel-blue).
     // vec3(0.90, 0.95, 1.10) = muted blue-grey like open-sky ambient in shadow.
-    vec3 phCoolTint = mix( vec3( 1.0 ), vec3( 0.90, 0.95, 1.10 ), phShadowFacing * 0.50 );
+    vec3 phCoolTarget = mix( vec3( 0.90, 0.95, 1.10 ), vec3( 0.78, 0.88, 1.20 ), uBlueHour );
+    float phCoolStrength = mix( 0.50, 0.34, uBlueHour );
+    vec3 phCoolTint = mix( vec3( 1.0 ), phCoolTarget, phShadowFacing * phCoolStrength );
     // Apply both: warm side gets amber, shadow side gets cool, mid gets neither.
     diffuseColor.rgb *= phWarmTint * phCoolTint;
 }
@@ -254,7 +259,9 @@ diffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb * ${f(MACRO_NORM)}, ${f(MACRO_T
                       + smoothstep( 0.80, 0.87, phGlint ) * 0.25; // coarse glow
     float phSparkle = phGlintMask * pow( phSunView, 6.000000 ) * phW.z; // sharpness=6
     float phSparkDist = 1.0 - smoothstep( 8.0, 22.0, distance( vWorldPos, cameraPosition ) );
-    diffuseColor.rgb += vec3( 1.0, 0.97, 0.88 ) * phSparkle * phSparkDist * 0.320000; // strength
+    vec3 phSparkCol = mix( vec3( 1.0, 0.97, 0.88 ), vec3( 0.70, 0.86, 1.0 ), uBlueHour );
+    float phSparkStrength = mix( 0.320000, 0.090000, uBlueHour );
+    diffuseColor.rgb += phSparkCol * phSparkle * phSparkDist * phSparkStrength; // strength
 }
 `;
 
@@ -316,6 +323,8 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
   // Micro-detail normal: high-frequency version of rock_face_03 normal reused
   // at MICRO_REPEAT (42×) scale. Same texture object is fine — separate UV.
   const microNor = tex('rock_face_03', 'nor_gl');
+  const sunDir = new THREE.Vector3(-0.55, 0.57, -0.61).normalize();
+  const blueHour = { value: 0 };
 
   const mat = new THREE.MeshStandardMaterial({
     map: grass.diff,
@@ -341,9 +350,9 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
       mudRA: { value: mud.ra },
       microNorTex: { value: microNor },
       uMicroDetail: { value: 1 },
-      // Atmospheric sun direction (xz-plane angle ~135° from north, 30° elevation)
-      // matches the DirectionalLight in scene. Updated if light moves.
-      uSunDir: { value: new THREE.Vector3( -0.55, 0.57, -0.61 ).normalize() },
+      // Atmospheric key direction, updated by Terrain.setSunDirection().
+      uSunDir: { value: sunDir },
+      uBlueHour: blueHour,
     });
     WorldQuality.register({
       key: 'terrain.detail', label: 'Terrain Detail', kind: 'toggle', def: 1,
@@ -361,5 +370,21 @@ export function createTerrainMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <normal_fragment_maps>', FRAG_NORMAL)
       .replace('#include <aomap_fragment>', FRAG_AO);
   };
+  mat.userData.phSetSunDirection = (dir: THREE.Vector3) => sunDir.copy(dir).normalize();
+  mat.userData.phSetBlueHour = (on: boolean) => { blueHour.value = on ? 1 : 0; };
   return mat;
+}
+
+export function setTerrainMaterialSunDirection(material: THREE.Material | THREE.Material[], dir: THREE.Vector3): void {
+  const mats = Array.isArray(material) ? material : [material];
+  for (const mat of mats) {
+    (mat.userData.phSetSunDirection as ((d: THREE.Vector3) => void) | undefined)?.(dir);
+  }
+}
+
+export function setTerrainMaterialBlueHour(material: THREE.Material | THREE.Material[], on: boolean): void {
+  const mats = Array.isArray(material) ? material : [material];
+  for (const mat of mats) {
+    (mat.userData.phSetBlueHour as ((v: boolean) => void) | undefined)?.(on);
+  }
 }

@@ -27,6 +27,7 @@ export interface Critter {
   turn: number; // max turn rate rad/s
   fleeX: number; fleeZ: number; // unit away-vector, refreshed by sense() and damage
   tdist: number; tx: number; tz: number; // nearest-threat cache
+  traw: number; tstealth: number; // raw nearest distance + stealth of the cached threat
   entangleT: number; // bolas snare countdown (s), clamps target speed while active
   deadT: number;
   /** Local-only hit-reaction timer (s). NEVER serialized — guests re-derive flinch
@@ -45,28 +46,37 @@ export function makeCritter(
     pitch: 0, speed01: 0, modeT: 0, cd: 0,
     dirX: 0, dirZ: 0, target01: 0, turn: 2,
     fleeX: Math.sin(yaw), fleeZ: Math.cos(yaw),
-    tdist: Infinity, tx: 0, tz: 0, entangleT: 0, deadT: 0,
+    tdist: Infinity, tx: 0, tz: 0, traw: Infinity, tstealth: 0, entangleT: 0, deadT: 0,
     flinchT: 0, deathMomentum: 0,
   };
 }
 
 // Perceived-distance multiplier for crouch/slow threats. Mammoths have their own
-// alert-radius cut; this gives deer, hares, and bison the same readable stalk lane.
-const STEALTH_DIST_BOOST = 1.35;
+// alert-radius cut; this gives deer, hares, bison, and reindeer a readable stalk lane.
+export const FAUNA_STEALTH_DIST_BOOST = 2.2;
+export const FAUNA_STEALTH_HARD_PANIC_CUT = 0.45;
+
+/** High stealth should still make prey look up, but not instantly explode into
+ *  full panic unless the hunter is truly inside the animal's personal space. */
+export function stealthHardPanicRadius(c: Critter, baseRadius: number): number {
+  return baseRadius * (1 - FAUNA_STEALTH_HARD_PANIC_CUT * clamp(c.tstealth, 0, 1));
+}
 
 /** Caches the nearest perceived threat and keeps the unit away-vector fresh. */
 export function sense(c: Critter, threats: FaunaThreat[]): void {
-  let td = Infinity, tx = 0, tz = 0;
+  let td = Infinity, tx = 0, tz = 0, traw = Infinity, tstealth = 0;
   for (const t of threats) {
     const raw = Math.hypot(t.x - c.x, t.z - c.z);
     const stealth = clamp(t.stealth01 ?? 0, 0, 1);
-    const perceived = raw * (1 + STEALTH_DIST_BOOST * stealth);
-    if (perceived < td) { td = perceived; tx = t.x; tz = t.z; }
+    const perceived = raw * (1 + FAUNA_STEALTH_DIST_BOOST * stealth);
+    if (perceived < td) { td = perceived; tx = t.x; tz = t.z; traw = raw; tstealth = stealth; }
   }
   c.tdist = td;
+  c.traw = traw;
+  c.tstealth = tstealth;
   if (td < Infinity) {
     c.tx = tx; c.tz = tz;
-    const inv = 1 / Math.max(td, 1e-3);
+    const inv = 1 / Math.max(traw, 1e-3);
     c.fleeX = (c.x - tx) * inv;
     c.fleeZ = (c.z - tz) * inv;
   }

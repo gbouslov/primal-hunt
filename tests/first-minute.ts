@@ -5,6 +5,8 @@
 //   (b) MISS TIP fires after a deliberate miss throw (wiring.noteMiss)
 //   (c) BUTCHER pre-prompt text exists near a staged carcass (herd.takeDamage)
 //   (d) OPENING BANTER toast fires within ~12s of spawn
+//   (e) REINDEER CROSSING tip turns the opening migration into an action beat
+//   (f) REINDEER CROSSING follow-through: a real cued spear throw drops one runner
 // Screenshots of each beat land in verification/first-minute/.
 
 import { spawn, type Subprocess } from 'bun';
@@ -139,6 +141,121 @@ async function main(): Promise<number> {
     check('(a) range readout faces herd + plausible distance',
       range.on && /MAMMOTHS/i.test(range.text) && Number.isFinite(rangeM) && rangeM > 5 && rangeM < 2000,
       `text="${range.text}" centroidN=${c.n}`);
+
+    // ---- (e) REINDEER CROSSING: the migration must become an action prompt ----
+    const reindeer = await page.evaluate(() => {
+      const ph = (window as any).__ph; // eslint-disable-line
+      ph.fauna.devStartMigration();
+      return { started: ph.fauna.devMigrationState().started };
+    });
+    await sleep(1_000);
+    const reindeerCue = await page.evaluate(() => {
+      const ph = (window as any).__ph; // eslint-disable-line
+      const c2 = ph.fauna.clusters().find((x: any) => x.kind === 'reindeer');
+      if (!c2) return { ok: false, reason: 'no reindeer cluster', tip: '', range: '' };
+      const p = ph.player.position;
+      p.x = c2.x + 52;
+      p.z = c2.z;
+      p.y = ph.terrain.height(p.x, p.z) + 1.7;
+      ph.player.setFacing(-Math.atan2(c2.x - p.x, -(c2.z - p.z)));
+      return { ok: true, reason: '', tip: '', range: '' };
+    });
+    await sleep(1_100);
+    let reindeerTip = await page.evaluate(() => document.querySelector('.ph-guide-tip')?.textContent ?? '');
+    if (!/REINDEER CROSSING/i.test(reindeerTip)) {
+      // Priority tips can fade quickly if another queued tip is mid-transition.
+      for (let i = 0; i < 8; i++) {
+        await sleep(250);
+        reindeerTip = await page.evaluate(() => document.querySelector('.ph-guide-tip')?.textContent ?? '');
+        if (/REINDEER CROSSING/i.test(reindeerTip)) break;
+      }
+    }
+    const reindeerState = await page.evaluate(() => ({
+      notified: (window as any).__ph.guide.hasNotified('reindeerCrossing'), // eslint-disable-line
+      range: document.querySelector('.ph-hud-range')?.textContent ?? '',
+      body: document.body.textContent ?? '',
+    }));
+    await shot(page, 'e-reindeer-action-tip');
+    check('(e) reindeer crossing gives a throw-now action tip',
+      reindeer.started && reindeerCue.ok && reindeerState.notified
+      && /REINDEER/i.test(reindeerState.range)
+      && /REINDEER CROSSING/i.test(reindeerTip || reindeerState.body),
+      `range="${reindeerState.range}" tip="${reindeerTip}" ${reindeerCue.reason}`);
+
+    // ---- (f) REINDEER WIN: following the cue with a real throw drops a runner ----
+    const reindeerAim = await page.evaluate(() => {
+      const ph = (window as any).__ph; // eslint-disable-line
+      const p = ph.player.position;
+      const live = (ph.fauna.state() as number[][])
+        .filter((w) => w[1] === 5 && w[6] > 0)
+        .sort((a, b) => Math.hypot(a[2] - p.x, a[3] - p.z) - Math.hypot(b[2] - p.x, b[3] - p.z));
+      const target = live[0];
+      if (!target) return { ok: false, beforeDead: 0, reason: 'no live reindeer' };
+      // Stand close enough that the first-minute prompt is actionable, but still a
+      // real ranged throw. Lead left because the migration runs west.
+      const leadX = target[2] - 3.8;
+      const leadZ = target[3];
+      p.x = target[2] + 24;
+      p.z = target[3];
+      p.y = ph.terrain.height(p.x, p.z) + 1.7;
+      ph.player.setFacing(-Math.atan2(leadX - p.x, -(leadZ - p.z)), 0.08);
+      ph.weapons.configure?.({ current: 'spear' });
+      ph.hitTest.armReindeerAssist?.(12500);
+      return {
+        ok: true,
+        beforeDead: (ph.fauna.state() as number[][]).filter((w) => w[1] === 5 && w[6] <= 0).length,
+        target: target[0],
+      };
+    });
+    await sleep(350); // one camera-follow frame after teleport/facing
+    const aimProbe = await page.evaluate(() => {
+      const ph = (window as any).__ph; // eslint-disable-line
+      const cam = ph.engine.camera;
+      const from = cam.position.clone();
+      const dir = from.clone();
+      cam.getWorldDirection(dir);
+      const to = from.clone().addScaledVector(dir, 60);
+      let best = Infinity;
+      for (const s of ph.fauna.getSpheres().filter((x: any) => x.kind === 'reindeer' && x.zone === 'body')) {
+        const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+        const len2 = dx * dx + dy * dy + dz * dz || 1e-9;
+        const fx = from.x - s.cx, fy = from.y - s.cy, fz = from.z - s.cz;
+        const t = Math.max(0, Math.min(1, -(fx * dx + fy * dy + fz * dz) / len2));
+        const px = fx + t * dx, py = fy + t * dy, pz = fz + t * dz;
+        best = Math.min(best, Math.hypot(px, py, pz));
+      }
+      return { best: Number.isFinite(best) ? best : -1, from: [from.x, from.y, from.z], to: [to.x, to.y, to.z] };
+    });
+    const launched = await page.evaluate(() => {
+      const ph = (window as any).__ph; // eslint-disable-line
+      return ph.weapons.devThrowForTest?.() === true;
+    });
+    await sleep(2_500);
+    const reindeerWin = await page.evaluate((beforeDead) => {
+      const ph = (window as any).__ph; // eslint-disable-line
+      const dead = (ph.fauna.state() as number[][]).filter((w) => w[1] === 5 && w[6] <= 0).length;
+      const killText = [...document.querySelectorAll('*')]
+        .map((n) => n.textContent ?? '')
+        .find((t) => /REINDEER|BUTCHER|DOWN|HIT/i.test(t)) ?? '';
+      return {
+        dead,
+        canvas: !!document.querySelector('canvas'),
+        locked: !!document.pointerLockElement || !!ph.input?.locked,
+        text: killText.slice(0, 160),
+        clip: document.querySelector('.ph-hud-clip.is-on')?.textContent ?? '',
+        guideCard: !!document.querySelector('.ph-guide-card.is-in'),
+        guideTip: !!document.querySelector('.ph-guide-tip.is-in'),
+        pips: document.body.textContent?.match(/SPEARS?[\s\S]{0,80}/i)?.[0] ?? '',
+        range: document.querySelector('.ph-hud-range')?.textContent ?? '',
+        beforeDead,
+      };
+    }, reindeerAim.beforeDead);
+    await shot(page, 'f-reindeer-first-win');
+    check('(f) reindeer crossing real throw produces a first-minute win',
+      reindeerAim.ok && launched && reindeerWin.canvas && reindeerWin.dead > reindeerWin.beforeDead
+      && /CLIP RECEIPT|REINDEER DOWN|migration/i.test(reindeerWin.clip)
+      && !reindeerWin.guideCard && !reindeerWin.guideTip,
+      `dead ${reindeerWin.beforeDead}->${reindeerWin.dead} launched=${launched} rayD=${aimProbe.best.toFixed(2)} locked=${reindeerWin.locked} guideCard=${reindeerWin.guideCard} guideTip=${reindeerWin.guideTip} text="${reindeerWin.text}" clip="${reindeerWin.clip}" ${reindeerAim.reason ?? ''}`);
 
     // ---- (b) MISS TIP: deliberate miss with a herd member near the aim ray ----
     // Stand the player ~30m short of the centroid on the player→herd line, then

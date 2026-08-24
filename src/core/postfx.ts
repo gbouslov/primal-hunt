@@ -74,14 +74,20 @@ interface AOPass {
 // ACCEPTANCE: setEvoMode(false) restores byte-identical hunt values.
 const BLOOM_HUNT  = { luminanceThreshold: 0.85, radius: 0.62, intensity: 0.55 };
 const BLOOM_EVO   = { luminanceThreshold: 0.92, radius: 0.40, intensity: 0.38 };
+const BLOOM_NIGHT = { luminanceThreshold: 0.94, radius: 0.34, intensity: 0.28 };
 // God-rays in evo: the sun-disc scatter contributes to the foreground blow-out.
 // Reduce the ray weight so the halo is visible but doesn't overwhelm the snow.
 const GODRAYS_WEIGHT_HUNT = GODRAYS.weight; // 0.45 — captured at module init
 const GODRAYS_WEIGHT_EVO  = 0.12;
 // Grade grain in evo: the darker sky makes film grain more visible (noise band).
 // Scale the grain uniform down for evo; restore for hunt.
-const GRAIN_HUNT = 0.035; // must match grade.ts GRAIN constant
-const GRAIN_EVO  = 0.018; // ~half — barely perceptible but sky reads clean
+const GRAIN_HUNT = 0.018; // must match grade.ts GRAIN constant
+const GRAIN_EVO  = 0.012; // barely perceptible but sky reads clean
+const GRAIN_NIGHT = 0.006; // night sky must read clean, not noisy/crushed
+const AO_HUNT = { radius: 2.5, distanceFalloff: 1.0, intensity: 2.5 };
+const AO_NIGHT = { radius: 1.6, distanceFalloff: 1.35, intensity: 0.82 };
+const VIGNETTE_HUNT = { offset: 0.3, darkness: 0.5 };
+const VIGNETTE_NIGHT = { offset: 0.48, darkness: 0.18 };
 // --------------------------------------------------------------------------------
 
 export class PostFX {
@@ -94,6 +100,7 @@ export class PostFX {
   private godRaysEffect: GodRaysEffect;
   private bloom: BloomEffect;
   private grade: GradeEffect;
+  private vignette: VignetteEffect;
 
   constructor(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera) {
     this.camera = camera;
@@ -105,9 +112,9 @@ export class PostFX {
     this.composer.addPass(new RenderPass(scene, camera));
 
     const ao = new N8AOPostPass(scene, camera, window.innerWidth, window.innerHeight) as AOPass;
-    ao.configuration.aoRadius = 2.5; // world-space metres, fits 1.2km outdoor scale
-    ao.configuration.distanceFalloff = 1.0;
-    ao.configuration.intensity = 2.5;
+    ao.configuration.aoRadius = AO_HUNT.radius; // world-space metres, fits 1.2km outdoor scale
+    ao.configuration.distanceFalloff = AO_HUNT.distanceFalloff;
+    ao.configuration.intensity = AO_HUNT.intensity;
     ao.configuration.gammaCorrection = false; // composer does the final sRGB encode
     ao.configuration.halfRes = false; // perf lever: flip to true if AO ever bottlenecks
     this.ao = ao;
@@ -143,8 +150,8 @@ export class PostFX {
     // Cinematic grade runs AFTER the tonemap (display-referred color): teal shadows,
     // amber highlights, filmic S-curve, blue-lifted blacks, grain, edge aberration.
     this.grade = new GradeEffect();
-    const vignette = new VignetteEffect({ offset: 0.3, darkness: 0.5 });
-    this.composer.addPass(new EffectPass(camera, smaa, this.bloom, tone, this.grade, vignette));
+    this.vignette = new VignetteEffect(VIGNETTE_HUNT);
+    this.composer.addPass(new EffectPass(camera, smaa, this.bloom, tone, this.grade, this.vignette));
   }
 
   render(dt: number): void {
@@ -168,6 +175,22 @@ export class PostFX {
     this.sunMesh.visible = enabled;
   }
 
+  /** Night readability profile: lighter AO, smaller bloom halos, less vignette/noise. */
+  setBlueHour(on: boolean): void {
+    const ao = on ? AO_NIGHT : AO_HUNT;
+    this.ao.configuration.aoRadius = ao.radius;
+    this.ao.configuration.distanceFalloff = ao.distanceFalloff;
+    this.ao.configuration.intensity = ao.intensity;
+    const bloom = on ? BLOOM_NIGHT : BLOOM_HUNT;
+    this.bloom.luminanceMaterial.threshold = bloom.luminanceThreshold;
+    this.bloom.mipmapBlurPass.radius = bloom.radius;
+    this.bloom.intensity = bloom.intensity;
+    const vignette = on ? VIGNETTE_NIGHT : VIGNETTE_HUNT;
+    this.vignette.offset = vignette.offset;
+    this.vignette.darkness = vignette.darkness;
+    this.grade.setGrain(on ? GRAIN_NIGHT : GRAIN_HUNT);
+  }
+
   /** Day-night hook: keeps the disc (and rays) glued to a moving sun. */
   setSunDirection(dir: Vector3): void {
     this.sunDir.copy(dir).normalize();
@@ -178,7 +201,7 @@ export class PostFX {
    *
    * on=true  → tighter bloom (threshold 0.85→0.92, radius 0.62→0.40, intensity down)
    *            + softer god-rays (weight 0.26→0.12)
-   *            + lower film grain (0.035→0.018) so the darker evo sky doesn't show a noise band.
+   *            + lower film grain (0.018→0.012) so the darker evo sky doesn't show a noise band.
    *
    * on=false → restores all hunt-tuned values exactly (byte-identical hunt look).
    *

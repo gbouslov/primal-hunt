@@ -1,15 +1,20 @@
+import { sanitizeWorldId, type WorldId } from '../world/worlds';
+
 export type DailyChallengeTarget = {
   date: string;
+  world: WorldId;
   targetMeat: number;
   mammoths: number;
   hares: number;
   bison: number;
+  reindeer: number;
   deaths: number;
   bestThrowM: number;
   iceTraps: number;
   bolasSnared: number;
   kylieArcs: number;
   stampedes: number;
+  migrations: number;
   wolfSteals: number;
   wolfRouts: number;
   tribeDowns: number;
@@ -40,6 +45,7 @@ export type EvolutionChallengeTarget = {
   beat: string;
   date: string;
   ghostName: string;
+  world: WorldId;
 };
 
 const readInt = (params: URLSearchParams, key: string, fallback = 0): number => {
@@ -75,16 +81,19 @@ export const parseDailyChallenge = (search: string): DailyChallengeTarget | null
   if (targetMeat < 0) return null;
   return {
     date: readDate(params),
+    world: sanitizeWorldId(params.get('world')),
     targetMeat,
     mammoths: readInt(params, 'mammoths'),
     hares: readInt(params, 'hares'),
     bison: readInt(params, 'bison'),
+    reindeer: readInt(params, 'reindeer'),
     deaths: readInt(params, 'deaths'),
     bestThrowM: readInt(params, 'best'),
     iceTraps: readInt(params, 'ice'),
     bolasSnared: readInt(params, 'bolas'),
     kylieArcs: readInt(params, 'kylie'),
     stampedes: readInt(params, 'stampedes'),
+    migrations: readInt(params, 'migrations'),
     wolfSteals: readInt(params, 'wolves'),
     wolfRouts: readInt(params, 'routs'),
     tribeDowns: readInt(params, 'tribe'),
@@ -121,5 +130,6 @@ export const parseEvolutionChallenge = (search: string): EvolutionChallengeTarge
     beat: rawBeat === '1' ? 'duel' : rawBeat,
     date: readDate(params),
     ghostName: ghostBase.slice(0, 24),
+    world: sanitizeWorldId(params.get('world')),
   };
 };

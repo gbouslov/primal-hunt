@@ -92,9 +92,9 @@ export interface WeaponDef {
 }
 
 export const DEFS: Record<WeaponKind, WeaponDef> = {
-  spear: { projectile: 'spear', speed: 31, windupS: 0, cooldownS: 0, maxCarry: 3, lobUp: 0 },
-  atlatl: { projectile: 'dart', speed: 43, windupS: 0.35, cooldownS: 0, maxCarry: 4, lobUp: 0 },
-  sling: { projectile: 'stone', speed: 36, windupS: 0.55, cooldownS: 1.7, maxCarry: Infinity, lobUp: 0.04, gravity: 12 },
+  spear: { projectile: 'spear', speed: 38, windupS: 0, cooldownS: 0, maxCarry: 3, lobUp: 0.045, gravity: 12 },
+  atlatl: { projectile: 'dart', speed: 48, windupS: 0.35, cooldownS: 0, maxCarry: 4, lobUp: 0, gravity: 12 },
+  sling: { projectile: 'stone', speed: 42, windupS: 0.45, cooldownS: 1.35, maxCarry: Infinity, lobUp: 0.035, gravity: 10 },
   rock: { projectile: 'rock', speed: 18, windupS: 0, cooldownS: 0.8, maxCarry: Infinity, lobUp: 0.32, gravity: 14 },
   sharpStone: { projectile: 'sharpStone', speed: 21, windupS: 0, cooldownS: 0.85, maxCarry: Infinity, lobUp: 0.22, gravity: 14, spinRad: 9 },
   club: {
@@ -105,19 +105,19 @@ export const DEFS: Record<WeaponKind, WeaponDef> = {
     projectile: null, speed: 0, windupS: 0, cooldownS: 0.25, maxCarry: Infinity, lobUp: 0,
     melee: { range: 1.8, arcRad: (64 * Math.PI) / 180, swingS: 0.42, pose: 'swing' },
   },
-  throwingStick: { projectile: 'stick', speed: 28, windupS: 0.15, cooldownS: 0.75, maxCarry: Infinity, lobUp: 0.06, gravity: 13, spinRad: 14, curveAccel: 4 },
-  bolas: { projectile: 'bolas', speed: 24, windupS: 0.25, cooldownS: 0.9, maxCarry: Infinity, lobUp: 0.08, gravity: 11, spinRad: 20 },
+  throwingStick: { projectile: 'stick', speed: 34, windupS: 0.15, cooldownS: 0.65, maxCarry: Infinity, lobUp: 0.045, gravity: 11, spinRad: 14, curveAccel: 3.2 },
+  bolas: { projectile: 'bolas', speed: 28, windupS: 0.25, cooldownS: 0.8, maxCarry: Infinity, lobUp: 0.065, gravity: 10, spinRad: 20 },
   woodenSpear: {
-    projectile: 'woodenSpear', speed: 30, windupS: 0.2, cooldownS: 0.25, maxCarry: 3, lobUp: 0,
+    projectile: 'woodenSpear', speed: 37, windupS: 0.2, cooldownS: 0.25, maxCarry: 3, lobUp: 0.04, gravity: 12,
     jab: { range: 1.8, arcRad: 0.5, swingS: 0.35, pose: 'jab' },
   },
   heavySpear: {
-    projectile: 'heavySpear', speed: 25, windupS: 0.55, cooldownS: 0.5, maxCarry: 2, lobUp: 0,
+    projectile: 'heavySpear', speed: 31, windupS: 0.5, cooldownS: 0.45, maxCarry: 2, lobUp: 0.035, gravity: 13,
     jab: { range: 2.0, arcRad: 0.5, swingS: 0.4, pose: 'jab' },
   },
   bow: {
-    projectile: 'arrow', speed: 56, windupS: 0.2, cooldownS: 0.32, maxCarry: 10, lobUp: 0,
-    gravity: 8, draw: { minS: 0.2, maxS: 0.95, minSpeed: 24, maxSpeed: 56 },
+    projectile: 'arrow', speed: 64, windupS: 0.16, cooldownS: 0.28, maxCarry: 10, lobUp: 0,
+    gravity: 6.5, draw: { minS: 0.16, maxS: 0.85, minSpeed: 30, maxSpeed: 64 },
   },
   bareHands: {
     projectile: null, speed: 0, windupS: 0, cooldownS: 0.15, maxCarry: Infinity, lobUp: 0,

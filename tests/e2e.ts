@@ -4,8 +4,9 @@
 
 import type { Browser, Page } from 'puppeteer-core';
 import {
-  URL_ROOT, buttonTexts, clickButton, collectErrors, dist2d, faunaState, herdState,
-  launchBrowser, log, playerPos, record, sleep, startDevServer, summarize, waitForWorld,
+  URL_ROOT, animalCounts, animalCountsDetail, animalRosterOk, buttonTexts, clickButton,
+  collectErrors, dist2d, faunaState, herdState, launchBrowser, log, playerPos, record,
+  sleep, startDevServer, summarize, waitForWorld,
 } from './helpers';
 
 const CAMP = { x: 0, z: 8 }; // spawn/respawn camp (src/world/camp.ts)
@@ -21,8 +22,11 @@ async function main(): Promise<number> {
     if (solo) {
       await testAnimals(solo); // 3
       await testTribeMates(solo); // 4
+      await testWaterfowlFlush(solo); // 4b
+      await testWildlifeReadout(solo); // 3b
       await testWolfRespect(solo); // 4
       await testRedDeerStampede(solo); // 5
+      await testReindeerMigration(solo); // 5b
       await testGuideTorch(solo); // 6
       await testNoiseDrive(solo); // 7
       await testBolasEntangle(solo); // 8
@@ -31,7 +35,7 @@ async function main(): Promise<number> {
       await testThrow(solo); // 11
       await solo.close();
     } else {
-      for (const n of ['animals', 'tribe-mates', 'wolf-respect', 'red-deer-stampede', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
+      for (const n of ['animals', 'waterfowl-flush', 'wildlife-readout', 'tribe-mates', 'wolf-respect', 'red-deer-stampede', 'reindeer-migration', 'guide-torch', 'noise-drive', 'bolas-entangle', 'snow-hares', 'movement', 'throw']) record(n, 'SKIPPED', 'solo world failed to boot');
     }
     await testEvolutionMode(browser); // 12 (cheap, before MP relay traffic)
     await testOneClickPartyUrls(browser); // 13 (cheap lobby-only invite URLs)
@@ -90,6 +94,25 @@ async function testBootAndSolo(browser: Browser): Promise<Page | null> {
   record('hunt-positioning', huntSellsFantasy ? 'PASS' : 'FAIL',
     `tag=${huntCopy.tag} copy=${huntCopy.blurb}`);
 
+  const worldSelector = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.ph-card')];
+    const hunt = cards.find((c) => c.querySelector('.ph-card-title')?.textContent?.trim() === 'THE HUNT') as HTMLElement | undefined;
+    hunt?.click();
+    return [...document.querySelectorAll('.ph-world-card')].map((b) => ({
+      title: b.querySelector('.ph-world-title')?.textContent?.trim() ?? '',
+      tag: b.querySelector('.ph-world-tag')?.textContent?.trim() ?? '',
+      picked: b.classList.contains('is-picked'),
+    }));
+  });
+  record('world-selector',
+    worldSelector.length === 4
+    && worldSelector.some((w) => w.title === 'ICE VALLEY' && w.picked)
+    && worldSelector.some((w) => w.title === 'PINE BASIN')
+    && worldSelector.some((w) => w.title === 'WIND STEPPE')
+    && worldSelector.some((w) => w.title === 'BONEFIELD')
+    ? 'PASS' : 'FAIL',
+    worldSelector.map((w) => `${w.title}:${w.tag}${w.picked ? ':picked' : ''}`).join('|') || 'missing world cards');
+
   await clickButton(page, 'HUNT ALONE');
   try {
     await waitForWorld(page, 8_000);
@@ -107,17 +130,18 @@ async function testBootAndSolo(browser: Browser): Promise<Page | null> {
     const ph = (window as any).__ph;
     return {
       active: ph.blueHour?.active?.() === true,
-      sunY: ph.sky?.sunDirection?.y ?? 1,
+      skySunY: ph.sky?.skySunDirection?.y ?? ph.sky?.sunDirection?.y ?? 1,
+      keyY: ph.sky?.sunDirection?.y ?? -1,
       exposure: ph.engine?.renderer?.toneMappingExposure ?? 0,
     };
   });
   const fresh = errors.filter((e) => !/Audio|user gesture/i.test(e));
-  if (fps >= 40 && fresh.length === 0 && spectacle.active && spectacle.sunY < 0 && spectacle.exposure < 1) {
+  if (fps >= 40 && fresh.length === 0 && spectacle.active && spectacle.skySunY < 0 && spectacle.keyY > 0 && spectacle.exposure < 1) {
     record('solo-world', 'PASS',
-      `__ph present, ${fps} fps, 0 console errors, blue-hour sunY=${spectacle.sunY.toFixed(2)} exposure=${spectacle.exposure.toFixed(2)}`);
+      `__ph present, ${fps} fps, 0 console errors, blue-hour skySunY=${spectacle.skySunY.toFixed(2)} keyY=${spectacle.keyY.toFixed(2)} exposure=${spectacle.exposure.toFixed(2)}`);
   } else {
     record('solo-world', 'FAIL',
-      `fps=${fps} (need ≥40), blueHour=${spectacle.active}, sunY=${spectacle.sunY.toFixed(2)}, exposure=${spectacle.exposure.toFixed(2)}, errors: ${fresh.slice(0, 3).join(' | ')}`);
+      `fps=${fps} (need ≥40), blueHour=${spectacle.active}, skySunY=${spectacle.skySunY.toFixed(2)}, keyY=${spectacle.keyY.toFixed(2)}, exposure=${spectacle.exposure.toFixed(2)}, errors: ${fresh.slice(0, 3).join(' | ')}`);
   }
   return page;
 }
@@ -132,6 +156,7 @@ async function testAnimals(page: Page): Promise<void> {
   const wolves = fauna.filter((a) => a.kind === 2 && a.hp > 0);
   const hares = fauna.filter((a) => a.kind === 3 && a.hp > 0);
   const bison = fauna.filter((a) => a.kind === 4 && a.hp > 0);
+  const reindeer = fauna.filter((a) => a.kind === 5 && a.hp > 0);
   const ecosystem = await page.evaluate(() => (window as any).__ph.fauna.devEcosystemState?.());
   const cx = aliveM.reduce((s, a) => s + a.x, 0) / Math.max(1, aliveM.length);
   const cz = aliveM.reduce((s, a) => s + a.z, 0) / Math.max(1, aliveM.length);
@@ -139,21 +164,89 @@ async function testAnimals(page: Page): Promise<void> {
   const iceDist = dist2d({ x: cx, z: cz }, HERO_ICE);
   const ok = aliveM.length >= 6 && deer.length >= 16 && wolves.length >= 4
     && hares.length >= 5 && bison.length >= 5
-    && ecosystem?.bison >= 5 && ecosystem?.hares >= 5 && campDist <= 400 && iceDist <= 70;
+    && reindeer.length >= 12
+    && ecosystem?.bison >= 5 && ecosystem?.hares >= 5 && ecosystem?.reindeer >= 12
+    && campDist <= 400 && iceDist <= 70;
   record('animals', ok ? 'PASS' : 'FAIL',
-    `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥16 hare-kind=${hares.length}/≥5 bison-kind=${bison.length}/≥5 bison=${ecosystem?.bison ?? 0}/≥5 hares=${ecosystem?.hares ?? 0}/≥5 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m herd↔ice=${iceDist.toFixed(0)}m/≤70m`);
+    `mammoths=${aliveM.length}/≥6 deer=${deer.length}/≥16 hare-kind=${hares.length}/≥5 bison-kind=${bison.length}/≥5 reindeer-kind=${reindeer.length}/≥12 bison=${ecosystem?.bison ?? 0}/≥5 hares=${ecosystem?.hares ?? 0}/≥5 reindeer=${ecosystem?.reindeer ?? 0}/≥12 wolves=${wolves.length}/≥4 herd↔camp=${campDist.toFixed(0)}m/≤400m herd↔ice=${iceDist.toFixed(0)}m/≤70m`);
+}
+
+async function testWaterfowlFlush(page: Page): Promise<void> {
+  const before = await page.evaluate(() => (window as any).__ph.waterfowl?.devState?.());
+  await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    const p = ph.player.position;
+    p.x = 294;
+    p.z = 100;
+    p.y = ph.terrain.height(p.x, p.z) + 1.7;
+    ph.player.setFacing(0);
+  });
+  await sleep(900);
+  const after = await page.evaluate(() => ({
+    state: (window as any).__ph.waterfowl?.devState?.(),
+    body: document.body.textContent ?? '',
+    saga: document.querySelector('.ph-hud-saga.is-on')?.textContent ?? '',
+  }));
+  const ok = before?.count >= 14
+    && before?.resting >= 5
+    && after.state?.flushedBasins > (before?.flushedBasins ?? -1)
+    && (after.state?.flushing ?? 0) + (after.state?.flying ?? 0) >= 5
+    && after.state?.visible >= 5
+    && /WINGBURST ON THE ICE/i.test(after.body)
+    && /WINGBURST|world is alive/i.test(after.saga);
+  record('waterfowl-flush', ok ? 'PASS' : 'FAIL',
+    `count=${before?.count ?? 0}/≥14 rest=${before?.resting ?? 0}/≥5 flushed=${before?.flushedBasins ?? 0}->${after.state?.flushedBasins ?? 0} airborne=${((after.state?.flushing ?? 0) + (after.state?.flying ?? 0))}/≥5 visible=${after.state?.visible ?? 0}/≥5 cue=${/WINGBURST ON THE ICE/i.test(after.body)}`);
+}
+
+async function testWildlifeReadout(page: Page): Promise<void> {
+  const read = async (kind: string): Promise<string> => {
+    await page.evaluate((targetKind) => {
+      const ph = (window as any).__ph;
+      const c = ph.fauna.clusters().find((x: any) => x.kind === targetKind);
+      if (!c) return;
+      const p = ph.player.position;
+      p.x = 0; p.z = 8;
+      p.y = ph.terrain.height(p.x, p.z) + 1.7;
+      ph.player.setFacing(-Math.atan2(c.x - p.x, -(c.z - p.z)));
+    }, kind);
+    await sleep(700);
+    return page.evaluate(() => document.querySelector('.ph-hud-range')?.textContent ?? '');
+  };
+  const hare = await read('hare');
+  const bison = await read('bison');
+  const visibleMarks = await page.evaluate(() => [...document.querySelectorAll('.ph-hud-mark')]
+    .filter((m) => (m as HTMLElement).style.display !== 'none').length);
+  const ok = /HARES/i.test(hare) && /BISON/i.test(bison) && visibleMarks >= 2;
+  record('wildlife-readout', ok ? 'PASS' : 'FAIL',
+    `hare="${hare}" bison="${bison}" visibleMarks=${visibleMarks}/≥2`);
 }
 
 async function testTribeMates(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    ph.player?.setFacing?.(-0.88, 0);
+  });
+  await sleep(1_500);
   const tribe = await page.evaluate(() => {
     const ph = (window as any).__ph;
     const states = ph.tribe?.playerStates?.() ?? [];
     const player = ph.player?.position;
+    const e = ph.engine?.camera?.matrixWorld?.elements ?? [];
+    const len = Math.hypot(-e[8], -e[10]) || 1;
+    const viewX = -e[8] / len, viewZ = -e[10] / len;
+    const rightX = viewZ, rightZ = -viewX;
+    const frontBlockers = player ? states.filter((s: any) => {
+      const dx = s.x - player.x, dz = s.z - player.z;
+      const forward = dx * viewX + dz * viewZ;
+      const lateral = dx * rightX + dz * rightZ;
+      return forward > -1 && forward < 16 && Math.abs(lateral) < 3;
+    }).length : Infinity;
     return {
       count: states.length,
       names: states.map((s: any) => s.name).join(','),
       maxCampDist: Math.max(...states.map((s: any) => Math.hypot(s.x - 0, s.z - 8)), 0),
       maxPlayerDist: player ? Math.max(...states.map((s: any) => Math.hypot(s.x - player.x, s.z - player.z)), 0) : Infinity,
+      frontBlockers,
       threats: ph.tribe?.herdThreats?.()?.length ?? -1,
     };
   });
@@ -162,9 +255,10 @@ async function testTribeMates(page: Page): Promise<void> {
     && /KETA/.test(tribe.names)
     && tribe.maxCampDist < 35
     && tribe.maxPlayerDist < 35
+    && tribe.frontBlockers === 0
     && tribe.threats === 0;
   record('tribe-mates', ok ? 'PASS' : 'FAIL',
-    `count=${tribe.count}/2 names=${tribe.names} camp≤${tribe.maxCampDist.toFixed(0)}m player≤${tribe.maxPlayerDist.toFixed(0)}m idleThreats=${tribe.threats}`);
+    `count=${tribe.count}/2 names=${tribe.names} camp≤${tribe.maxCampDist.toFixed(0)}m player≤${tribe.maxPlayerDist.toFixed(0)}m sightlineBlockers=${tribe.frontBlockers}/0 idleThreats=${tribe.threats}`);
 }
 
 async function testWolfRespect(page: Page): Promise<void> {
@@ -213,6 +307,52 @@ async function testRedDeerStampede(page: Page): Promise<void> {
     && advanced && /STAMPEDE|RED DEER/i.test(after.hud);
   record('red-deer-stampede', ok ? 'PASS' : 'FAIL',
     `count=${after.stampede.count} moving=${after.stampede.moving} fast=${after.fast} dx=${(after.stampede.maxX - before.maxX).toFixed(1)}`);
+}
+
+async function testReindeerMigration(page: Page): Promise<void> {
+  const before = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    return ph.fauna.devMigrationState();
+  });
+  await page.evaluate(() => (window as any).__ph.fauna.devStartMigration());
+  await sleep(1_200);
+  const after = await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    return {
+      migration: ph.fauna.devMigrationState(),
+      hud: document.body.textContent ?? '',
+      fast: ph.fauna.state().filter((w: number[]) => w[1] === 5 && w[5] > 0.5 && w[6] > 0).length,
+    };
+  });
+  await page.evaluate(() => {
+    const ph = (window as any).__ph;
+    const c = ph.fauna.clusters().find((x: any) => x.kind === 'reindeer');
+    if (!c) return;
+    const p = ph.player.position;
+    p.x = c.x + 52;
+    p.z = c.z;
+    p.y = ph.terrain.height(p.x, p.z) + 1.7;
+    ph.player.setFacing(-Math.atan2(c.x - p.x, -(c.z - p.z)));
+  });
+  await sleep(800);
+  const actionTip = await page.evaluate(() => ({
+    notified: (window as any).__ph.guide.hasNotified('reindeerCrossing'),
+    visible: document.querySelector('.ph-guide-tip')?.textContent ?? '',
+    range: document.querySelector('.ph-hud-range')?.textContent ?? '',
+    body: document.body.textContent ?? '',
+  }));
+  const advanced = after.migration.minX < before.minX - 5;
+  const naturallyActive = before.started && before.moving >= 10;
+  const hudCalledOut = /MIGRATION|REINDEER/i.test(after.hud);
+  const sagaMoment = /REINDEER RIVER|Lead one throw|make the clip/i.test(actionTip.body);
+  const actionable = actionTip.notified && /REINDEER CROSSING/i.test(actionTip.visible || actionTip.body)
+    && /REINDEER/i.test(actionTip.range);
+  const ok = after.migration.count >= 12 && after.migration.moving >= 10 && after.fast >= 10
+    && ((advanced && hudCalledOut) || naturallyActive)
+    && actionable
+    && sagaMoment;
+  record('reindeer-migration', ok ? 'PASS' : 'FAIL',
+    `count=${after.migration.count} moving=${after.migration.moving} fast=${after.fast} dx=${(before.minX - after.migration.minX).toFixed(1)} natural=${naturallyActive} hud=${hudCalledOut} action=${actionable} saga=${sagaMoment} range="${actionTip.range}" tip="${actionTip.visible}"`);
 }
 
 async function testGuideTorch(page: Page): Promise<void> {
@@ -407,15 +547,19 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
       death,
       kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
       title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+      clip: document.querySelector('.ph-evo-clip.is-on')?.textContent ?? '',
     };
     ph.evoDebug?.clearRevenge?.();
     ph.evo?.update?.(999); // respawn self before the local kill-progress checks.
     return out;
   });
   record('evolution-first-blood',
-    firstBlood.death?.killer && firstBlood.kicker === 'FIRST BLOOD' && firstBlood.title === String(firstBlood.death.name ?? '').toUpperCase()
+    firstBlood.death?.killer
+      && firstBlood.kicker === 'FIRST BLOOD'
+      && firstBlood.title === String(firstBlood.death.name ?? '').toUpperCase()
+      && /CLIP MOMENT|FIRST BLOOD|ladder wakes/i.test(firstBlood.clip)
       ? 'PASS' : 'FAIL',
-    `killer=${firstBlood.death?.name ?? 'n/a'} banner=${firstBlood.kicker} ${firstBlood.title}`);
+    `killer=${firstBlood.death?.name ?? 'n/a'} banner=${firstBlood.kicker} ${firstBlood.title} clip=${/FIRST BLOOD|ladder wakes/i.test(firstBlood.clip)}`);
   const killProgress = await page.evaluate(async () => {
     const ph = (window as any).__ph;
     ph.evo?.update?.(999); // leave warmup; registerKill is live-phase only.
@@ -425,6 +569,7 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
       standing: firstStanding,
       kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
       title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+      clip: document.querySelector('.ph-evo-clip.is-on')?.textContent ?? '',
     };
     const secondStanding = ph.evoDebug?.localKill?.();
     await new Promise((r) => requestAnimationFrame(r));
@@ -432,6 +577,7 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
       standing: secondStanding,
       kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
       title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+      clip: document.querySelector('.ph-evo-clip.is-on')?.textContent ?? '',
     };
     return { first, second };
   });
@@ -440,10 +586,11 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
     && killProgress.first.standing?.rungKills === 1
     && killProgress.second.kicker === 'EVOLVED'
     && /HOMO ERECTUS/i.test(killProgress.second.title)
-    && killProgress.second.standing?.rung === 2;
+    && killProgress.second.standing?.rung === 2
+    && /CLIP MOMENT|EVOLVED|HOMO ERECTUS|unlocked/i.test(killProgress.second.clip);
   record('evolution-kill-progress',
     killProgressOk ? 'PASS' : 'FAIL',
-    `first=${killProgress.first.kicker} ${killProgress.first.title} rungKills=${killProgress.first.standing?.rungKills ?? 'n/a'}; second=${killProgress.second.kicker} ${killProgress.second.title} rung=${killProgress.second.standing?.rung ?? 'n/a'}`);
+    `first=${killProgress.first.kicker} ${killProgress.first.title} rungKills=${killProgress.first.standing?.rungKills ?? 'n/a'}; second=${killProgress.second.kicker} ${killProgress.second.title} rung=${killProgress.second.standing?.rung ?? 'n/a'} clip=${/EVOLVED|HOMO ERECTUS|unlocked/i.test(killProgress.second.clip)}`);
   const revenge = await page.evaluate(async () => {
     const ph = (window as any).__ph;
     ph.evo?.update?.(999); // clear evolve invulnerability before forcing a death.
@@ -456,12 +603,16 @@ async function testEvolutionMode(browser: Browser): Promise<void> {
       death,
       kicker: document.querySelector('.ph-evo-kicker')?.textContent ?? '',
       title: document.querySelector('.ph-evo-title')?.textContent ?? '',
+      clip: document.querySelector('.ph-evo-clip.is-on')?.textContent ?? '',
     };
   });
   record('evolution-revenge',
-    revenge.death?.killer && revenge.kicker === 'REVENGE' && revenge.title === String(revenge.death.name ?? '').toUpperCase()
+    revenge.death?.killer
+      && revenge.kicker === 'REVENGE'
+      && revenge.title === String(revenge.death.name ?? '').toUpperCase()
+      && /CLIP MOMENT|REVENGE|rivalry/i.test(revenge.clip)
       ? 'PASS' : 'FAIL',
-    `killer=${revenge.death?.name ?? 'n/a'} target=${revenge.death?.revengeTarget ?? 'n/a'} banner=${revenge.kicker} ${revenge.title}`);
+    `killer=${revenge.death?.name ?? 'n/a'} target=${revenge.death?.revengeTarget ?? 'n/a'} banner=${revenge.kicker} ${revenge.title} clip=${/REVENGE|rivalry/i.test(revenge.clip)}`);
   await page.close();
 }
 
@@ -477,7 +628,7 @@ async function testOneClickPartyUrls(browser: Browser): Promise<void> {
   }).toString());
   const cases = [
     { name: 'one-click-party-url', url: '?party=ABCD', mode: null },
-    { name: 'one-click-party-url-hunt', url: '?mode=hunt&party=ABCD', mode: 'hunt' },
+    { name: 'one-click-party-url-hunt', url: '?mode=hunt&party=ABCD&world=pine-basin-v001', mode: 'hunt', world: 'pine-basin-v001' },
     { name: 'one-click-join-url-evolution', url: '?mode=evolution&join=ABCD', mode: 'evolution' },
     {
       name: 'one-click-party-url-evolution-challenge',
@@ -523,6 +674,7 @@ async function testOneClickPartyUrls(browser: Browser): Promise<void> {
           startText: document.querySelector('.ph-start')?.textContent?.trim() ?? '',
           invite,
           inviteMode: url?.searchParams.get('mode') ?? '',
+          inviteWorld: url?.searchParams.get('world') ?? '',
           inviteChallenge: url?.searchParams.get('challenge') ?? '',
           allInviteText: strings.join(' | '),
         };
@@ -532,6 +684,7 @@ async function testOneClickPartyUrls(browser: Browser): Promise<void> {
         && probe.titleActions.length === 0
         && /\bparty=ABCD\b/.test(probe.invite)
         && (!c.mode || probe.inviteMode === c.mode)
+        && (!('world' in c) || probe.inviteWorld === c.world)
         && (c.mode !== 'hunt' || probe.startText === 'BEGIN HUNT')
         && (c.mode !== 'evolution' || probe.startText === 'BEGIN EVOLUTION')
         && (!('challenge' in c) || decodeURIComponent(probe.inviteChallenge).includes('winner=Gabe'))
@@ -539,6 +692,7 @@ async function testOneClickPartyUrls(browser: Browser): Promise<void> {
       record(c.name, ok ? 'PASS' : 'FAIL',
         `code=${probe.code || 'missing'} titleActions=[${probe.titleActions.join(',')}] start="${probe.startText}" `
         + `invite=${probe.invite || 'missing'}${c.mode ? ` mode=${c.mode}-required` : ''}`
+        + `${'world' in c ? ` world=${probe.inviteWorld || 'missing'}` : ''}`
         + `${'challenge' in c ? ` challenge=${probe.inviteChallenge || 'missing'}` : ''}`
         + `${errorsClean.length ? ` errors=${errorsClean.slice(0, 2).join(' | ')}` : ''}`
         + `${!probe.invite && probe.allInviteText ? ` visible=${probe.allInviteText.slice(0, 160)}` : ''}`);
@@ -618,18 +772,27 @@ async function tryMultiplayer(browser: Browser): Promise<{ ok: boolean; detail: 
       .catch(() => { throw new Error('one page never reached the world after BEGIN HUNT'); });
     await sleep(4_000); // let host snapshots flow (10Hz)
 
-    const [ha, hb] = await Promise.all([herdState(a), herdState(b)]);
-    const aliveB = hb.filter((m) => m.hp > 0).length;
-    const m0Div = dist2d(ha[0], hb[0]); // herds spawn deterministically — divergence only
-    // proves sync once the host loop is actually running, so require live fps too.
-    const counts = await Promise.all([a, b].map((p) =>
-      p.evaluate(() => ({ n: (window as any).__ph.net?.playerCount ?? 0, fps: (window as any).__ph.engine.fps as number }))));
-    const ok = aliveB >= 6 && m0Div < 30 && counts.every((c) => c.n === 2) && counts.some((c) => c.fps > 0);
-    return {
-      ok,
-      detail: `code=${code} host=${hostPage === a ? 'A' : 'B'} B-mammoths=${aliveB}/≥6 ` +
-        `m0-divergence=${m0Div.toFixed(1)}m/<30m playerCount=${counts.map((c) => c.n).join('/')} fps=${counts.map((c) => c.fps).join('/')}`,
-    };
+	  const [ha, hb] = await Promise.all([herdState(a), herdState(b)]);
+	  const [fa, fb] = await Promise.all([faunaState(a), faunaState(b)]);
+	  const aliveB = hb.filter((m) => m.hp > 0).length;
+	  const m0Div = dist2d(ha[0], hb[0]); // herds spawn deterministically — divergence only
+	  const hostAnimals = animalCounts(ha, fa);
+	  const guestAnimals = animalCounts(hb, fb);
+	  const faunaKinds = new Set(fb.filter((x) => x.hp > 0).map((x) => x.kind));
+	  // proves sync once the host loop is actually running, so require live fps too.
+	  const counts = await Promise.all([a, b].map((p) =>
+	    p.evaluate(() => ({ n: (window as any).__ph.net?.playerCount ?? 0, fps: (window as any).__ph.engine.fps as number }))));
+	  const faunaSynced = animalRosterOk(hostAnimals) && animalRosterOk(guestAnimals)
+	    && [1, 2, 3, 4, 5].every((k) => faunaKinds.has(k));
+	  const ok = aliveB >= 6 && m0Div < 30 && faunaSynced
+	    && counts.every((c) => c.n === 2) && counts.some((c) => c.fps > 0);
+	  return {
+	    ok,
+	    detail: `code=${code} host=${hostPage === a ? 'A' : 'B'} B-mammoths=${aliveB}/≥6 ` +
+	      `m0-divergence=${m0Div.toFixed(1)}m/<30m ` +
+	      `host-fauna=[${animalCountsDetail(hostAnimals)}] guest-fauna=[${animalCountsDetail(guestAnimals)}] ` +
+	      `guest-kinds=${[...faunaKinds].sort().join(',')} playerCount=${counts.map((c) => c.n).join('/')} fps=${counts.map((c) => c.fps).join('/')}`,
+	  };
   } catch (e) {
     return { ok: false, detail: (e as Error).message };
   } finally {

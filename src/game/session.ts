@@ -23,6 +23,7 @@
 
 import type { AnimalKind, GameEvent, Species } from '../net/protocol';
 import type { DailyChallengeResult, DailyChallengeTarget } from './challenge';
+import { DEFAULT_WORLD_ID, type WorldId } from '../world/worlds';
 
 export type SessionMode = 'coop' | 'versus' | 'daily';
 export type NetRole = 'local' | 'guest';
@@ -62,6 +63,7 @@ export const CARCASS_YIELD: Record<AnimalKind, { meat: number; max: number }> = 
   wolf: { meat: 1, max: 1 },
   hare: { meat: 1, max: 1 },
   bison: { meat: 5, max: 2 },
+  reindeer: { meat: 3, max: 2 },
 };
 
 /** Feast tier reached by a given feast-meter value (0..100). The round-end framing
@@ -88,6 +90,7 @@ export type SagaStats = {
   deer: number;
   hares: number; // snow hares poofed near camp
   bison: number;
+  reindeer: number;
   wolves: number;
   throws: number;
   hits: number;
@@ -99,6 +102,7 @@ export type SagaStats = {
   bolasSnared: number; // live animals snared by bolas
   kylieArcs: number; // memorable throwing-stick arcs landed at range
   stampedes: number; // red-deer crossings witnessed
+  migrations: number; // reindeer/caribou migration crossings witnessed
   wolfSteals: number; // times wolves tore meat from an undefended carcass
   wolfRouts: number; // times a wounded wolf made the pack break off
   tribeDowns: number; // times a tribe-mate was flattened and crawled back up
@@ -107,6 +111,8 @@ export type SagaStats = {
 
 export type RoundResult = {
   mode: SessionMode;
+  date: string;
+  world: WorldId;
   win: boolean; // did the local player's tribe win
   winner: Species | 'tie' | null; // versus only; null in coop
   starved: boolean; // legacy field — always false post-flip (no starvation)
@@ -151,7 +157,14 @@ type SessionEvents = {
   fed: void;
 };
 
-export type SessionOpts = { mode?: SessionMode; tribe: Species; roundSeconds?: number; challenge?: DailyChallengeTarget | null };
+export type SessionOpts = {
+  mode?: SessionMode;
+  tribe: Species;
+  roundSeconds?: number;
+  challenge?: DailyChallengeTarget | null;
+  date?: string;
+  world?: WorldId;
+};
 
 export class HuntSession {
   readonly tribe: Species;
@@ -177,11 +190,13 @@ export class HuntSession {
   private role: NetRole = 'local';
   private readonly butchered = new Map<number, number>(); // carcassIdx → harvest count
   private readonly saga: SagaStats = {
-    mammoths: 0, deer: 0, hares: 0, bison: 0, wolves: 0, throws: 0, hits: 0,
+    mammoths: 0, deer: 0, hares: 0, bison: 0, reindeer: 0, wolves: 0, throws: 0, hits: 0,
     deaths: 0, spearsLost: 0, bestThrowM: 0, longestChaseS: 0,
-    iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, feast: 0,
+    iceTraps: 0, bolasSnared: 0, kylieArcs: 0, stampedes: 0, migrations: 0, wolfSteals: 0, wolfRouts: 0, tribeDowns: 0, feast: 0,
   };
   private readonly challenge: DailyChallengeTarget | null;
+  private readonly date: string;
+  private readonly world: WorldId;
   private readonly listeners: { [K in keyof SessionEvents]: Array<(p: SessionEvents[K]) => void> } =
     { update: [], death: [], respawn: [], roundEnd: [], feastTier: [], harvest: [], fed: [] };
 
@@ -190,6 +205,8 @@ export class HuntSession {
     this.tribe = opts.tribe;
     this.roundSeconds = opts.roundSeconds ?? ROUND_SECONDS;
     this.challenge = opts.challenge ?? null;
+    this.date = opts.date ?? new Date().toISOString().slice(0, 10);
+    this.world = opts.world ?? this.challenge?.world ?? DEFAULT_WORLD_ID;
     this.timeLeft = this.roundSeconds;
   }
 
@@ -250,6 +267,7 @@ export class HuntSession {
     if (kind === 'mammoth') this.saga.mammoths++;
     else if (kind === 'hare' || small === 'hare') this.saga.hares++;
     else if (kind === 'bison') this.saga.bison++;
+    else if (kind === 'reindeer') this.saga.reindeer++;
     else if (kind === 'deer') this.saga.deer++;
     else this.saga.wolves++;
   }
@@ -261,6 +279,8 @@ export class HuntSession {
   noteKylie(): void { if (!this.ended) this.saga.kylieArcs++; }
   /** Record a red-deer stampede crossing witnessed during the hunt. */
   noteStampede(): void { if (!this.ended) this.saga.stampedes++; }
+  /** Record the reindeer/caribou migration band cutting across the hunt. */
+  noteMigration(): void { if (!this.ended) this.saga.migrations++; }
   /** Record wolves stealing from a carcass — a funny failure beat for the saga. */
   noteWolfSteal(): void { if (!this.ended) this.saga.wolfSteals++; }
   /** Record a wounded wolf routing the pack — predators respecting the hunter. */
@@ -437,7 +457,7 @@ export class HuntSession {
     if (this.mode === 'coop' || this.mode === 'daily') {
       // FEAST FLIP: co-op always "wins" — the round is a harvest, win = any feast at all.
       result = {
-        mode: this.mode, win: tier.tier >= 1, winner: null, starved: false, feastTier: tier,
+        mode: this.mode, date: this.date, world: this.world, win: tier.tier >= 1, winner: null, starved: false, feastTier: tier,
         scores: { ...this.scores }, survivedS: this.roundSeconds - Math.max(0, this.timeLeft),
         saga, challenge,
       };
@@ -449,7 +469,7 @@ export class HuntSession {
       const leaders = tribes.filter((t) => this.scoreOf(t) === top);
       const winner: Species | 'tie' = leaders.length === 1 ? leaders[0] : 'tie';
       result = {
-        mode: 'versus', win: winner === this.tribe, winner, starved: false, feastTier: tier,
+        mode: 'versus', date: this.date, world: this.world, win: winner === this.tribe, winner, starved: false, feastTier: tier,
         scores: { ...this.scores }, survivedS: this.roundSeconds - Math.max(0, this.timeLeft),
         saga,
       };

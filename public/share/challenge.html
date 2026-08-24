@@ -10,8 +10,8 @@
   <meta property="og:title" content="Primal Hunt Daily Challenge" />
   <meta property="og:description" content="Beat the target meat score on today's seeded steppe." />
   <meta property="og:type" content="website" />
-  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
-  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -19,7 +19,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Primal Hunt Daily Challenge" />
   <meta name="twitter:description" content="Beat the target meat score on today's seeded steppe." />
-  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:image" content="https://primal-hunt.vercel.app/share/daily-hunt-og.png" />
   <meta name="twitter:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
@@ -137,17 +137,26 @@
     const mammoths = intParam('mammoths', 0);
     const hares = intParam('hares', 0);
     const bison = intParam('bison', 0);
+    const reindeer = intParam('reindeer', 0);
     const deaths = intParam('deaths', 0);
     const best = intParam('best', 0);
     const ice = intParam('ice', 0);
     const bolas = intParam('bolas', 0);
     const kylie = intParam('kylie', 0);
     const stampedes = intParam('stampedes', 0);
+    const migrations = intParam('migrations', 0);
     const wolves = intParam('wolves', 0);
     const routs = intParam('routs', 0);
     const tribe = intParam('tribe', 0);
     const date = params.get('date') || new Date().toISOString().slice(0, 10);
     const style = params.get('style') || '';
+    const world = params.get('world') || 'ice-valley-v001';
+    const worldNames = {
+      'ice-valley-v001': 'ICE VALLEY',
+      'pine-basin-v001': 'PINE BASIN',
+      'wind-steppe-v001': 'WIND STEPPE',
+      'bonefield-v001': 'BONEFIELD',
+    };
     const playUrl = new URL('/', location.origin);
     playUrl.searchParams.set('mode', 'daily');
     playUrl.searchParams.set('challenge', '1');
@@ -165,6 +174,7 @@
       multiKill: 'MULTI',
       iceTrap: 'ICE',
       stampede: 'STAMPEDE',
+      migration: 'MIGRATE',
       bolas: 'BOLAS',
       wolfSteal: 'WOLVES',
       wolfRout: 'PACK',
@@ -183,6 +193,7 @@
     }).format(new Date(`${date}T00:00:00Z`));
     const line = style === 'iceTrap' ? 'I DROVE ONE THROUGH THE ICE. YOUR TURN.'
       : style === 'bolas' ? 'I SNARED A RUNNER WITH BOLAS. YOUR TURN.'
+      : style === 'migration' ? `${migrations || 1} REINDEER MIGRATION${(migrations || 1) === 1 ? '' : 'S'} CUT MY HUNT IN TWO. YOUR TURN.`
       : style === 'stampede' ? 'I OUTRAN THE RED DEER STAMPEDE. YOUR TURN.'
       : style === 'wolfSteal' ? 'WOLVES STOLE MY MEAT. AVENGE THE FIRE.'
       : style === 'wolfRout' ? 'I MADE THE WOLF PACK BREAK. YOUR TURN.'
@@ -193,7 +204,7 @@
       : style === 'multiKill' ? 'I HIT TWO BEFORE THE ECHO FADED. YOUR TURN.'
       : best >= 25 ? `I LANDED A ${best}M THROW. YOUR TURN.`
       : 'SAME STEPPE. ONE HUNT. EVERY DAY.';
-    document.getElementById('date').textContent = `PRIMAL HUNT - ${displayDate.toUpperCase()} / ${dailyCode}`;
+    document.getElementById('date').textContent = `PRIMAL HUNT - ${displayDate.toUpperCase()} / ${dailyCode} / ${worldNames[world] || 'ICE VALLEY'}`;
     document.getElementById('target').textContent = String(meat);
     document.getElementById('mammoths').textContent = String(mammoths);
     document.getElementById('deaths').textContent = String(deaths);
@@ -205,16 +216,19 @@
     shareUrl.searchParams.set('mammoths', String(mammoths));
     shareUrl.searchParams.set('hares', String(hares));
     shareUrl.searchParams.set('bison', String(bison));
+    shareUrl.searchParams.set('reindeer', String(reindeer));
     shareUrl.searchParams.set('deaths', String(deaths));
     shareUrl.searchParams.set('best', String(best));
     shareUrl.searchParams.set('ice', String(ice));
     shareUrl.searchParams.set('bolas', String(bolas));
     shareUrl.searchParams.set('kylie', String(kylie));
     shareUrl.searchParams.set('stampedes', String(stampedes));
+    shareUrl.searchParams.set('migrations', String(migrations));
     shareUrl.searchParams.set('wolves', String(wolves));
     shareUrl.searchParams.set('routs', String(routs));
     shareUrl.searchParams.set('tribe', String(tribe));
     shareUrl.searchParams.set('date', date);
+    shareUrl.searchParams.set('world', world);
     if (style) shareUrl.searchParams.set('style', style);
     const shareText = `PRIMAL HUNT DAILY - ${displayDate}
 Beat my fire: ${meat} meat

@@ -13,7 +13,7 @@ const HIGHLIGHT_STRENGTH = 0.14; // how far highlights lean amber
 const LIFT_BLUE = 0.018; // blacks lifted toward blue (no pure-black outdoors)
 const CONTRAST = 0.14; // filmic S-curve amount around 0.5
 const SATURATION = 1.1; // global pop (amber/blue read stronger)
-const GRAIN = 0.035; // film grain amplitude — just perceptible at 100%
+const GRAIN = 0.018; // film grain amplitude — texture, not noisy blue-hour speckle
 const ABERRATION = 0.0012; // chromatic split — extreme corners only, suppressed on blown highlights
 // ------------------------------------------------------------------------------
 
@@ -104,8 +104,8 @@ export class GradeEffect extends Effect {
 
   /**
    * Evo-mode grain override: the darker evo sky makes the default grain amplitude
-   * (0.035) visible as a noise band. Call with a lower value for evo; restore to
-   * GRAIN (0.035) when returning to hunt. Hunt look is byte-identical at GRAIN default.
+   * visible as a noise band. Call with a lower value for evo; restore to GRAIN when
+   * returning to hunt. Hunt look is byte-identical at GRAIN default.
    */
   setGrain(value: number): void {
     const u = this.uniforms.get('uGrain');

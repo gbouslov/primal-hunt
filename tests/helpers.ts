@@ -126,8 +126,16 @@ export async function waitForWorld(page: Page, timeoutMs: number): Promise<void>
 }
 
 // AnimalWire tuple layout: [id, kindIdx, x, z, yaw, speed01, hp];
-// kind 0=mammoth 1=deer 2=wolf 3=hare 4=bison.
+// kind 0=mammoth 1=deer 2=wolf 3=hare 4=bison 5=reindeer.
 export interface AnimalSnap { id: number; kind: number; x: number; z: number; hp: number }
+export type AnimalCounts = {
+  mammoths: number;
+  deer: number;
+  wolves: number;
+  hares: number;
+  bison: number;
+  reindeer: number;
+};
 
 export async function herdState(page: Page): Promise<AnimalSnap[]> {
   return page.evaluate(() => (window as any).__ph.herd.state()
@@ -137,6 +145,29 @@ export async function herdState(page: Page): Promise<AnimalSnap[]> {
 export async function faunaState(page: Page): Promise<AnimalSnap[]> {
   return page.evaluate(() => (window as any).__ph.fauna.state()
     .map((w: number[]) => ({ id: w[0], kind: w[1], x: w[2], z: w[3], hp: w[6] })));
+}
+
+export function animalCounts(herd: AnimalSnap[], fauna: AnimalSnap[]): AnimalCounts {
+  const liveHerd = herd.filter((a) => a.hp > 0);
+  const liveFauna = fauna.filter((a) => a.hp > 0);
+  return {
+    mammoths: liveHerd.length,
+    deer: liveFauna.filter((a) => a.kind === 1).length,
+    wolves: liveFauna.filter((a) => a.kind === 2).length,
+    hares: liveFauna.filter((a) => a.kind === 3).length,
+    bison: liveFauna.filter((a) => a.kind === 4).length,
+    reindeer: liveFauna.filter((a) => a.kind === 5).length,
+  };
+}
+
+export function animalRosterOk(c: AnimalCounts): boolean {
+  return c.mammoths >= 6 && c.deer >= 16 && c.wolves >= 4
+    && c.hares >= 5 && c.bison >= 5 && c.reindeer >= 12;
+}
+
+export function animalCountsDetail(c: AnimalCounts): string {
+  return `mammoths=${c.mammoths}/>=6 deer=${c.deer}/>=16 hares=${c.hares}/>=5 `
+    + `bison=${c.bison}/>=5 reindeer=${c.reindeer}/>=12 wolves=${c.wolves}/>=4`;
 }
 
 export async function playerPos(page: Page): Promise<{ x: number; y: number; z: number }> {

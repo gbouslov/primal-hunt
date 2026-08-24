@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import type { Terrain } from '../world/terrain';
 import type { CavemanAppearance, PlayerState, Species } from '../net/protocol';
 import { RemoteAvatar } from '../entities/remote-avatar';
-import { TribeMate, type MateCtx } from './tribe-mate';
+import { FOLLOW_NEAR, FOLLOW_SIDE, TribeMate, type MateCtx } from './tribe-mate';
 import { mulberry32 } from '../core/rng';
 
 /** Skip avatar skinning/animation beyond this distance from the player/camera.
@@ -82,7 +82,7 @@ export class TribeMates {
 
   constructor(
     scene: THREE.Scene, private terrain: Terrain, species: Species,
-    opts: { seed?: number; names?: readonly string[] } = {},
+    opts: { seed?: number; names?: readonly string[]; start?: { x: number; z: number; yaw: number } } = {},
   ) {
     this.rand = mulberry32(opts.seed ?? 1337);
     const names = opts.names && opts.names.length >= 2 ? opts.names : DEFAULT_NAMES;
@@ -93,7 +93,13 @@ export class TribeMates {
       const side: 1 | -1 = i === 0 ? 1 : -1;
       const mate = new TribeMate(id, name, side, this.rand() * Math.PI * 2);
       const a = (i / 2) * Math.PI * 2 + 0.6;
-      const sx = fx + Math.cos(a) * 3.2, sz = fz + Math.sin(a) * 3.2;
+      let sx = fx + Math.cos(a) * 3.2, sz = fz + Math.sin(a) * 3.2;
+      if (opts.start) {
+        const viewX = Math.sin(opts.start.yaw), viewZ = Math.cos(opts.start.yaw);
+        const rightX = Math.cos(opts.start.yaw), rightZ = -Math.sin(opts.start.yaw);
+        sx = opts.start.x - viewX * FOLLOW_NEAR + rightX * side * FOLLOW_SIDE;
+        sz = opts.start.z - viewZ * FOLLOW_NEAR + rightZ * side * FOLLOW_SIDE;
+      }
       mate.spawnAt(sx, sz, terrain.height(sx, sz));
       this.mates.push(mate);
 

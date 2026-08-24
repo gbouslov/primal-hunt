@@ -10,9 +10,9 @@ export type GuideEvent =
   | 'damaged' | 'nearSpear' | 'weaponReady' | 'mammothMired' | 'noiseDrive';
 export type GuideOpts = { mode: SessionMode };
 
-const CARD_MS = 6000; // objective card hold before fade
+const CARD_MS = 4200; // objective card hold before fade
 const TIP_MS = 4000; // contextual tip hold
-const FIRST_TIP_DELAY_MS = CARD_MS + 900; // let the objective card clear first
+const FIRST_TIP_DELAY_MS = CARD_MS + 700; // let the objective card clear first
 
 // [BRACKETS] render as ember key-caps via setRich().
 const TIPS: Record<GuideEvent, string> = {
@@ -32,16 +32,9 @@ const TIPS: Record<GuideEvent, string> = {
 const AIM_TIP = 'HOLD [F] OR [RMB] TO AIM — RELEASE [LMB] TO THROW';
 
 const OBJECTIVE: Record<SessionMode, string> = {
-  coop: 'BUILD THE FEAST — the FEAST METER (top) starts empty and only climbs. '
-    + 'Hunt animals → BUTCHER carcasses [HOLD E] for MEAT → press [Q] to feed the '
-    + 'fire. Use torch [5], rock noise [6], and bolas [0] to drive mammoths onto frozen lakes '
-    + 'for cracked-ice kills. Each meat earns WELL-FED. Grow the biggest feast before SUNDOWN.',
-  versus: 'FEAST RACE — your tribe against theirs. Hunt animals → BUTCHER '
-    + 'carcasses [HOLD E] for MEAT → feed your fire [Q]. Biggest feast when the '
-    + 'horn sounds at sundown wins.',
-  daily: 'DAILY HUNT — same variable seed for everyone today. You get ten minutes: '
-    + 'hunt animals → BUTCHER carcasses [HOLD E] for MEAT → feed the fire [Q]. '
-    + 'First run saves; replays are practice.',
+  coop: 'MAMMOTHS ON THE ICE. Spook the herd, break the lake, butcher meat, and feed the fire before sundown.',
+  versus: 'FEAST RACE. Steal the biggest hunt, feed your tribe, and let the horn judge who survives sundown.',
+  daily: 'ONE DAILY HUNT. Same world for everyone: bring meat to the fire, then dare a friend to beat the saga.',
 };
 
 const KEYS_MOVE: Array<[string, string]> = [
@@ -64,10 +57,10 @@ const LEGEND: Array<[string, string]> = [
 
 const CSS = `
 .ph-guide{position:fixed;inset:0;z-index:890;pointer-events:none;font-family:'Avenir Next Condensed','Arial Narrow','Helvetica Neue',sans-serif;letter-spacing:.04em;color:#ddd3c0;user-select:none}
-.ph-guide-card{position:absolute;top:118px;left:50%;transform:translateX(-50%);width:min(540px,calc(100vw - 48px));padding:13px 24px 15px;text-align:center;background:linear-gradient(165deg,rgba(24,28,34,.92),rgba(12,14,18,.94));border:1px solid rgba(221,211,192,.2);border-top:2px solid #b8742f;box-shadow:0 12px 36px rgba(0,0,0,.55);opacity:0;transition:opacity .65s}
+.ph-guide-card{position:absolute;top:106px;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 48px));padding:10px 18px 12px;text-align:center;background:linear-gradient(165deg,rgba(24,28,34,.88),rgba(12,14,18,.9));border:1px solid rgba(221,211,192,.18);border-top:2px solid #b8742f;box-shadow:0 12px 30px rgba(0,0,0,.48);opacity:0;transition:opacity .65s}
 .ph-guide-card.is-in{opacity:1}
 .ph-guide-kicker{font-size:10px;letter-spacing:.42em;color:#8d9aa6;margin-bottom:6px}
-.ph-guide-body{font-size:14px;letter-spacing:.08em;line-height:1.65}
+.ph-guide-body{font-size:13px;letter-spacing:.1em;line-height:1.45}
 .ph-guide-key{font-weight:700;color:#e0a35c;letter-spacing:.12em;white-space:nowrap}
 .ph-guide-tip{position:absolute;left:50%;top:54%;transform:translateX(-50%);padding:6px 16px;background:rgba(12,14,18,.82);border:1px solid rgba(224,163,92,.38);font-size:12px;letter-spacing:.22em;color:#ece4d2;white-space:nowrap;opacity:0;transition:opacity .3s}
 .ph-guide-tip.is-in{opacity:1}
@@ -125,6 +118,7 @@ export class Guide {
   private cardT = 0;
   private tipHoldT = 0;
   private tipFadeT = 0;
+  private suppressTipsUntil = 0;
   private readonly onLock = (): void => {
     if (!document.pointerLockElement || this.unlocked) return;
     this.unlocked = true;
@@ -180,6 +174,22 @@ export class Guide {
    *  Verification affordance for the first-minute harness. */
   hasNotified(key: string): boolean { return this.seenKeys.has(key); }
 
+  /** A clip-worthy event happened. Clear stale onboarding cards/tips so the
+   *  receipt and world action are readable, while allowing later contextual tips. */
+  clearForClip(ms = 4200): void {
+    window.clearTimeout(this.cardT);
+    window.clearTimeout(this.tipHoldT);
+    window.clearTimeout(this.tipFadeT);
+    this.suppressTipsUntil = Date.now() + ms;
+    this.pending.length = 0;
+    this.tipBusy = false;
+    this.card.classList.remove('is-in');
+    this.card.style.display = 'none';
+    this.tip.classList.remove('is-in');
+    this.tip.textContent = '';
+    this.help.style.display = 'none';
+  }
+
   /** Objective card: shows for 6 s then fades. Auto-runs on first pointer lock. */
   show(): void {
     window.clearTimeout(this.cardT);
@@ -205,7 +215,11 @@ export class Guide {
   }
 
   private queueTip(text: string, priority = false): void {
+    if (!priority && Date.now() < this.suppressTipsUntil) return;
     if (priority) {
+      window.clearTimeout(this.cardT);
+      this.card.classList.remove('is-in');
+      this.card.style.display = 'none';
       this.pending.unshift(text);
       if (this.unlocked && this.tipBusy) {
         window.clearTimeout(this.tipHoldT);

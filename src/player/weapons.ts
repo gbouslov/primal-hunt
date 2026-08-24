@@ -296,6 +296,16 @@ export class WeaponSystem {
   /** Legacy alias kept so the SpearSystem migration is a rename. */
   grantSpear(): boolean { return this.grantAmmo('spear'); }
 
+  /** Test/debug hook: launches the currently equipped projectile through the real
+   *  projectile field without depending on browser pointer-lock event routing. */
+  devThrowForTest(): boolean {
+    const def = DEFS[this.weaponK];
+    if (!def.projectile || this.ammoMap[this.weaponK] <= 0) return false;
+    if (this.switchT > 0 || this.phase !== 'idle' || this.melee.active || this.cooldowns[this.weaponK] > 0) return false;
+    this.throwProjectile();
+    return true;
+  }
+
   update(dt: number): void {
     this.updateSwitch(dt);
     // Aim-time ramps the FOV pinch; collapses fast when not aiming.

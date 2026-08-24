@@ -1,6 +1,6 @@
 // SHIP PIPELINE — the standing integration gauntlet. Run after committing a system:
 //   bun tests/ship.ts            → gates only (tsc, build, e2e, perf)
-//   bun tests/ship.ts --deploy   → gates, then clean-worktree build + prod deploy + live check
+//   bun tests/ship.ts --deploy   → gates, then deploy the exact gated tree + live check
 // Gates (first failure stops the run):
 //   1. tsc --noEmit clean        2. vite build clean
 //   3. bun tests/e2e.ts 15/15    4. bun tests/evo-share.ts
@@ -91,7 +91,13 @@ run('evolution share loop', 'bun', ['tests/evo-share.ts']);
 // 5. crawler-visible social metadata
 run('social preview metadata', 'bun', ['tests/social-preview.ts']);
 
-// 6. perf gate (Chat B harness; skip with warning if absent). A bench CRASH is a
+// 6. lock playability feel for stealth + projectile reach
+run('accessibility/fun tuning', 'bun', ['tests/accessibility-tuning.ts']);
+
+// 7. lock world variant + protocol contracts
+run('world/protocol contracts', 'bun', ['tests/world-variants.ts']);
+
+// 8. perf gate (Chat B harness; skip with warning if absent). A bench CRASH is a
 // warning, not a gate failure — only a parsed-and-breached p5 blocks the ship.
 const runSoft = (name: string, cmd: string, args: string[]): string => {
   step += 1;
@@ -155,24 +161,41 @@ if (!process.argv.includes('--deploy')) {
   process.exit(0);
 }
 
-// 5. clean worktree at HEAD → build → deploy (never ship the dirty tree)
+// 9+. Deploy exactly what was gated. In the swarm loop this repo is often dirty
+// with already-verified generated/worktree changes; silently deploying clean HEAD
+// makes production stale while the gate says "shipped". Keep the old clean-HEAD
+// worktree path when the repo is clean, but loudly deploy current `dist` when dirty.
 const head = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: REPO, encoding: 'utf8' })
   .stdout.trim();
-if (existsSync(WORKTREE)) {
-  run(`worktree → ${head}`, 'git', ['-C', WORKTREE, 'checkout', '--detach', head]);
+const dirty = spawnSync('git', ['status', '--porcelain'], { cwd: REPO, encoding: 'utf8' })
+  .stdout.trim().length > 0;
+let deployCwd = `${WORKTREE}/dist`;
+let shippedRef = head;
+if (dirty) {
+  console.log('    deploy tree: DIRTY WORKTREE (rebuilding current files; production will match the gated tree)');
+  run('current-tree build', 'npx', ['vite', 'build'], REPO);
+  run('stage .vercel', 'cp', ['-r', `${REPO}/.vercel`, `${REPO}/dist/.vercel`]);
+  run('stage api functions', 'cp', ['-r', `${REPO}/api`, `${REPO}/dist/api`]);
+  deployCwd = `${REPO}/dist`;
+  shippedRef = `${head}+dirty`;
 } else {
-  run('worktree add', 'git', ['worktree', 'add', WORKTREE, head]);
-  run('link node_modules', 'ln', ['-sf', `${REPO}/node_modules`, `${WORKTREE}/node_modules`]);
+  console.log('    deploy tree: clean HEAD');
+  if (existsSync(WORKTREE)) {
+    run(`worktree → ${head}`, 'git', ['-C', WORKTREE, 'checkout', '--detach', head]);
+  } else {
+    run('worktree add', 'git', ['worktree', 'add', WORKTREE, head]);
+    run('link node_modules', 'ln', ['-sf', `${REPO}/node_modules`, `${WORKTREE}/node_modules`]);
+  }
+  run('clean build', 'npx', ['vite', 'build'], WORKTREE);
+  run('stage .vercel', 'cp', ['-r', `${REPO}/.vercel`, `${WORKTREE}/dist/.vercel`]);
+  run('stage api functions', 'cp', ['-r', `${WORKTREE}/api`, `${WORKTREE}/dist/api`]);
 }
-run('clean build', 'npx', ['vite', 'build'], WORKTREE);
-run('stage .vercel', 'cp', ['-r', `${REPO}/.vercel`, `${WORKTREE}/dist/.vercel`]);
-run('stage api functions', 'cp', ['-r', `${WORKTREE}/api`, `${WORKTREE}/dist/api`]);
 const dep = run('vercel deploy --prod', 'vercel',
-  ['deploy', '--prod', '--yes', '--cwd', `${WORKTREE}/dist`]);
+  ['deploy', '--prod', '--yes', '--cwd', deployCwd]);
 console.log(dep.split('\n').filter((l) => l.includes('vercel.app')).slice(-1).join(''));
 
 // 6. live check
 const alive = spawnSync('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', PROD_ALIAS],
   { encoding: 'utf8' }).stdout;
 if (alive !== '200') { console.log(`LIVE CHECK FAIL: ${PROD_ALIAS} → ${alive}`); process.exit(1); }
-console.log(`SHIPPED ${head} → ${PROD_ALIAS} (200). Log it in COORDINATION.md deploy log.`);
+console.log(`SHIPPED ${shippedRef} → ${PROD_ALIAS} (200). Log it in COORDINATION.md deploy log.`);
