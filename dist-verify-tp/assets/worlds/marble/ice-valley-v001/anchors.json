@@ -1,0 +1,25 @@
+{
+  "worldId": "ice-valley-v001",
+  "views": {
+    "spawn": {
+      "eye": [-18, 7, 28],
+      "look": [0, 2, 0],
+      "label": "Valley floor placeholder"
+    },
+    "ridge": {
+      "eye": [-52, 28, -42],
+      "look": [-8, 7, -4],
+      "label": "Ridge asset framing"
+    },
+    "ice": {
+      "eye": [34, 9, 46],
+      "look": [9, 1, 12],
+      "label": "Frozen basin check"
+    },
+    "collider": {
+      "eye": [0, 42, 72],
+      "look": [0, 0, 0],
+      "label": "Top-down collider proxy"
+    }
+  }
+}

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Primal Hunt Daily Saga</title>
+  <meta name="description" content="Share a Daily Hunt saga: meat scored, mammoths felled, deaths survived, and the throw that fed the fire." />
+  <meta name="theme-color" content="#0a0e12" />
+  <meta property="og:site_name" content="Primal Hunt" />
+  <meta property="og:title" content="Primal Hunt Daily Saga" />
+  <meta property="og:description" content="Meat, mammoths, deaths, and best throw from a Daily Hunt run." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Primal Hunt Daily Saga" />
+  <meta name="twitter:description" content="Meat, mammoths, deaths, and best throw from a Daily Hunt run." />
+  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:image:alt" content="Primal Hunt cave-painting mammoth hunt social preview" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #0a0e12; color: #e8dfc8; }
+    body {
+      display: grid; place-items: center; padding: 22px;
+      font-family: "Avenir Next Condensed", "Arial Narrow", Helvetica, sans-serif;
+      letter-spacing: .05em;
+      background:
+        radial-gradient(circle at 50% 76%, rgba(184, 116, 47, .24), transparent 43%),
+        linear-gradient(180deg, #0a1117, #14181d 46%, #241a12);
+    }
+    main { width: min(760px, 100%); }
+    .card {
+      position: relative; min-height: 480px; padding: 30px clamp(22px, 5vw, 48px);
+      border: 1px solid rgba(232, 223, 200, .22);
+      background:
+        radial-gradient(circle at 50% 76%, rgba(184, 116, 47, .22), transparent 46%),
+        linear-gradient(180deg, rgba(8, 11, 14, .94), rgba(32, 24, 16, .96));
+      box-shadow: 0 36px 96px rgba(0, 0, 0, .64), inset 0 0 70px rgba(184, 116, 47, .08);
+      display: grid; align-content: end; gap: 20px;
+      overflow: hidden;
+    }
+    .card::before {
+      content: ""; position: absolute; inset: 0;
+      background: url("/share/daily-hunt-og.svg") center / cover no-repeat;
+      opacity: .24; filter: saturate(.8) contrast(.85);
+    }
+    .card::after {
+      content: ""; position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(8, 11, 14, .64), rgba(8, 8, 7, .42) 48%, rgba(20, 14, 9, .7));
+    }
+    .card > * { position: relative; z-index: 1; }
+    .kicker { color: #b8742f; font-size: 14px; font-weight: 800; letter-spacing: .36em; text-align: center; }
+    h1 { margin: 0; font-size: clamp(46px, 9vw, 86px); line-height: .86; letter-spacing: .07em; text-align: center; }
+    .stats {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      border-top: 1px solid rgba(232, 223, 200, .17);
+      border-bottom: 1px solid rgba(232, 223, 200, .17);
+      padding: 12px 0;
+    }
+    .stat { text-align: center; }
+    .stat b { display: block; color: #e0a35c; font-size: clamp(24px, 5vw, 42px); line-height: .9; }
+    .stat span { display: block; margin-top: 6px; color: #cfc4ab; font-size: 11px; letter-spacing: .22em; }
+    .best { text-align: center; color: #e8dfc8; font-size: clamp(20px, 4vw, 30px); font-weight: 800; letter-spacing: .12em; }
+    .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+    a, button {
+      display: inline-block; padding: 14px 18px; color: #1a1208; text-decoration: none;
+      background: linear-gradient(180deg, #d18a3e, #8f5520);
+      border: 1px solid #e0a35c; font: inherit; font-size: 14px; font-weight: 800;
+      letter-spacing: .18em; text-align: center; cursor: pointer;
+    }
+    button.secondary { color: #e8dfc8; background: rgba(20, 24, 29, .72); border-color: rgba(232, 223, 200, .24); }
+    .status { margin-top: 9px; min-height: 16px; color: #e0a35c; font-size: 12px; letter-spacing: .16em; text-align: center; }
+    @media (max-width: 640px) {
+      body { padding: 14px; align-items: start; }
+      .card { min-height: 440px; }
+      .stats { grid-template-columns: repeat(2, 1fr); row-gap: 14px; }
+      .actions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card" aria-label="Daily Hunt saga card">
+      <div>
+        <div class="kicker" id="date">PRIMAL HUNT DAILY</div>
+        <h1 id="title">SAGA CARD</h1>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="meat">0</b><span>MEAT</span></div>
+        <div class="stat"><b id="mammoths">0</b><span>MAMMOTHS</span></div>
+        <div class="stat"><b id="deaths">0</b><span>DEATHS</span></div>
+        <div class="stat"><b id="best">0M</b><span>BEST THROW</span></div>
+      </div>
+      <div class="best" id="style-line"></div>
+      <div class="best" id="line">THE FIRE WAITS FOR YOUR RUN</div>
+    </section>
+    <div class="actions">
+      <a id="play-link" href="/?mode=daily&challenge=1">PLAY TODAY</a>
+      <a id="challenge-link" href="/api/share-challenge">CHALLENGE</a>
+      <button class="secondary" id="copy" type="button">COPY RESULT</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const intParam = (name, fallback) => {
+      const v = Number.parseInt(params.get(name) || '', 10);
+      return Number.isFinite(v) ? Math.max(0, v) : fallback;
+    };
+    const meat = intParam('meat', 0);
+    const mammoths = intParam('mammoths', 0);
+    const hares = intParam('hares', 0);
+    const deaths = intParam('deaths', 0);
+    const best = intParam('best', 0);
+    const ice = intParam('ice', 0);
+    const bolas = intParam('bolas', 0);
+    const kylie = intParam('kylie', 0);
+    const stampedes = intParam('stampedes', 0);
+    const wolves = intParam('wolves', 0);
+    const routs = intParam('routs', 0);
+    const tribe = intParam('tribe', 0);
+    const date = params.get('date') || new Date().toISOString().slice(0, 10);
+    const style = params.get('style') || '';
+    const playUrl = new URL('/', location.origin);
+    playUrl.searchParams.set('mode', 'daily');
+    playUrl.searchParams.set('challenge', '1');
+    playUrl.searchParams.set('date', date);
+    playUrl.searchParams.set('target', String(meat));
+    playUrl.searchParams.set('meat', String(meat));
+    playUrl.searchParams.set('mammoths', String(mammoths));
+    params.forEach((value, key) => {
+      if (!playUrl.searchParams.has(key)) playUrl.searchParams.set(key, value);
+    });
+    document.getElementById('play-link').href = playUrl.href;
+    let dailyHash = 0x811c9dc5;
+    for (const ch of `primal-hunt-${date}`) {
+      dailyHash ^= ch.charCodeAt(0);
+      dailyHash = Math.imul(dailyHash, 0x01000193) >>> 0;
+    }
+    const dailyCode = dailyHash.toString(36).toUpperCase().padStart(6, '0').slice(-6);
+    const styleLabels = {
+      longThrow: 'WHAT A THROW',
+      kylieKill: 'CURVED KILL',
+      multiKill: 'DOUBLE FEAST',
+      iceTrap: 'ICE TRAP LEGEND',
+      stampede: 'RED DEER STAMPEDE',
+      bolas: 'BOLAS SNARE',
+      wolfSteal: 'WOLVES STOLE MEAT',
+      wolfRout: 'WOLF PACK BROKE',
+      tribeDown: 'TRIBE-MATE DOWN',
+      harePoof: 'HARE POOF',
+    };
+    const displayDate = new Intl.DateTimeFormat(undefined, {
+      month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+    }).format(new Date(`${date}T00:00:00Z`));
+    const title = meat >= 50 ? 'LEGENDARY FEAST' : meat >= 25 ? 'GREAT HUNT' : meat > 0 ? 'GOOD FIRE' : 'SAGA CARD';
+    const styleLine = styleLabels[style] || '';
+    const line = style === 'iceTrap' ? 'DROVE A MAMMOTH THROUGH THE FROZEN LAKE'
+      : style === 'bolas' ? 'SNARED THE RUNNER AND TURNED THE CHASE'
+      : style === 'stampede' ? 'THE HERD EXPLODED ACROSS THE STEPPE'
+      : style === 'wolfSteal' ? 'WOLVES STOLE FROM THE FEAST AND GOT AWAY'
+      : style === 'wolfRout' ? `${routs || 1} WOLF PACK BREAK${(routs || 1) === 1 ? '' : 'S'} WHEN BLOOD HIT SNOW`
+      : style === 'tribeDown' ? `${tribe || 1} TRIBE-MATE${(tribe || 1) === 1 ? '' : 'S'} GOT FLATTENED AND CRAWLED BACK UP`
+      : style === 'kylieKill' ? 'THE THROWING STICK BENT AROUND FATE'
+      : style === 'harePoof' ? `${hares || 1} SNOW HARE${(hares || 1) === 1 ? '' : 'S'} WENT POOF BY THE FIRE`
+      : style === 'multiKill' ? 'TWO KILLS BEFORE THE ECHO FADED'
+      : mammoths > 1 ? `${mammoths} MAMMOTHS FELL BEFORE SUNDOWN`
+      : mammoths === 1 ? 'A MAMMOTH FELL AND THE FIRE ROARED'
+      : best >= 25 ? `A ${best}M THROW CROSSED THE STEPPE`
+      : meat > 0 ? 'THE TRIBE ATE BY YOUR HAND'
+      : 'THE FIRE WAITS FOR YOUR RUN';
+    document.getElementById('date').textContent = `PRIMAL HUNT - ${displayDate.toUpperCase()} / ${dailyCode}`;
+    document.getElementById('title').textContent = title;
+    document.getElementById('meat').textContent = String(meat);
+    document.getElementById('mammoths').textContent = String(mammoths);
+    document.getElementById('deaths').textContent = String(deaths);
+    document.getElementById('best').textContent = `${best}M`;
+    document.getElementById('style-line').textContent = styleLine;
+    document.getElementById('style-line').style.display = styleLine ? '' : 'none';
+    document.getElementById('line').textContent = line;
+    const shareUrl = new URL('/api/share-daily', location.origin);
+    shareUrl.searchParams.set('meat', String(meat));
+    shareUrl.searchParams.set('mammoths', String(mammoths));
+    shareUrl.searchParams.set('hares', String(hares));
+    shareUrl.searchParams.set('deaths', String(deaths));
+    shareUrl.searchParams.set('best', String(best));
+    shareUrl.searchParams.set('ice', String(ice));
+    shareUrl.searchParams.set('bolas', String(bolas));
+    shareUrl.searchParams.set('kylie', String(kylie));
+    shareUrl.searchParams.set('stampedes', String(stampedes));
+    shareUrl.searchParams.set('wolves', String(wolves));
+    shareUrl.searchParams.set('routs', String(routs));
+    shareUrl.searchParams.set('tribe', String(tribe));
+    shareUrl.searchParams.set('date', date);
+    if (style) shareUrl.searchParams.set('style', style);
+    const challengeUrl = new URL('/api/share-challenge', location.origin);
+    challengeUrl.searchParams.set('meat', String(meat));
+    challengeUrl.searchParams.set('mammoths', String(mammoths));
+    challengeUrl.searchParams.set('hares', String(hares));
+    challengeUrl.searchParams.set('deaths', String(deaths));
+    challengeUrl.searchParams.set('best', String(best));
+    challengeUrl.searchParams.set('ice', String(ice));
+    challengeUrl.searchParams.set('bolas', String(bolas));
+    challengeUrl.searchParams.set('kylie', String(kylie));
+    challengeUrl.searchParams.set('stampedes', String(stampedes));
+    challengeUrl.searchParams.set('wolves', String(wolves));
+    challengeUrl.searchParams.set('routs', String(routs));
+    challengeUrl.searchParams.set('tribe', String(tribe));
+    challengeUrl.searchParams.set('date', date);
+    if (style) challengeUrl.searchParams.set('style', style);
+    document.getElementById('challenge-link').href = challengeUrl.href;
+    const shareText = `PRIMAL HUNT - ${displayDate}
+${meat} meat / ${mammoths} mammoths / ${deaths} deaths${styleLine ? ` / ${styleLine}` : ''}
+Daily code: ${dailyCode}
+Best throw: ${best}m
+${line}
+${shareUrl.href}`;
+    document.getElementById('copy').addEventListener('click', async () => {
+      const status = document.getElementById('status');
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'Primal Hunt Daily Saga', text: shareText, url: location.href });
+          status.textContent = 'SHARE SHEET OPENED';
+          return;
+        }
+        await navigator.clipboard.writeText(shareText);
+        status.textContent = 'COPIED TO CLIPBOARD';
+      } catch {
+        status.textContent = 'SELECT THE CARD TEXT TO COPY';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "worldId": "ice-valley-v001",
+  "contentHash": "placeholder-no-worldlabs-assets-v001",
+  "version": 1,
+  "description": "Dev-only Marble/World Labs harness metadata. This bundle intentionally ships without real splat, panorama, or collider files.",
+  "assetLayout": {
+    "root": "/assets/worlds/marble/ice-valley-v001/",
+    "manifest": "manifest.json",
+    "anchors": "anchors.json",
+    "futureFiles": {
+      "splat": "splat.ksplat",
+      "pano": "pano.webp",
+      "collider": "collider.glb"
+    },
+    "notes": [
+      "Keep World Labs exports under this folder, versioned by worldId.",
+      "The harness checks for futureFiles but falls back to procedural placeholders when they are missing.",
+      "Do not wire these assets into production gameplay until loader, collider, and perf budgets are validated here."
+    ]
+  },
+  "expectedAssets": {
+    "splat": "splat.ksplat",
+    "pano": "pano.webp",
+    "collider": "collider.glb"
+  }
+}

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Primal Hunt Evolution Challenge</title>
+  <meta name="description" content="Share an Evolution win: kills, rung, rivals, and the final climb from ape to archer." />
+  <meta name="theme-color" content="#07090d" />
+  <meta property="og:site_name" content="Primal Hunt" />
+  <meta property="og:title" content="Primal Hunt Evolution Challenge" />
+  <meta property="og:description" content="Kills, rung, closest rival, and match beat from an Evolution run." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:secure_url" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Primal Hunt Evolution cave-painting social preview" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Primal Hunt Evolution Challenge" />
+  <meta name="twitter:description" content="Kills, rung, closest rival, and match beat from an Evolution run." />
+  <meta name="twitter:image" content="https://primal-hunt-bslv.vercel.app/share/daily-hunt-og.png" />
+  <meta name="twitter:image:alt" content="Primal Hunt Evolution cave-painting social preview" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #07090d; color: #ece4d2; }
+    body {
+      display: grid; place-items: center; padding: 28px;
+      font-family: "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+      letter-spacing: .06em;
+      background:
+        radial-gradient(circle at 50% 22%, rgba(184,116,47,.22), transparent 36%),
+        linear-gradient(180deg, #07090d 0%, #111821 50%, #0b0d10 100%);
+    }
+    .panel {
+      width: min(720px, 100%);
+      padding: clamp(24px, 6vw, 48px);
+      text-align: center;
+      background: linear-gradient(165deg, rgba(34,39,46,.95), rgba(20,23,28,.96));
+      border: 1px solid rgba(221,211,192,.2);
+      outline: 1px solid rgba(0,0,0,.7);
+      outline-offset: 5px;
+      box-shadow: 0 34px 90px rgba(0,0,0,.75);
+    }
+    .kicker { font-size: 12px; letter-spacing: .34em; color: #e0a35c; }
+    h1 {
+      margin: 10px 0 6px; font-size: clamp(38px, 11vw, 84px); line-height: .9;
+      letter-spacing: .06em; text-transform: uppercase; text-wrap: balance;
+      text-shadow: 0 2px 0 #1a1410, 0 8px 22px rgba(0,0,0,.85);
+    }
+    .sub { color: #9aa3ab; font-size: clamp(14px, 3vw, 18px); letter-spacing: .18em; text-transform: uppercase; }
+    .rule { height: 2px; margin: 24px auto; width: 76%; background: linear-gradient(90deg, transparent, #b8742f 18%, #e0a35c 50%, #b8742f 82%, transparent); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 auto 20px; max-width: 560px; }
+    .stat { padding: 12px 8px; background: rgba(9,11,14,.52); border: 1px solid rgba(221,211,192,.13); }
+    .stat span { display: block; font-size: 10px; letter-spacing: .24em; color: #8d9aa6; }
+    .stat b { display: block; margin-top: 6px; font-size: clamp(24px, 7vw, 42px); color: #e0a35c; }
+    .awards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 auto 18px; max-width: 600px; }
+    .award { padding: 10px 8px; background: rgba(9,11,14,.46); border: 1px solid rgba(221,211,192,.13); }
+    .award span { display: block; font-size: 10px; letter-spacing: .22em; color: #8d9aa6; }
+    .award b { display: block; margin-top: 6px; color: #e0a35c; font-size: clamp(13px, 3.6vw, 17px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .line { margin: 18px auto 0; max-width: 560px; font-size: clamp(20px, 5.5vw, 36px); line-height: 1.04; text-transform: uppercase; text-wrap: balance; }
+    .mine { margin-top: 12px; color: #c9bfa9; font-size: 14px; letter-spacing: .14em; }
+    .actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+    a, button {
+      padding: 12px 20px; border: 1px solid #e0a35c; background: linear-gradient(180deg,#b8742f,#8f5520);
+      color: #1a1208; font: inherit; font-weight: 700; letter-spacing: .2em; text-decoration: none; cursor: pointer;
+    }
+    button.secondary { background: rgba(15,18,22,.74); color: #ece4d2; }
+    .status { min-height: 18px; margin-top: 12px; color: #9aa3ab; font-size: 11px; letter-spacing: .18em; }
+    @media (max-width: 520px) {
+      body { padding: 20px; }
+      .stats, .awards { grid-template-columns: 1fr; }
+      a, button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <div class="kicker" id="date">PRIMAL HUNT EVOLUTION</div>
+    <h1 id="winner">STANDS ALONE</h1>
+    <div class="sub">Four million years. Five forms. One survivor.</div>
+    <div class="rule"></div>
+    <section class="stats" aria-label="Evolution result stats">
+      <div class="stat"><span>KILLS</span><b id="kills">0</b></div>
+      <div class="stat"><span>RUNG</span><b id="rung">1</b></div>
+      <div class="stat"><span>PLAYERS</span><b id="players">12</b></div>
+    </section>
+    <section class="awards" aria-label="Evolution match awards">
+      <div class="award"><span>APEX PREDATOR</span><b id="top-award">-</b></div>
+      <div class="award"><span>CLOSEST RIVAL</span><b id="rival-award">-</b></div>
+      <div class="award"><span>MATCH BEAT</span><b id="beat-award">-</b></div>
+    </section>
+    <div class="line" id="beat-line">Climb from ape to archer. Get clubbed, go back to ape.</div>
+    <div class="mine" id="mine"></div>
+    <div class="actions">
+      <a id="play-link" href="/?mode=evolution">ACCEPT DUEL</a>
+      <a id="party-link" href="/?mode=evolution">PARTY DUEL</a>
+      <button class="secondary" id="copy" type="button">COPY CHALLENGE</button>
+    </div>
+    <div class="status" id="status" role="status" aria-live="polite"></div>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const intParam = (name, fallback) => {
+      const v = Number.parseInt(params.get(name) || '', 10);
+      return Number.isFinite(v) ? Math.max(0, v) : fallback;
+    };
+    const winner = (params.get('winner') || 'Unknown').slice(0, 32);
+    const me = (params.get('me') || '').slice(0, 32);
+    const apex = (params.get('top') || winner).slice(0, 32);
+    const rival = (params.get('rival') || '').slice(0, 32);
+    const kills = intParam('kills', 0);
+    const deaths = intParam('deaths', 0);
+    const rung = intParam('rung', 1);
+    const myKills = intParam('myKills', 0);
+    const myRung = intParam('myRung', 1);
+    const players = intParam('players', 12);
+    const topKills = intParam('topKills', kills);
+    const rivalRung = intParam('rivalRung', 0);
+    const rivalKills = intParam('rivalKills', 0);
+    const date = params.get('date') || new Date().toISOString().slice(0, 10);
+    const beatKey = params.get('beat') || '';
+    const beatFor = () => {
+      if (beatKey === 'clean' || (!beatKey && deaths === 0)) {
+        return { label: 'NO-DEATH ASCENT', line: 'No clubs. No respawn. Just the climb.' };
+      }
+      if (beatKey === 'blood' || (!beatKey && kills >= 10)) {
+        return { label: 'BLOOD KING', line: 'Ten bodies fed the ladder.' };
+      }
+      if (beatKey === 'duel' || (!beatKey && rivalRung >= 4)) {
+        return { label: 'FINAL-FORM DUEL', line: 'The last rung had witnesses.' };
+      }
+      if (beatKey === 'comeback' || (!beatKey && deaths >= 3)) {
+        return { label: 'COMEBACK CLIMB', line: 'Clubbed back. Climbed anyway.' };
+      }
+      return { label: 'LAST ONE STANDING', line: 'The ladder chose a survivor.' };
+    };
+    const beat = beatFor();
+    const displayDate = new Intl.DateTimeFormat(undefined, {
+      month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+    }).format(new Date(`${date}T00:00:00Z`));
+    document.getElementById('date').textContent = `PRIMAL HUNT - ${displayDate.toUpperCase()}`;
+    document.getElementById('winner').textContent = `${winner.toUpperCase()} STANDS ALONE`;
+    document.getElementById('kills').textContent = String(kills);
+    document.getElementById('rung').textContent = String(rung);
+    document.getElementById('players').textContent = String(players);
+    document.getElementById('top-award').textContent = `${apex.toUpperCase()} · ${topKills} KILLS`;
+    document.getElementById('rival-award').textContent = rival
+      ? `${rival.toUpperCase()} · RUNG ${rivalRung} · ${rivalKills} KILLS`
+      : 'NONE';
+    document.getElementById('beat-award').textContent = beat.label;
+    document.getElementById('beat-line').textContent = beat.line;
+    document.getElementById('mine').textContent = me && me !== winner
+      ? `${me.toUpperCase()}: ${myKills} KILLS / RUNG ${myRung}`
+      : `${deaths} DEATH${deaths === 1 ? '' : 'S'} ON THE LADDER`;
+    const shareUrl = new URL('/api/share-evolution', location.origin);
+    for (const [k, v] of params) shareUrl.searchParams.set(k, v);
+    if (!shareUrl.searchParams.has('date')) shareUrl.searchParams.set('date', date);
+    const partyAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+    const partyCode = Array.from({ length: 4 }, () => partyAlphabet[Math.floor(Math.random() * partyAlphabet.length)]).join('');
+    document.getElementById('play-link').href = `/?mode=evolution&challenge=${encodeURIComponent(shareUrl.searchParams.toString())}`;
+    document.getElementById('party-link').href = `/?mode=evolution&party=${partyCode}&challenge=${encodeURIComponent(shareUrl.searchParams.toString())}`;
+    const shareText = `PRIMAL HUNT EVOLUTION - ${displayDate}
+${winner} stood alone: ${kills} kills / rung ${rung}
+${me && me !== winner ? `${me}: ${myKills} kills / rung ${myRung}` : `${deaths} death${deaths === 1 ? '' : 's'} on the ladder`}
+Apex predator: ${apex} (${topKills} kills)
+Closest rival: ${rival || 'none'}${rival ? ` at rung ${rivalRung}` : ''}
+Match beat: ${beat.label} - ${beat.line}
+Climb from ape to archer. Get clubbed, go back to ape.
+${shareUrl.href}`;
+    document.getElementById('copy').addEventListener('click', async () => {
+      const status = document.getElementById('status');
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: 'Primal Hunt Evolution', text: shareText, url: shareUrl.href });
+          status.textContent = 'SHARE SHEET OPENED';
+          return;
+        }
+        await navigator.clipboard.writeText(shareText);
+        status.textContent = 'COPIED TO CLIPBOARD';
+      } catch {
+        status.textContent = 'SELECT THE CARD TEXT TO COPY';
+      }
+    });
+  </script>
+</body>
+</html>
